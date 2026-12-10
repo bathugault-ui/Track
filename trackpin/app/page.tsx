@@ -210,14 +210,29 @@ export default function DashboardPage() {
       password: authPassword,
     });
     if (error) {
+      if (/not confirmed/i.test(error.message)) {
+        setAuthMessage("Confirmez d'abord votre adresse : ouvrez le lien reçu par e-mail, puis reconnectez-vous.");
+        return;
+      }
       const signUp = await supabase.auth.signUp({
         email: authEmail,
         password: authPassword,
+        options: { emailRedirectTo: window.location.origin },
       });
       if (signUp.error) {
-        setAuthMessage(signUp.error.message);
+        setAuthMessage(
+          /password/i.test(signUp.error.message)
+            ? "Mot de passe trop court : 6 caractères minimum."
+            : signUp.error.message
+        );
+      } else if (signUp.data.user && signUp.data.user.identities?.length === 0) {
+        // Supabase répond ainsi quand l'adresse a déjà un compte : c'est donc le mot de passe qui est faux
+        setAuthMessage("Mot de passe incorrect pour ce compte.");
+      } else if (signUp.data.session) {
+        setUserEmail(signUp.data.user?.email || null);
+        if (signUp.data.user) loadUserProjects(signUp.data.user.id);
       } else {
-        setAuthMessage("Compte créé ! Vérifiez vos emails ou reconnectez-vous.");
+        setAuthMessage("Compte créé ! Ouvrez le lien de confirmation reçu par e-mail, puis connectez-vous.");
       }
       return;
     }

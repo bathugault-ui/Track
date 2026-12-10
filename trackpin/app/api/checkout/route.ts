@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
+import { createLemonCheckout, isLemonApiConfigured } from "@/lib/server/lemonsqueezy";
 
 /**
  * Démarre le paiement du coffret de livraison.
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
 
   const { data: project } = await supabaseAdmin
     .from("projects")
-    .select("id, price_cents, is_paid, master_file_path")
+    .select("id, title, price_cents, is_paid, master_file_path")
     .eq("share_token", shareToken)
     .single();
 
@@ -49,7 +50,22 @@ export async function POST(req: Request) {
     );
   }
 
-  // 2. Paiement réel : redirection vers Lemon Squeezy, le webhook signé débloquera le projet.
+  // 2. Paiement réel : page Lemon Squeezy au prix exact du projet ; le webhook signé débloquera le projet.
+  if (isLemonApiConfigured) {
+    const origin = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
+    const checkoutUrl = await createLemonCheckout({
+      priceCents: project.price_cents,
+      title: project.title || "TrackPin",
+      shareToken,
+      redirectUrl: `${origin.replace(/\/$/, "")}/share/${shareToken}?paiement=ok`,
+    });
+    if (!checkoutUrl) {
+      return NextResponse.json({ error: "Le paiement n'a pas pu démarrer. Réessayez dans un instant." }, { status: 502 });
+    }
+    return NextResponse.json({ checkoutUrl });
+  }
+
+  // 2 bis. Ancien mode : lien de paiement fixe (le prix du produit doit couvrir celui du projet).
   const externalCheckout = process.env.NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL;
   if (externalCheckout) {
     const url = new URL(externalCheckout);

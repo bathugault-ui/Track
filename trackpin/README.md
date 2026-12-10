@@ -37,6 +37,23 @@ npm run dev
 ```
 Ouvrez [http://localhost:3000](http://localhost:3000).
 
-### 4. Mettre en ligne sur Vercel
-1. Poussez ce dossier sur un dépôt **GitHub**.
-2. Importez le dépôt sur [vercel.com](https://vercel.com), ajoutez vos variables `.env.local` et cliquez sur **Deploy**.
+### 4. Mettre en ligne (Supabase + Vercel + Lemon Squeezy)
+
+**Supabase**
+1. *SQL Editor* : collez `supabase/schema.sql` puis **Run** (relançable sans risque).
+2. *Authentication › URL Configuration* : **Site URL** = votre adresse Vercel, et ajoutez-la dans *Redirect URLs*.
+
+**Vercel**
+1. *Add New › Project*, importez le dépôt GitHub.
+2. **Root Directory : `trackpin`** (le code est dans ce sous-dossier).
+3. *Environment Variables* : toutes celles de `.env.example` (la clé `SUPABASE_SERVICE_ROLE_KEY` reste sans `NEXT_PUBLIC_`).
+4. **Deploy**, puis renseignez `NEXT_PUBLIC_APP_URL` avec l'adresse obtenue et redéployez.
+
+**Lemon Squeezy** (en *Test mode* d'abord)
+1. Créez un produit « Master » (prix indicatif : TrackPin applique le prix de chaque projet) et notez le numéro de sa variante.
+2. *Settings › API* : créez une clé ; *Settings › Stores* : notez le numéro de la boutique (devise EUR).
+3. *Settings › Webhooks* : URL `https://VOTRE-DOMAINE/api/webhooks/payment`, événement `order_created`, un secret au choix.
+4. Copiez clé, boutique, variante et secret dans Vercel, redéployez.
+
+**Vérifier** : ouvrez `https://VOTRE-DOMAINE/diagnostic`. Tout doit être vert avant d'envoyer un lien à un client.
+Paiement de test : carte `4242 4242 4242 4242`, date future, CVC quelconque.

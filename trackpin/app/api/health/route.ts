@@ -1,0 +1,146 @@
+import { NextResponse } from "next/server";
+import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
+import { getLemonStore, isLemonApiConfigured, lemonConfig } from "@/lib/server/lemonsqueezy";
+import type { DiagnosticCheck, DiagnosticResult } from "@/lib/diagnostic";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+/**
+ * Vérifie la configuration de la mise en ligne. Ne renvoie jamais une clé ni une valeur secrète :
+ * seulement « présent / absent / fonctionne », pour être lisible depuis un téléphone.
+ */
+export async function GET(req: Request) {
+  const checks: DiagnosticCheck[] = [];
+  const add = (c: DiagnosticCheck) => checks.push(c);
+  const env = process.env.VERCEL_ENV || process.env.NODE_ENV || "inconnu";
+  const isProd = process.env.VERCEL_ENV === "production";
+
+  // --- Supabase
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+  const urlOk = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url);
+  add({
+    id: "supabase-url", group: "Supabase", label: "Adresse du projet Supabase",
+    status: urlOk ? "ok" : "error",
+    detail: urlOk ? "Renseignée." : url ? "Format inattendu." : "Absente : l'application tourne en mode démo.",
+    fix: urlOk ? undefined : "Vercel › Settings › Environment Variables : NEXT_PUBLIC_SUPABASE_URL = Supabase › Project Settings › API › Project URL.",
+  });
+  add({
+    id: "supabase-anon", group: "Supabase", label: "Clé publique (anon)",
+    status: anon.length > 30 ? "ok" : "error",
+    detail: anon.length > 30 ? "Renseignée." : "Absente.",
+    fix: anon.length > 30 ? undefined : "Ajoutez NEXT_PUBLIC_SUPABASE_ANON_KEY (Supabase › Project Settings › API).",
+  });
+
+  if (!isAdminConfigured || !supabaseAdmin) {
+    add({
+      id: "supabase-admin", group: "Supabase", label: "Clé serveur (service_role)",
+      status: "error", detail: "Absente : paiements, écoutes protégées et téléchargements sont désactivés.",
+      fix: "Ajoutez SUPABASE_SERVICE_ROLE_KEY (Supabase › Project Settings › API › service_role), sans NEXT_PUBLIC_.",
+    });
+  } else {
+    const { error: schemaError } = await supabaseAdmin
+      .from("projects")
+      .select("id, master_file_path, watermark_interval_sec")
+      .limit(1);
+    add({
+      id: "supabase-schema", group: "Supabase", label: "Tables et clé serveur",
+      status: schemaError ? "error" : "ok",
+      detail: schemaError ? "La base ne répond pas comme prévu." : "Connexion réussie, tables à jour.",
+      fix: schemaError ? "Supabase › SQL Editor : collez tout supabase/schema.sql puis Run (relançable sans risque)." : undefined,
+    });
+
+    const { error: rpcError } = await supabaseAdmin.rpc("get_shared_project", { p_token: "diagnostic-000000" });
+    add({
+      id: "supabase-rpc", group: "Supabase", label: "Fonctions de partage client",
+      status: rpcError ? "error" : "ok",
+      detail: rpcError ? "Fonction get_shared_project introuvable." : "Disponibles.",
+      fix: rpcError ? "Relancez supabase/schema.sql dans le SQL Editor." : undefined,
+    });
+
+    // --- Stockage
+    const { data: buckets, error: bucketError } = await supabaseAdmin.storage.listBuckets();
+    const expected: Record<string, boolean> = { "audio-originals": false, "audio-previews": true, "locked-masters": false };
+    for (const [name, isPublic] of Object.entries(expected)) {
+      const b = buckets?.find((x) => x.name === name);
+      const ok = !bucketError && b && b.public === isPublic;
+      add({
+        id: `bucket-${name}`, group: "Stockage", label: `Dossier ${name}`,
+        status: ok ? "ok" : "error",
+        detail: !b ? "Absent." : ok ? (isPublic ? "Présent, public (écoutes avec bip)." : "Présent, privé.") : `Présent mais ${b.public ? "public" : "privé"} : il doit être ${isPublic ? "public" : "privé"}.`,
+        fix: ok ? undefined : "Relancez supabase/schema.sql : il crée et règle les dossiers.",
+      });
+    }
+    const masters = buckets?.find((x) => x.name === "locked-masters");
+    const limit = (masters as { file_size_limit?: number | null } | undefined)?.file_size_limit;
+    add({
+      id: "storage-limit", group: "Stockage", label: "Taille maximale d'un fichier",
+      status: "warn",
+      detail: limit ? `${Math.round(limit / 1048576)} Mo par fichier sur locked-masters.` : "Plan gratuit Supabase : 50 Mo par fichier (≈ 3 min de WAV 24 bits stéréo).",
+      fix: "Pour des masters plus lourds : livrez en FLAC (≈ 2× plus léger) ou passez au plan Pro et augmentez la limite dans Storage › Settings.",
+    });
+  }
+
+  // --- Paiement
+  const webhookSecret = Boolean(process.env.LEMONSQUEEZY_WEBHOOK_SECRET);
+  add({
+    id: "lemon-webhook", group: "Paiement", label: "Secret du webhook",
+    status: webhookSecret ? "ok" : "error",
+    detail: webhookSecret ? "Renseigné : les paiements signés débloqueront le master." : "Absent : aucun paiement ne pourra débloquer un master.",
+    fix: webhookSecret ? undefined : "Lemon Squeezy › Settings › Webhooks : créez le webhook, puis copiez son « Signing secret » dans LEMONSQUEEZY_WEBHOOK_SECRET.",
+  });
+  if (isLemonApiConfigured) {
+    const store = await getLemonStore();
+    add({
+      id: "lemon-store", group: "Paiement", label: "Boutique Lemon Squeezy",
+      status: store.ok ? "ok" : "error",
+      detail: store.ok ? `Connectée : ${store.name || "boutique"} · devise ${store.currency || "?"}.` : `Refus de Lemon Squeezy (code ${store.status}).`,
+      fix: store.ok ? undefined : "Vérifiez LEMONSQUEEZY_API_KEY et LEMONSQUEEZY_STORE_ID (Settings › Stores, le numéro de la boutique).",
+    });
+    if (store.ok && store.currency && store.currency.toUpperCase() !== "EUR") {
+      add({
+        id: "lemon-currency", group: "Paiement", label: "Devise de la boutique",
+        status: "warn", detail: `La boutique encaisse en ${store.currency}, les projets TrackPin sont en EUR.`,
+        fix: "Réglez la devise de la boutique en EUR, sinon les paiements seront ignorés par sécurité.",
+      });
+    }
+    add({
+      id: "lemon-variant", group: "Paiement", label: "Produit « Master »",
+      status: /^\d+$/.test(lemonConfig.variantId) ? "ok" : "error",
+      detail: /^\d+$/.test(lemonConfig.variantId) ? "Variante renseignée : le prix de chaque projet sera appliqué automatiquement." : "LEMONSQUEEZY_VARIANT_ID doit être un nombre.",
+    });
+  } else if (process.env.NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL) {
+    add({
+      id: "lemon-static", group: "Paiement", label: "Page de paiement",
+      status: "warn", detail: "Lien de paiement fixe : le prix ne s'adapte pas à chaque projet.",
+      fix: "Ajoutez LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID et LEMONSQUEEZY_VARIANT_ID pour un prix exact par projet.",
+    });
+  } else {
+    add({
+      id: "lemon-api", group: "Paiement", label: "Page de paiement",
+      status: "error", detail: "Non configurée : le client ne peut pas régler.",
+      fix: "Ajoutez LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID et LEMONSQUEEZY_VARIANT_ID.",
+    });
+  }
+  const testMode = process.env.PAYMENT_TEST_MODE === "true";
+  add({
+    id: "payment-test-mode", group: "Paiement", label: "Déblocage sans paiement (mode test)",
+    status: testMode && isProd ? "warn" : "ok",
+    detail: testMode ? (isProd ? "Activé mais ignoré en production : mettez-le à false." : "Activé sur cet environnement de test.") : "Désactivé.",
+  });
+
+  // --- Application
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "";
+  const origin = new URL(req.url).origin;
+  const appUrlOk = appUrl.startsWith("https://") && !appUrl.includes("localhost");
+  add({
+    id: "app-url", group: "Application", label: "Adresse publique",
+    status: appUrlOk ? "ok" : isProd ? "error" : "warn",
+    detail: appUrlOk ? `${appUrl}` : appUrl ? `${appUrl} (pas une adresse en ligne).` : "Absente.",
+    fix: appUrlOk ? undefined : `NEXT_PUBLIC_APP_URL = ${origin} (le client revient ici après paiement).`,
+  });
+
+  const result: DiagnosticResult = { environment: env, checkedAt: new Date().toISOString(), checks };
+  return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+}

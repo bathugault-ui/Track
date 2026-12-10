@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { Disc3, UserX } from "lucide-react";
+import { CheckCircle2, Disc3, Loader2, UserX } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
 import { ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
@@ -55,6 +55,47 @@ export default function ShareClientPage() {
 
   const [project, setProject] = useState<TrackProject | null>(null);
   const [loading, setLoading] = useState(true);
+  // Retour de Lemon Squeezy (?paiement=ok) : le webhook peut arriver quelques secondes après le client
+  const [paymentReturn, setPaymentReturn] = useState<"idle" | "waiting" | "done" | "late">("idle");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("paiement") === "ok") {
+      setPaymentReturn("waiting");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (paymentReturn !== "waiting" || !project) return;
+    if (project.is_paid) {
+      setPaymentReturn("done");
+      return;
+    }
+    if (!isSupabaseConfigured || !supabase) {
+      setPaymentReturn("idle");
+      return;
+    }
+    let tries = 0;
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      tries += 1;
+      const { data } = await supabase!.rpc("get_shared_project", { p_token: token });
+      if (cancelled) return;
+      if (data && (data as SharedProjectRow).is_paid) {
+        window.clearInterval(timer);
+        setProject(await mapSharedProject(data as SharedProjectRow));
+        setPaymentReturn("done");
+      } else if (tries >= 20) {
+        window.clearInterval(timer);
+        setPaymentReturn("late");
+      }
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [paymentReturn, project, token]);
 
   useEffect(() => {
     const loadProject = async () => {
@@ -191,6 +232,27 @@ export default function ShareClientPage() {
       </header>
 
       <main id="contenu" className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
+        {paymentReturn !== "idle" && (
+          <div
+            role="status"
+            className={`mb-5 flex items-start gap-3 p-4 rounded-2xl border ${
+              paymentReturn === "done" ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-white border-stone text-ink"
+            }`}
+          >
+            {paymentReturn === "done" ? (
+              <CheckCircle2 className="w-5 h-5 mt-0.5 shrink-0 text-emeraldDeep" aria-hidden="true" />
+            ) : (
+              <Loader2 className={`w-5 h-5 mt-0.5 shrink-0 text-vermilionDeep ${paymentReturn === "waiting" ? "animate-spin" : ""}`} aria-hidden="true" />
+            )}
+            <p className="text-sm">
+              {paymentReturn === "done"
+                ? "Paiement confirmé, merci ! Le bip est retiré et le master est prêt à télécharger."
+                : paymentReturn === "waiting"
+                ? "Paiement reçu, confirmation en cours… Cela prend en général quelques secondes."
+                : "La confirmation prend plus de temps que prévu. Rechargez la page dans une minute ; si rien ne change, contactez le studio avec votre reçu."}
+            </p>
+          </div>
+        )}
         <StudioPlayer
           project={project}
           mode="client"
