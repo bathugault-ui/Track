@@ -26,6 +26,8 @@ import {
   Reply,
   BadgeCheck,
   CornerDownRight,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { ROUND_CHOICES, roundBadge, roundChoiceLabel, roundInfo } from "@/lib/rounds";
@@ -38,6 +40,8 @@ import {
   formatBarsBeats,
   formatTimecode,
   generateDeterministicPeaks,
+  isLowResPeaks,
+  peaksFromUrl,
 } from "@/lib/audioUtils";
 import { downloadMidiMarkers } from "@/lib/midiExport";
 import Dialog from "@/components/Dialog";
@@ -79,6 +83,8 @@ interface StudioPlayerProps {
   onListened?: (versionLabel: string) => void;
   /** Ouvre un onglet depuis l'extérieur (ex : tâche du tableau de bord) ; « at » distingue deux demandes identiques. */
   requestedTab?: { tab: PlayerTab; at: number };
+  /** Créateur : forme d'onde précise recalculée pour une ancienne version, à enregistrer. */
+  onPeaksUpgraded?: (versionId: string, peaks: number[]) => void;
 }
 
 /** Onglets sous le lecteur : notes, client (créateur seulement), validation et livraison. */
@@ -158,6 +164,7 @@ export default function StudioPlayer({
   creatorPanel,
   requestedTab,
   onListened,
+  onPeaksUpgraded,
 }: StudioPlayerProps) {
   const [activeVersionIndex, setActiveVersionIndex] = useState(
     Math.max(0, project.versions.length - 1)
@@ -413,12 +420,20 @@ export default function StudioPlayer({
   const gainNodeRef = useRef<GainNode | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  // Formes d'onde précises recalculées depuis le son (anciennes versions à 130 barres)
+  const [hiResPeaks, setHiResPeaks] = useState<Record<string, number[]>>({});
   const peaks = useMemo(() => {
+    const upgraded = currentVersion?.id ? hiResPeaks[currentVersion.id] : undefined;
+    if (upgraded) return upgraded;
     if (currentVersion?.peaks && currentVersion.peaks.length > 0) {
       return currentVersion.peaks;
     }
-    return generateDeterministicPeaks(project.title + (currentVersion?.label || "V1"), 130);
-  }, [currentVersion, project.title]);
+    return generateDeterministicPeaks(project.title + (currentVersion?.label || "V1"));
+  }, [currentVersion, project.title, hiResPeaks]);
+  // Zoom de la forme d'onde (×1 à ×8) pour placer une note au dixième de seconde
+  const [zoom, setZoom] = useState(1);
+  const waveScrollRef = useRef<HTMLDivElement | null>(null);
+  const [waveWidth, setWaveWidth] = useState(0);
 
   const isLocked = project.price_cents > 0 && !project.is_paid;
   // Avant paiement, le client n'entend que la copie d'écoute (jamais l'original), avec ou sans bip
@@ -447,6 +462,25 @@ export default function StudioPlayer({
   const effectiveAudioUrl = listeningCopy
     ? currentVersion?.preview_url || (isRealVersion ? undefined : shouldWatermark ? demoProtectedUrl : demoCleanUrl)
     : currentVersion?.audio_url || (isRealVersion ? undefined : demoCleanUrl);
+  // Ancienne version (130 barres) : on recalcule une onde précise depuis le son, une seule fois.
+  // Le créateur l'enregistre ; le client la calcule simplement pour lui.
+  const upgradingRef = useRef<Set<string>>(new Set());
+  const onPeaksUpgradedRef = useRef(onPeaksUpgraded);
+  onPeaksUpgradedRef.current = onPeaksUpgraded;
+  useEffect(() => {
+    const id = currentVersion?.id;
+    if (!id || !isRealVersion || !effectiveAudioUrl || !isLowResPeaks(currentVersion?.peaks)) return;
+    if (hiResPeaks[id] || upgradingRef.current.has(id)) return;
+    upgradingRef.current.add(id);
+    peaksFromUrl(effectiveAudioUrl)
+      .then((fresh) => {
+        if (fresh.length < 500) return;
+        setHiResPeaks((prev) => ({ ...prev, [id]: fresh }));
+        if (mode === "creator") onPeaksUpgradedRef.current?.(id, fresh);
+      })
+      .catch(() => null);
+  }, [currentVersion?.id, currentVersion?.peaks, isRealVersion, effectiveAudioUrl, hiResPeaks, mode]);
+
   const audioUnavailableMessage = effectiveAudioUrl
     ? null
     : listeningCopy && currentVersion?.preview_status === "failed"
@@ -637,62 +671,173 @@ export default function StudioPlayer({
     };
   }, [loopEnabled, loopA, loopB]);
 
-  // Dessin de la forme d'onde haute précision
+  // Largeur visible de la forme d'onde (suit la rotation du téléphone et le redimensionnement)
+  useEffect(() => {
+    const el = waveScrollRef.current;
+    if (!el) return;
+    const update = () => setWaveWidth(el.clientWidth);
+    update();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    ro?.observe(el);
+    window.addEventListener("resize", update);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
+  // Enveloppe lissée (corps du son, proche du niveau moyen), calculée une fois par version
+  const waveBody = useMemo(() => {
+    const n = peaks.length;
+    const k = Math.max(1, Math.round(n / 300));
+    const out = new Float32Array(n);
+    let sum = 0;
+    for (let i = 0; i < Math.min(n, k); i++) sum += peaks[i];
+    for (let i = 0; i < n; i++) {
+      if (i + k < n) sum += peaks[i + k];
+      if (i - k - 1 >= 0) sum -= peaks[i - k - 1];
+      const count = Math.min(n - 1, i + k) - Math.max(0, i - k) + 1;
+      out[i] = (sum / count) * 0.78;
+    }
+    return out;
+  }, [peaks]);
+
+  // Dessin de la forme d'onde au pixel près : pics (clair) + corps du son (plein), lecture colorée
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
+    const W = canvas.clientWidth;
+    const H = canvas.clientHeight;
+    if (!W || !H) return;
+    // Les navigateurs limitent la taille d'un canevas : on réduit la densité aux forts zooms
+    const dpr = Math.min(window.devicePixelRatio || 1, 16000 / W);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
 
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, rect.width, rect.height);
-
-    const barCount = peaks.length;
-    const gap = 2.5;
-    const barWidth = Math.max(2, (rect.width - gap * (barCount - 1)) / barCount);
-    const progressRatio = duration > 0 ? currentTime / duration : 0;
-
-    // Couleur du studio (variables CSS posées par la page client), vermillon sinon
     const css = getComputedStyle(canvas);
     const brandRgb = (css.getPropertyValue("--brand").trim() || "14 165 233").split(/\s+/).join(", ");
     const idleColor = css.getPropertyValue("--wave-idle").trim() || "#C9C5BD";
     const headColor = css.getPropertyValue("--wave-head").trim() || "#18181B";
+    const playedColor = isLocked ? `rgb(${brandRgb})` : "#10B981";
+
+    const n = peaks.length;
+    const loudest = peaks.reduce((m, v) => (v > m ? v : m), 0.05);
+    const gain = Math.min(1 / loudest, 3); // un mix calme reste lisible
+    const labelBand = 14;
+    const mid = (H - labelBand) / 2 + 2;
+    const amp = mid - 5;
+    const cols = Math.max(1, Math.floor(W * dpr));
+    const step = W / cols;
+    const outer = new Float32Array(cols);
+    const inner = new Float32Array(cols);
+    for (let c = 0; c < cols; c++) {
+      const a = (c / cols) * n;
+      const b = ((c + 1) / cols) * n;
+      if (b - a >= 1) {
+        let mo = 0;
+        let mi = 0;
+        for (let i = Math.floor(a); i < Math.min(n, Math.ceil(b)); i++) {
+          if (peaks[i] > mo) mo = peaks[i];
+          if (waveBody[i] > mi) mi = waveBody[i];
+        }
+        outer[c] = mo;
+        inner[c] = mi;
+      } else {
+        const x = Math.min(n - 1, Math.max(0, (a + b) / 2 - 0.5));
+        const i0 = Math.floor(x);
+        const i1 = Math.min(n - 1, i0 + 1);
+        const t = x - i0;
+        outer[c] = peaks[i0] * (1 - t) + peaks[i1] * t;
+        inner[c] = waveBody[i0] * (1 - t) + waveBody[i1] * t;
+      }
+      outer[c] = Math.min(1, outer[c] * gain);
+      inner[c] = Math.min(outer[c], inner[c] * gain);
+    }
+    const shape = (arr: Float32Array) => {
+      ctx.beginPath();
+      ctx.moveTo(0, mid);
+      for (let c = 0; c < cols; c++) ctx.lineTo(c * step, mid - Math.max(0.6, arr[c] * amp));
+      ctx.lineTo(W, mid);
+      for (let c = cols - 1; c >= 0; c--) ctx.lineTo(c * step, mid + Math.max(0.6, arr[c] * amp));
+      ctx.closePath();
+      ctx.fill();
+    };
+    const paint = (color: string) => {
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.5;
+      shape(outer);
+      ctx.globalAlpha = 1;
+      shape(inner);
+    };
 
     // Zone boucle A-B
     if (loopEnabled && duration > 0) {
-      const xA = (loopA / duration) * rect.width;
-      const xB = (loopB / duration) * rect.width;
-      ctx.fillStyle = `rgba(${brandRgb}, 0.1)`;
-      ctx.fillRect(xA, 0, Math.max(4, xB - xA), rect.height);
+      const xA = (loopA / duration) * W;
+      const xB = (loopB / duration) * W;
+      ctx.fillStyle = `rgba(${brandRgb}, 0.12)`;
+      ctx.fillRect(xA, 0, Math.max(4, xB - xA), H);
     }
 
-    peaks.forEach((amp, i) => {
-      const x = i * (barWidth + gap);
-      const barRatio = i / barCount;
-      const barHeight = Math.max(6, amp * (rect.height - 24));
-      const y = (rect.height - barHeight) / 2;
-
-      ctx.fillStyle =
-        barRatio <= progressRatio
-          ? isLocked
-            ? `rgb(${brandRgb})`
-            : "#10B981"
-          : idleColor;
-
+    const progressRatio = duration > 0 ? Math.min(1, currentTime / duration) : 0;
+    const playX = progressRatio * W;
+    paint(idleColor);
+    if (playX > 0) {
+      ctx.save();
       ctx.beginPath();
-      ctx.roundRect(x, y, barWidth, barHeight, 2);
-      ctx.fill();
-    });
+      ctx.rect(0, 0, playX, H);
+      ctx.clip();
+      paint(playedColor);
+      ctx.restore();
+    }
+
+    // Graduations du temps (plus fines quand on zoome)
+    if (duration > 0) {
+      const pxPerSec = W / duration;
+      const tick = [1, 2, 5, 10, 15, 30, 60, 120].find((t) => t * pxPerSec >= 56) || 300;
+      ctx.fillStyle = headColor;
+      ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textBaseline = "bottom";
+      for (let t = tick; t < duration; t += tick) {
+        const x = t * pxPerSec;
+        ctx.globalAlpha = 0.3;
+        ctx.fillRect(x, H - labelBand + 1, 1, 4);
+        ctx.globalAlpha = 0.6;
+        ctx.fillText(`${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`, x + 3, H - 1);
+      }
+      ctx.globalAlpha = 1;
+    }
 
     // Tête de lecture
-    const playX = Math.min(rect.width - 1, Math.max(1, progressRatio * rect.width));
     ctx.fillStyle = headColor;
-    ctx.fillRect(playX - 1, 4, 2, rect.height - 8);
-  }, [peaks, currentTime, duration, isLocked, loopEnabled, loopA, loopB, project.studio?.accent, theme]);
+    ctx.fillRect(Math.min(W - 2, Math.max(0, playX - 1)), 2, 2, H - 4);
+  }, [peaks, waveBody, currentTime, duration, isLocked, loopEnabled, loopA, loopB, project.studio?.accent, theme, zoom, waveWidth]);
+
+  // Zoom : la tête de lecture reste visible pendant l'écoute
+  useEffect(() => {
+    const el = waveScrollRef.current;
+    if (!el || zoom === 1 || duration <= 0) return;
+    const x = (currentTime / duration) * el.scrollWidth;
+    const view = el.clientWidth;
+    if (x < el.scrollLeft + view * 0.05 || x > el.scrollLeft + view * 0.85) {
+      el.scrollTo({ left: Math.max(0, x - view * 0.25), behavior: isPlaying ? "smooth" : "auto" });
+    }
+  }, [currentTime, duration, zoom, isPlaying]);
+
+  const changeZoom = (next: number) => {
+    const z = Math.min(8, Math.max(1, next));
+    setZoom(z);
+    // Centre la vue sur la tête de lecture
+    requestAnimationFrame(() => {
+      const el = waveScrollRef.current;
+      if (!el || duration <= 0) return;
+      const x = (currentTime / duration) * el.scrollWidth;
+      el.scrollLeft = Math.max(0, x - el.clientWidth / 2);
+    });
+  };
 
   const handleWaveformClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -1135,8 +1280,9 @@ export default function StudioPlayer({
           </div>
         </div>
 
-        {/* Forme d'onde : curseur accessible */}
+        {/* Forme d'onde : curseur accessible, zoomable (défilement horizontal) */}
         <div
+          ref={waveScrollRef}
           role="slider"
           tabIndex={0}
           aria-label="Position de lecture"
@@ -1144,38 +1290,64 @@ export default function StudioPlayer({
           aria-valuemax={Math.round(duration)}
           aria-valuenow={Math.round(currentTime)}
           aria-valuetext={`${formatTimecode(currentTime)} sur ${formatTimecode(duration)}`}
-          onClick={handleWaveformClick}
           onKeyDown={handleWaveformKey}
-          className="relative mt-4 h-24 sm:h-32 w-full bg-alabaster rounded-xl cursor-pointer overflow-hidden touch-manipulation"
+          className="relative mt-4 h-28 sm:h-36 w-full bg-alabaster rounded-xl overflow-x-auto overflow-y-hidden overscroll-x-contain touch-manipulation [scrollbar-width:thin]"
         >
-          <canvas ref={canvasRef} className="w-full h-full block" aria-hidden="true" />
-          {/* Repères visuels des notes (la liste des notes reste la version accessible) */}
-          {project.comments.map((c) => {
-            const leftPct = duration > 0 ? (c.timestamp_sec / duration) * 100 : 0;
-            const meta = CATEGORY_META[c.category] || CATEGORY_META.mix;
-            return (
-              <span
-                key={c.id}
-                aria-hidden="true"
-                style={{ left: `${Math.min(97, Math.max(3, leftPct))}%`, backgroundColor: c.resolved ? "#10B981" : meta.color }}
-                className="pointer-events-none absolute top-2.5 -translate-x-1/2 z-10 w-3.5 h-3.5 rounded-full ring-2 ring-surface shadow"
-              />
-            );
-          })}
+          <div onClick={handleWaveformClick} className="relative h-full cursor-pointer" style={{ width: `${zoom * 100}%` }}>
+            <canvas ref={canvasRef} className="w-full h-full block" aria-hidden="true" />
+            {/* Repères visuels des notes (la liste des notes reste la version accessible) */}
+            {project.comments.map((c) => {
+              const leftPct = duration > 0 ? (c.timestamp_sec / duration) * 100 : 0;
+              const meta = CATEGORY_META[c.category] || CATEGORY_META.mix;
+              return (
+                <span
+                  key={c.id}
+                  aria-hidden="true"
+                  style={{ left: `${Math.min(99, Math.max(1, leftPct))}%`, backgroundColor: c.resolved ? "#10B981" : meta.color }}
+                  className="pointer-events-none absolute top-2 -translate-x-1/2 z-10 w-3.5 h-3.5 rounded-full ring-2 ring-surface shadow"
+                />
+              );
+            })}
+          </div>
         </div>
 
-        {/* Outils studio repliables */}
-        <button
-          type="button"
-          aria-expanded={toolsOpen}
-          aria-controls="studio-tools"
-          onClick={() => setToolsOpen(!toolsOpen)}
-          className="mt-2 -ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink transition"
-        >
-          <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-          Outils d’écoute
-          <ChevronDown className={`w-4 h-4 transition-transform ${toolsOpen ? "rotate-180" : ""}`} aria-hidden="true" />
-        </button>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          {/* Outils studio repliables */}
+          <button
+            type="button"
+            aria-expanded={toolsOpen}
+            aria-controls="studio-tools"
+            onClick={() => setToolsOpen(!toolsOpen)}
+            className="-ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink transition"
+          >
+            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+            Outils d’écoute
+            <ChevronDown className={`w-4 h-4 transition-transform ${toolsOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+          </button>
+          <div role="group" aria-label="Zoom de la forme d’onde" className="flex items-center -mr-2">
+            <button
+              type="button"
+              onClick={() => changeZoom(zoom / 2)}
+              disabled={zoom === 1}
+              aria-label="Dézoomer la forme d’onde"
+              className="grid place-items-center w-11 h-11 rounded-full text-ink hover:bg-alabaster disabled:opacity-30 transition"
+            >
+              <ZoomOut className="w-5 h-5" aria-hidden="true" />
+            </button>
+            <span className="w-8 text-center font-mono text-sm font-semibold tabular-nums text-muted" aria-live="polite">
+              ×{zoom}
+            </span>
+            <button
+              type="button"
+              onClick={() => changeZoom(zoom * 2)}
+              disabled={zoom === 8}
+              aria-label="Zoomer sur la forme d’onde"
+              className="grid place-items-center w-11 h-11 rounded-full text-ink hover:bg-alabaster disabled:opacity-30 transition"
+            >
+              <ZoomIn className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
 
         {toolsOpen && (
           <div id="studio-tools" className="mt-1 p-3 sm:p-4 rounded-xl bg-alabaster grid gap-3 sm:grid-cols-2">

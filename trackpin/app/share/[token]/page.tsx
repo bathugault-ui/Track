@@ -207,7 +207,7 @@ export default function ShareClientPage() {
             file_path: "mix.wav",
             duration_seconds: 12,
             lufs_integrated: -14,
-            peaks: generateDeterministicPeaks(token, 130),
+            peaks: generateDeterministicPeaks(token),
           },
         ],
         comments: [],

@@ -73,7 +73,7 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
       created_at: "2026-12-02T10:00:00Z",
       duration_seconds: 12,
       lufs_integrated: -16.2,
-      peaks: generateDeterministicPeaks("nuit-blanche-v1", 130),
+      peaks: generateDeterministicPeaks("nuit-blanche-v1"),
     },
     {
       id: "v2",
@@ -83,7 +83,7 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
       created_at: "2026-12-09T16:30:00Z",
       duration_seconds: 12,
       lufs_integrated: -13.8,
-      peaks: generateDeterministicPeaks("nuit-blanche-v2", 130),
+      peaks: generateDeterministicPeaks("nuit-blanche-v2"),
     },
   ],
   comments: [
@@ -146,7 +146,7 @@ const demoVersion = (projectId: string, label: string, seed: string, created_at:
   file_path: `${seed}.wav`,
   duration_seconds: 12,
   lufs_integrated: -14,
-  peaks: generateDeterministicPeaks(seed, 130),
+  peaks: generateDeterministicPeaks(seed),
   created_at,
 });
 
@@ -735,7 +735,7 @@ export default function DashboardPage() {
     setCreating(true);
 
     try {
-      let peaks = generateDeterministicPeaks(newTitle, 130);
+      let peaks = generateDeterministicPeaks(newTitle);
       let duration = 12;
       let localUrl: string | undefined = undefined;
       let decoded: BrowserAudio | null = null;
@@ -745,7 +745,7 @@ export default function DashboardPage() {
           setCreateError("Format non pris en charge : importez un fichier WAV ou MP3.");
           return;
         }
-        const extracted = await extractPeaksFromFile(newFile, 130);
+        const extracted = await extractPeaksFromFile(newFile);
         peaks = extracted.peaks;
         duration = extracted.duration;
         decoded = extracted.audio;
@@ -1246,7 +1246,7 @@ export default function DashboardPage() {
     if (!/\.(wav|mp3)$/i.test(file.name)) {
       throw new Error("Format non pris en charge : importez un fichier WAV ou MP3.");
     }
-    const extracted = await extractPeaksFromFile(file, 130);
+    const extracted = await extractPeaksFromFile(file);
     // Projet payant : copie d'écoute pour le client (bip incrusté seulement si activé)
     const watermark = project.price_cents > 0;
 
@@ -1688,6 +1688,15 @@ export default function DashboardPage() {
         )}
         <StudioPlayer
           requestedTab={playerTab}
+          onPeaksUpgraded={(versionId, peaks) => {
+            // Ancienne version : on garde la forme d'onde précise (le client la recevra aussi)
+            setProjects((prev) =>
+              prev.map((p) => ({ ...p, versions: p.versions.map((v) => (v.id === versionId ? { ...v, peaks } : v)) }))
+            );
+            if (isSupabaseConfigured && supabase && userEmail) {
+              supabase.from("project_versions").update({ peaks }).eq("id", versionId).then(() => null);
+            }
+          }}
           project={previewRole === "client" ? { ...activeProject, studio } : activeProject}
           mode={previewRole}
           onAddComment={handleAddComment}

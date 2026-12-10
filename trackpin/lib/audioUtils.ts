@@ -17,20 +17,41 @@ export function formatBarsBeats(seconds: number, bpm: number): string {
   return `Mesure ${bar}.${beat}`;
 }
 
-export function generateDeterministicPeaks(seed: string, count = 140): number[] {
+/** Nombre de points de la forme d'onde enregistrée (≈ 0,1 s par point sur un morceau de 3 min). */
+export const WAVE_POINTS = 1800;
+
+/** En dessous, la forme d'onde vient d'une ancienne version (130 barres) : on la recalcule depuis le son. */
+export const isLowResPeaks = (peaks?: number[] | null) => !peaks || peaks.length < 500;
+
+/** Forme d'onde d'exemple, réaliste (couplets, refrains, coups de grosse caisse), toujours la même pour un même nom. */
+export function generateDeterministicPeaks(seed: string, count = WAVE_POINTS): number[] {
   let h = 2166136261;
   for (let i = 0; i < seed.length; i++) {
     h ^= seed.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  const peaks: number[] = [];
-  for (let i = 0; i < count; i++) {
+  const rand = () => {
     h ^= h << 13;
     h ^= h >>> 17;
     h ^= h << 5;
-    const norm = ((h >>> 0) % 1000) / 1000;
-    const envelope = Math.sin((i / count) * Math.PI) * 0.45 + 0.55;
-    peaks.push(Math.max(0.12, Math.min(0.98, norm * envelope)));
+    return ((h >>> 0) % 10000) / 10000;
+  };
+  // Structure : intro, couplet, refrain, couplet, refrain, pont, refrain final, outro
+  const sections = [0.32, 0.55, 0.86, 0.58, 0.9, 0.48, 0.95, 0.3];
+  const beat = Math.max(4, Math.round(count / (60 + rand() * 30)));
+  const peaks: number[] = [];
+  let smooth = 0.4;
+  for (let i = 0; i < count; i++) {
+    const pos = (i / count) * sections.length;
+    const k = Math.min(sections.length - 1, Math.floor(pos));
+    const next = sections[Math.min(sections.length - 1, k + 1)];
+    const f = pos - k;
+    const level = f > 0.92 ? sections[k] + (next - sections[k]) * ((f - 0.92) / 0.08) : sections[k];
+    smooth = smooth * 0.82 + rand() * 0.18;
+    const hit = i % beat === 0 ? 0.22 : i % beat === 1 ? 0.1 : 0;
+    const fade = Math.min(1, i / (count * 0.015), (count - i) / (count * 0.03));
+    const v = (level * (0.62 + smooth * 0.38) + hit + (rand() - 0.5) * 0.08) * fade;
+    peaks.push(Math.round(Math.max(0.02, Math.min(0.99, v)) * 1000) / 1000);
   }
   return peaks;
 }
@@ -40,22 +61,40 @@ export interface BrowserAudio {
   sampleRate: number;
 }
 
-function peaksFromChannel(channelData: Float32Array, barCount: number): number[] {
-  const blockSize = Math.max(1, Math.floor(channelData.length / barCount));
+/** Pic de chaque tranche, tous canaux confondus (arrondi au millième pour rester léger en base). */
+export function peaksFromChannels(channels: Float32Array[], points = WAVE_POINTS): number[] {
+  const length = channels[0]?.length || 0;
+  const count = Math.max(1, Math.min(points, length));
   const peaks: number[] = [];
-  for (let i = 0; i < barCount; i++) {
-    const start = i * blockSize;
+  for (let i = 0; i < count; i++) {
+    const start = Math.floor((i * length) / count);
+    const end = Math.max(start + 1, Math.floor(((i + 1) * length) / count));
     let max = 0;
-    for (let j = 0; j < blockSize && start + j < channelData.length; j++) {
-      const val = Math.abs(channelData[start + j]);
-      if (val > max) max = val;
+    for (const ch of channels) {
+      for (let j = start; j < end; j++) {
+        const v = ch[j] < 0 ? -ch[j] : ch[j];
+        if (v > max) max = v;
+      }
     }
-    peaks.push(Math.max(0.08, Math.min(1, max)));
+    peaks.push(Math.round(Math.min(1, max) * 1000) / 1000);
   }
   return peaks;
 }
 
-export async function extractPeaksFromFile(file: File, barCount = 140): Promise<{
+/** Décode un son (fichier ou adresse) et calcule sa forme d'onde précise. */
+export async function peaksFromUrl(url: string, points = WAVE_POINTS): Promise<number[]> {
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const ctx = new AudioCtx();
+  try {
+    const decoded = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+    const channels = Array.from({ length: Math.min(2, decoded.numberOfChannels) }, (_, c) => decoded.getChannelData(c));
+    return peaksFromChannels(channels, points);
+  } finally {
+    await ctx.close().catch(() => null);
+  }
+}
+
+export async function extractPeaksFromFile(file: File, barCount = WAVE_POINTS): Promise<{
   peaks: number[];
   duration: number;
   audio: BrowserAudio;
@@ -69,7 +108,7 @@ export async function extractPeaksFromFile(file: File, barCount = 140): Promise<
       Float32Array.from(audioBuffer.getChannelData(c))
     );
     return {
-      peaks: peaksFromChannel(channels[0], barCount),
+      peaks: peaksFromChannels(channels, barCount),
       duration: audioBuffer.duration,
       audio: { channels, sampleRate: audioBuffer.sampleRate },
     };
