@@ -135,24 +135,29 @@ export async function GET(req: Request) {
   // --- E-mails au client
   const mail = emailConfig();
   add({
-    id: "email-provider", group: "E-mails", label: "Envoi des e-mails au client",
+    id: "email-provider", group: "E-mails", label: "Envoi des e-mails",
     status: isEmailConfigured() ? "ok" : "warn",
     detail: isEmailConfigured()
-      ? "Configuré : invitations, nouvelles versions, réponses, master prêt et paiement reçu."
+      ? "Configuré : e-mails au client et alertes au studio."
       : mail.apiKey
       ? "Adresse d'expédition absente ou invalide : aucun e-mail ne part."
-      : "Non configuré : l'application fonctionne, mais le client n'est pas prévenu par e-mail.",
+      : "Non configuré : l'application fonctionne, mais ni le client ni le studio ne sont prévenus par e-mail.",
     fix: isEmailConfigured()
       ? undefined
       : "Créez un compte resend.com, vérifiez votre domaine, puis ajoutez RESEND_API_KEY et EMAIL_FROM (ex : TrackPin <notifications@votre-domaine.fr>).",
   });
   if (isAdminConfigured && supabaseAdmin) {
-    const { error: logError } = await supabaseAdmin.from("client_notifications").select("id").limit(1);
+    const [{ error: logError }, { error: alertError }, { error: msgError }] = await Promise.all([
+      supabaseAdmin.from("client_notifications").select("id").limit(1),
+      supabaseAdmin.from("studio_notifications").select("id").limit(1),
+      supabaseAdmin.from("project_messages").select("id").limit(1),
+    ]);
+    const missing = [logError && "client_notifications", alertError && "studio_notifications", msgError && "project_messages"].filter(Boolean);
     add({
-      id: "email-log", group: "E-mails", label: "Journal des envois",
-      status: logError ? "error" : "ok",
-      detail: logError ? "Table client_notifications introuvable." : "Disponible.",
-      fix: logError ? "Relancez supabase/schema.sql dans le SQL Editor." : undefined,
+      id: "email-log", group: "E-mails", label: "Journal des envois, alertes et messagerie",
+      status: missing.length ? "error" : "ok",
+      detail: missing.length ? `Table${missing.length > 1 ? "s" : ""} introuvable${missing.length > 1 ? "s" : ""} : ${missing.join(", ")}.` : "Disponible.",
+      fix: missing.length ? "Relancez supabase/schema.sql dans le SQL Editor." : undefined,
     });
   }
 

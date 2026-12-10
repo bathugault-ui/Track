@@ -22,6 +22,8 @@ import { isEmailAddress, NOTIFICATION_LABELS, type NotificationKind } from "@/li
 import ThemeToggle from "@/components/ThemeToggle";
 import CreatorDashboard from "@/components/CreatorDashboard";
 import StudioSettings, { type StudioSavePayload } from "@/components/StudioSettings";
+import AlertSettings, { DEFAULT_ALERT_PREFS, type AlertPrefs } from "@/components/AlertSettings";
+import { STUDIO_ALERT_KINDS, type StudioAlertKind } from "@/lib/studioAlertTemplates";
 import { StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import type { FocusTarget } from "@/lib/dashboard";
@@ -296,6 +298,12 @@ export default function DashboardPage() {
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState("");
   const [studioSettingsOpen, setStudioSettingsOpen] = useState(false);
+  // « Te prévenir toi aussi » : alertes e-mail du studio
+  const [alertPrefs, setAlertPrefs] = useState<AlertPrefs>(DEFAULT_ALERT_PREFS);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const closeAlerts = useCallback(() => setAlertsOpen(false), []);
+  // Lien reçu par e-mail : /dashboard?projet=<id>&ouvrir=messages|notes|approval, ou ?reglages=alertes
+  const deepLinkRef = useRef<{ projet?: string; ouvrir?: string; reglages?: string } | null>(null);
   const closeStudioSettings = useCallback(() => setStudioSettingsOpen(false), []);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_DEMO_PROJECT.id);
   const [previewRole, setPreviewRole] = useState<"creator" | "client">("creator");
@@ -494,9 +502,15 @@ export default function DashboardPage() {
     if (!supabase) return;
     const { data } = await supabase
       .from("profiles")
-      .select("studio_name, studio_tagline, studio_contact, studio_accent, studio_logo_path")
+      .select("studio_name, studio_tagline, studio_contact, studio_accent, studio_logo_path, alert_email, alert_kinds")
       .eq("id", userId)
       .single();
+    setAlertPrefs({
+      email: data?.alert_email || null,
+      kinds: Array.isArray(data?.alert_kinds)
+        ? STUDIO_ALERT_KINDS.filter((k) => (data!.alert_kinds as string[]).includes(k))
+        : DEFAULT_ALERT_PREFS.kinds,
+    });
     setStudio({
       name: data?.studio_name || (email ? email.split("@")[0] : "Mon studio"),
       tagline: data?.studio_tagline,
@@ -508,6 +522,51 @@ export default function DashboardPage() {
         : null,
     });
   };
+
+  const handleSaveAlerts = async (prefs: AlertPrefs) => {
+    const isLoggedIn = Boolean(isSupabaseConfigured && supabase && userEmail);
+    if (isLoggedIn) {
+      const userId = await currentUserId();
+      if (!userId) throw new Error("Session expirée : reconnectez-vous.");
+      const { error } = await supabase!
+        .from("profiles")
+        .update({ alert_email: prefs.email, alert_kinds: prefs.kinds as StudioAlertKind[] })
+        .eq("id", userId);
+      if (error) throw new Error("L’enregistrement a échoué. Vérifiez l’adresse.");
+    }
+    setAlertPrefs(prefs);
+    setStatusMessage(
+      prefs.kinds.length === 0
+        ? "Alertes e-mail désactivées."
+        : `Alertes enregistrées : ${prefs.kinds.length} type${prefs.kinds.length > 1 ? "s" : ""}, sur ${prefs.email || userEmail || "l’adresse du compte"}.`
+    );
+  };
+
+  // Lecture du lien profond une seule fois, puis application dès que les projets sont là
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const link = { projet: q.get("projet") || undefined, ouvrir: q.get("ouvrir") || undefined, reglages: q.get("reglages") || undefined };
+    if (link.projet || link.reglages) {
+      deepLinkRef.current = link;
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+
+  useEffect(() => {
+    const link = deepLinkRef.current;
+    if (!link || !authChecked) return;
+    if (link.reglages === "alertes") {
+      deepLinkRef.current = null;
+      setAlertsOpen(true);
+      return;
+    }
+    if (link.projet && projects.some((p) => p.id === link.projet)) {
+      deepLinkRef.current = null;
+      const focus = (["messages", "notes", "approval"] as const).find((f) => f === link.ouvrir);
+      openProject(link.projet, focus);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authChecked, projects]);
 
   const handleSaveStudio = async ({ logo, ...fields }: StudioSavePayload) => {
     const isLoggedIn = Boolean(isSupabaseConfigured && supabase && userEmail);
@@ -1355,6 +1414,8 @@ export default function DashboardPage() {
             onNew={() => setShowNewModal(true)}
             studio={studio}
             onEditStudio={() => setStudioSettingsOpen(true)}
+            onEditAlerts={() => setAlertsOpen(true)}
+            alertsOn={alertPrefs.kinds.length > 0}
           />
         ) : (
         <>
@@ -1476,6 +1537,14 @@ export default function DashboardPage() {
           </>
         );
       })()}
+
+      <AlertSettings
+        open={alertsOpen}
+        onClose={closeAlerts}
+        prefs={alertPrefs}
+        accountEmail={userEmail}
+        onSave={handleSaveAlerts}
+      />
 
       <StudioSettings open={studioSettingsOpen} onClose={closeStudioSettings} studio={studio} onSave={handleSaveStudio} />
 

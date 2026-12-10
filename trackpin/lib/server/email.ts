@@ -20,7 +20,8 @@ export const isEmailConfigured = () => {
 /** Adresse d'expédition au nom du studio : « Studio Lumen via TrackPin <notifications@…> ». */
 export function fromWithStudio(from: string, studioName: string) {
   const address = from.match(/<([^>]+)>/)?.[1] || from.trim();
-  const name = `${studioName} via TrackPin`.replace(/["<>\r\n]/g, "").slice(0, 80);
+  // Sans nom de studio (alertes envoyées au studio lui-même) : simplement « TrackPin »
+  const name = (studioName.trim() ? `${studioName} via TrackPin` : "TrackPin").replace(/["<>\r\n]/g, "").slice(0, 80);
   return `"${name}" <${address}>`;
 }
 

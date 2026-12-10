@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { appUrl, notifyClient, PROJECT_FIELDS, type NotifyProject } from "@/lib/server/notifications";
+import { notifyStudio } from "@/lib/server/studioAlerts";
 
 /** Comparaison à temps constant : ne révèle pas, via le temps de réponse, combien de caractères sont corrects. */
 function isValidSignature(rawBody: string, signature: string, secret: string): boolean {
@@ -84,6 +85,18 @@ export async function POST(req: Request) {
         await notifyClient(supabaseAdmin, updated as NotifyProject, "paid", `order-${orderId}`, { baseUrl: appUrl(req) });
       } catch {
         /* journalisé dans client_notifications quand c'est possible */
+      }
+    }
+    // Le studio est prévenu aussi (s'il a gardé l'alerte « Paiement reçu »)
+    if (updated) {
+      try {
+        const u = updated as NotifyProject;
+        const amountLabel = new Intl.NumberFormat("fr-FR", { style: "currency", currency: (u.currency || "eur").toUpperCase() }).format(
+          u.price_cents / 100
+        );
+        await notifyStudio(supabaseAdmin, u, "paid", `order-${orderId}`, { baseUrl: appUrl(req), clientName: "Votre client", amountLabel });
+      } catch {
+        /* journalisé dans studio_notifications quand c'est possible */
       }
     }
   }

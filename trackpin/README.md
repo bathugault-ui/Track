@@ -40,6 +40,22 @@ Chaque projet a sa conversation : bouton « Messages » en bas à droite côté 
 - « Vu » s'affiche sous votre dernier message lu. Les non-lus apparaissent dans le tableau de bord (« À faire » et liste des projets).
 - Les nouveaux messages arrivent toutes les 8 s conversation ouverte, toutes les 30 s sinon.
 
+### 2 quater. Alertes au studio (« Te prévenir toi aussi »)
+
+Le studio reçoit un e-mail (expéditeur « TrackPin ») quand un client :
+
+| Alerte | Quand |
+| --- | --- |
+| Nouvelle note | Le client épingle une note ou répond à une note du studio |
+| Nouveau message | Le client écrit dans la messagerie |
+| Mix validé | Le client clique « Je valide ce mix » |
+| Paiement reçu | Le webhook Lemon Squeezy confirme le paiement |
+
+- Réglages : bouton « Alertes » du tableau de bord (types d'alertes + adresse de réception ; vide = adresse du compte, jamais montrée au client).
+- La page client appelle `/api/studio-alerts` après chaque action ; le serveur vérifie que la note / le message vient bien du client, appartient au projet du lien et date de moins de 10 minutes.
+- Notes et messages rapprochés (moins de 15 min) sont regroupés en un seul e-mail ; 30 alertes au plus par projet et par jour. Journal : table `studio_notifications`.
+- Chaque e-mail mène directement au projet : `/dashboard?projet=<id>&ouvrir=notes|messages|approval`.
+
 ### 2 ter. E-mails au client (facultatif)
 
 Le client est prévenu par e-mail, aux couleurs du studio :

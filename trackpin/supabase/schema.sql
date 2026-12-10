@@ -28,6 +28,17 @@ alter table public.profiles add constraint profiles_studio_check check (
   and (studio_logo_path is null or studio_logo_path ~ '^[0-9a-f-]{36}/[A-Za-z0-9._-]{1,120}$')
 );
 
+-- Alertes e-mail du studio (« Te prévenir toi aussi ») : quand un client note, écrit, valide ou paie.
+-- alert_email vide = adresse du compte. alert_kinds = types d'alertes voulues.
+alter table public.profiles add column if not exists alert_email text;
+alter table public.profiles add column if not exists alert_kinds text[] not null default array['note', 'message', 'approved', 'paid'];
+alter table public.profiles drop constraint if exists profiles_alert_check;
+alter table public.profiles add constraint profiles_alert_check check (
+  (alert_email is null
+    or (char_length(alert_email) <= 254 and alert_email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'))
+  and alert_kinds <@ array['note', 'message', 'approved', 'paid']
+);
+
 alter table public.profiles enable row level security;
 
 drop policy if exists "Lecture profil par propriétaire" on public.profiles;
@@ -366,6 +377,30 @@ create policy "Lecture des e-mails par le créateur"
 alter table public.client_notifications drop constraint if exists client_notifications_kind_check;
 alter table public.client_notifications add constraint client_notifications_kind_check
   check (kind in ('invite', 'new_version', 'reply', 'master_ready', 'paid', 'message'));
+
+-- 4 quinquies. Journal des alertes envoyées au studio (même principe que client_notifications).
+-- Écrit uniquement par le serveur ; le studio lit le sien.
+create table if not exists public.studio_notifications (
+  id uuid default gen_random_uuid() primary key,
+  project_id uuid references public.projects(id) on delete cascade not null,
+  kind text not null check (kind in ('note', 'message', 'approved', 'paid')),
+  ref_id text not null check (char_length(ref_id) between 1 and 200),
+  recipient text not null,
+  status text not null default 'pending' check (status in ('pending', 'sent', 'failed', 'skipped')),
+  error text,
+  created_at timestamptz default now(),
+  unique (project_id, kind, ref_id)
+);
+
+create index if not exists studio_notifications_project_idx
+  on public.studio_notifications (project_id, created_at desc);
+
+alter table public.studio_notifications enable row level security;
+
+drop policy if exists "Lecture des alertes par le créateur" on public.studio_notifications;
+create policy "Lecture des alertes par le créateur"
+  on public.studio_notifications for select
+  using (exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid()));
 
 -- 4 quater. Messagerie studio ↔ client (une conversation par projet).
 -- Le client écrit sans compte via post_shared_message (token exigé) ; le studio écrit directement (RLS).

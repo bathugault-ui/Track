@@ -4,6 +4,8 @@ import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
   BadgeCheck,
+  Bell,
+  BellOff,
   CheckCircle2,
   ChevronRight,
   Euro,
@@ -26,6 +28,9 @@ interface CreatorDashboardProps {
   onNew: () => void;
   studio?: StudioBrand;
   onEditStudio?: () => void;
+  /** « Mes alertes » : e-mails au studio quand un client agit. */
+  onEditAlerts?: () => void;
+  alertsOn?: boolean;
 }
 
 const euros = (cents: number) =>
@@ -56,7 +61,16 @@ const STAGE_TEXT: Record<Stage, string> = { review: "text-muted", approved: "tex
 
 type Filter = "all" | Stage;
 
-export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew, studio, onEditStudio }: CreatorDashboardProps) {
+export default function CreatorDashboard({
+  projects,
+  onOpen,
+  onCopyLink,
+  onNew,
+  studio,
+  onEditStudio,
+  onEditAlerts,
+  alertsOn = true,
+}: CreatorDashboardProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [showAllTasks, setShowAllTasks] = useState(false);
   const summaries = useMemo(
@@ -101,13 +115,25 @@ export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew, 
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Tableau de bord</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight whitespace-nowrap">Tableau de bord</h1>
           <p className="mt-1 text-sm text-muted">
             {tasks.length === 0 ? "Tout est à jour." : `${tasks.length} chose${tasks.length > 1 ? "s" : ""} à faire`}
           </p>
         </div>
+        <div className="shrink-0 flex items-center gap-1 -ml-2.5 sm:ml-0">
+        {onEditAlerts && (
+          <button
+            type="button"
+            onClick={onEditAlerts}
+            aria-label={alertsOn ? "Mes alertes e-mail (activées)" : "Mes alertes e-mail (désactivées)"}
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-sm font-semibold text-ink hover:bg-surface transition"
+          >
+            {alertsOn ? <Bell className="w-5 h-5" aria-hidden="true" /> : <BellOff className="w-5 h-5 text-muted" aria-hidden="true" />}
+            <span>Alertes</span>
+          </button>
+        )}
         {studio && onEditStudio && (
           <button
             type="button"
@@ -119,6 +145,7 @@ export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew, 
             <span>Ma page client</span>
           </button>
         )}
+        </div>
       </div>
 
       {/* Chiffres clés */}

@@ -67,6 +67,22 @@ async function mapSharedProject(data: SharedProjectRow): Promise<TrackProject> {
 
 const CLIENT_NAME_KEY = "tp-client-name";
 
+/** Prévient le studio par e-mail (le serveur vérifie tout). N'interrompt jamais l'action du client. */
+async function alertStudio(token: string, kind: "note" | "message" | "approved", refId?: string): Promise<boolean> {
+  try {
+    const res = await fetch("/api/studio-alerts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, kind, refId }),
+      keepalive: true,
+    });
+    const data = (await res.json().catch(() => ({}))) as { notified?: boolean };
+    return Boolean(data.notified);
+  } catch {
+    return false; // l'alerte est facultative
+  }
+}
+
 /** Démonstration : le studio a déjà écrit un mot d'accueil, non lu. */
 const demoMessages = (): ProjectMessage[] => [
   {
@@ -98,6 +114,9 @@ export default function ShareClientPage() {
   const [messagesError, setMessagesError] = useState("");
   const [clientName, setClientName] = useState("");
   const isLiveRef = useRef(false);
+  // Confirmation discrète : « Le studio est prévenu »
+  const [pingToast, setPingToast] = useState("");
+  const pingTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -267,11 +286,13 @@ export default function ShareClientPage() {
         );
       }
       setMessages((prev) => [...prev, data as ProjectMessage]);
+      void pingStudio("message", (data as ProjectMessage).id);
       return;
     }
     // Démonstration : le studio « lit » puis répond quelques secondes plus tard
     const mine: ProjectMessage = { id: `m-${Date.now()}`, author_role: "client", author_name: name, body, created_at: new Date().toISOString(), read_at: null };
     setMessages((prev) => [...prev, mine]);
+    void pingStudio("message");
     window.setTimeout(() => {
       setMessages((prev) => [
         ...prev.map((m) => (m.id === mine.id ? { ...m, read_at: new Date().toISOString() } : m)),
@@ -285,6 +306,14 @@ export default function ShareClientPage() {
         },
       ]);
     }, 2500);
+  };
+
+  const pingStudio = async (kind: "note" | "message" | "approved", refId?: string) => {
+    const ok = isLiveRef.current ? await alertStudio(token, kind, refId) : true;
+    if (!ok) return;
+    setPingToast(`${project?.studio?.name || "Le studio"} est prévenu${isLiveRef.current ? "" : " (simulation de la démo)"}.`);
+    if (pingTimerRef.current) window.clearTimeout(pingTimerRef.current);
+    pingTimerRef.current = window.setTimeout(() => setPingToast(""), 4000);
   };
 
   const unreadFromStudio = messages.filter((m) => m.author_role === "creator" && !m.read_at).length;
@@ -305,12 +334,14 @@ export default function ShareClientPage() {
         throw new Error("La note n'a pas pu être enregistrée. Vérifiez votre nom et votre message.");
       }
       setProject({ ...project, comments: [...project.comments, data as TrackComment] });
+      void pingStudio("note", (data as TrackComment).id);
       return;
     }
     setProject({
       ...project,
       comments: [...project.comments, { ...newComment, id: `c-${Date.now()}`, created_at: new Date().toISOString() }],
     });
+    void pingStudio("note");
   };
 
   useEffect(() => {
@@ -327,9 +358,11 @@ export default function ShareClientPage() {
       });
       if (error || !data) throw new Error("La validation n'a pas pu être enregistrée. Réessayez.");
       setProject({ ...project, ...(data as Pick<TrackProject, "approved_at" | "approved_by" | "approved_version">) });
+      void pingStudio("approved");
       return;
     }
     setProject({ ...project, approved_at: new Date().toISOString(), approved_by: name, approved_version: versionLabel });
+    void pingStudio("approved");
   };
 
   const handleUnlockPayment = async () => {
@@ -443,6 +476,14 @@ export default function ShareClientPage() {
         />
       </main>
       <StudioFooter studio={studio} />
+      <div aria-live="polite" className="fixed z-[60] left-4 right-4 bottom-24 flex justify-center pointer-events-none">
+        {pingToast && (
+          <p className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-surface border border-stone shadow-lg text-sm font-semibold text-ink">
+            <CheckCircle2 className="w-4 h-4 text-emeraldDeep shrink-0" aria-hidden="true" />
+            {pingToast}
+          </p>
+        )}
+      </div>
       <MessagesButton unread={unreadFromStudio} onClick={openMessages} label={`Écrire à ${studio.name}`.length > 28 ? "Messages" : `Écrire à ${studio.name}`} />
       <MessagesSheet
         open={messagesOpen}
