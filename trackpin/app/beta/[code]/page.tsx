@@ -30,6 +30,22 @@ export default function BetaInvitePage() {
   const params = useParams<{ code: string }>();
   const code = String(params?.code || "");
   const [state, setState] = useState<"checking" | "ok" | "invalid">("checking");
+  // Déjà connecté sur cet appareil : l'inscription renverrait vers ce studio-là
+  const [signedIn, setSignedIn] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      const u = data.session?.user;
+      if (u) setSignedIn(u.email || "votre studio");
+    });
+  }, []);
+  const signOut = async () => {
+    setSigningOut(true);
+    await supabase?.auth.signOut();
+    setSigningOut(false);
+    setSignedIn(null);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -88,6 +104,28 @@ export default function BetaInvitePage() {
               <p className="mt-3 font-serif text-xl text-muted">
                 L’outil des ingés son et beatmakers pour faire valider leurs mixs et être payés avant de livrer.
               </p>
+              {signedIn ? (
+                <div role="status" className="mt-6 p-4 rounded-2xl bg-surface border border-stone">
+                  <p className="text-base font-semibold text-ink">Vous êtes déjà connecté sur cet appareil</p>
+                  <p className="mt-0.5 text-sm text-muted break-all">avec {signedIn}</p>
+                  <div className="mt-4 flex flex-col sm:flex-row gap-2">
+                    <Link
+                      href={ROUTES.dashboard}
+                      className="inline-flex items-center justify-center min-h-[48px] px-5 rounded-full bg-ink text-onInk text-sm font-bold hover:bg-ink/90"
+                    >
+                      Ouvrir mon studio
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={signOut}
+                      disabled={signingOut}
+                      className="inline-flex items-center justify-center min-h-[48px] px-5 rounded-full border border-stone text-sm font-semibold text-ink hover:bg-alabaster disabled:opacity-60"
+                    >
+                      {signingOut ? "Déconnexion…" : "Me déconnecter pour créer un autre compte"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
               <div className="mt-6 flex flex-col sm:flex-row gap-2">
                 <Link
                   href={ROUTES.signup}
@@ -102,6 +140,7 @@ export default function BetaInvitePage() {
                   J’ai déjà un compte
                 </Link>
               </div>
+              )}
               <p className="mt-3 text-sm text-muted">Chacun crée son propre compte : vos projets et vos clients ne sont visibles que par vous.</p>
             </section>
 
