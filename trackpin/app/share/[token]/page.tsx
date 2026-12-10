@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
+import ThemeToggle from "@/components/ThemeToggle";
 import StudioPlayer from "@/components/StudioPlayer";
 import { StudioFooter, StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
@@ -235,7 +236,7 @@ export default function ShareClientPage() {
   if (notFound) {
     return (
       <main className="min-h-screen grid place-items-center px-6">
-        <div className="max-w-md text-center bg-white border border-stone rounded-2xl p-8">
+        <div className="max-w-md text-center bg-surface border border-stone rounded-2xl p-8">
           <h1 className="text-2xl font-extrabold text-ink">Lien introuvable</h1>
           <p className="mt-2 text-base text-muted">
             Ce lien d’écoute n’existe pas ou n’est plus actif. Demandez au studio de vous renvoyer le lien.
@@ -262,18 +263,18 @@ export default function ShareClientPage() {
     <div className="min-h-screen flex flex-col" style={brandStyle(studio.accent)}>
       <a
         href="#contenu"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:rounded-xl focus:bg-ink focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:rounded-xl focus:bg-ink focus:text-onInk"
       >
         Aller au contenu
       </a>
-      <StudioHeader studio={studio} />
+      <StudioHeader studio={studio} actions={<ThemeToggle />} />
 
       <main id="contenu" className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
         {paymentReturn !== "idle" && (
           <div
             role="status"
             className={`mb-5 flex items-start gap-3 p-4 rounded-2xl border ${
-              paymentReturn === "done" ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-white border-stone text-ink"
+              paymentReturn === "done" ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-surface border-stone text-ink"
             }`}
           >
             {paymentReturn === "done" ? (

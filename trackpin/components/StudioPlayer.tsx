@@ -38,6 +38,7 @@ import {
 } from "@/lib/audioUtils";
 import { downloadMidiMarkers } from "@/lib/midiExport";
 import Dialog from "@/components/Dialog";
+import { useTheme } from "@/components/ThemeToggle";
 
 interface StudioPlayerProps {
   project: TrackProject;
@@ -96,14 +97,14 @@ function Switch({ checked, onChange, label, hint }: { checked: boolean; onChange
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex items-center justify-between gap-3 w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stone text-left hover:border-stoneStrong transition"
+      className="flex items-center justify-between gap-3 w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stone text-left hover:border-stoneStrong transition"
     >
       <span>
         <span className="block text-sm font-semibold text-ink">{label}</span>
         {hint && <span className="block text-xs text-muted">{hint}</span>}
       </span>
-      <span className={`relative w-11 h-6 rounded-full shrink-0 transition ${checked ? "bg-ink" : "bg-stoneStrong/50"}`}>
-        <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-5" : ""}`} />
+      <span className={`relative w-11 h-6 rounded-full shrink-0 transition ${checked ? "bg-brandStrong" : "bg-stoneStrong/50"}`}>
+        <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-surface shadow transition-transform ${checked ? "translate-x-5" : ""}`} />
       </span>
     </button>
   );
@@ -206,6 +207,7 @@ export default function StudioPlayer({
   const [draftTime, setDraftTime] = useState<number | null>(null);
   const [authorName, setAuthorName] = useState(mode === "creator" ? "Ingé Son" : "");
   const [nameEditing, setNameEditing] = useState(false);
+  const theme = useTheme();
   const [category, setCategory] = useState<CommentCategory>("mix");
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -479,7 +481,10 @@ export default function StudioPlayer({
     const progressRatio = duration > 0 ? currentTime / duration : 0;
 
     // Couleur du studio (variables CSS posées par la page client), vermillon sinon
-    const brandRgb = (getComputedStyle(canvas).getPropertyValue("--brand").trim() || "255 77 28").split(/\s+/).join(", ");
+    const css = getComputedStyle(canvas);
+    const brandRgb = (css.getPropertyValue("--brand").trim() || "255 77 28").split(/\s+/).join(", ");
+    const idleColor = css.getPropertyValue("--wave-idle").trim() || "#C9C5BD";
+    const headColor = css.getPropertyValue("--wave-head").trim() || "#18181B";
 
     // Zone boucle A-B
     if (loopEnabled && duration > 0) {
@@ -500,7 +505,7 @@ export default function StudioPlayer({
           ? isLocked
             ? `rgb(${brandRgb})`
             : "#10B981"
-          : "#C9C5BD";
+          : idleColor;
 
       ctx.beginPath();
       ctx.roundRect(x, y, barWidth, barHeight, 2);
@@ -509,9 +514,9 @@ export default function StudioPlayer({
 
     // Tête de lecture
     const playX = Math.min(rect.width - 1, Math.max(1, progressRatio * rect.width));
-    ctx.fillStyle = "#18181B";
+    ctx.fillStyle = headColor;
     ctx.fillRect(playX - 1, 4, 2, rect.height - 8);
-  }, [peaks, currentTime, duration, isLocked, loopEnabled, loopA, loopB, project.studio?.accent]);
+  }, [peaks, currentTime, duration, isLocked, loopEnabled, loopA, loopB, project.studio?.accent, theme]);
 
   const handleWaveformClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -726,7 +731,7 @@ export default function StudioPlayer({
 
   const segBtn = (active: boolean) =>
     `min-h-[44px] px-4 rounded-lg text-sm font-semibold transition ${
-      active ? "bg-white text-ink shadow-sm border border-stone" : "text-muted hover:text-ink"
+      active ? "bg-surface text-ink shadow-sm border border-stone" : "text-muted hover:text-ink"
     }`;
 
   return (
@@ -756,8 +761,8 @@ export default function StudioPlayer({
 
       {/* Nouvelle version (client) : la plus récente, ajoutée il y a moins de 7 jours */}
       {mode === "client" && newestVersion && (
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-2xl bg-white border border-stone">
-          <Sparkles className="w-5 h-5 shrink-0 text-brandStrong" aria-hidden="true" />
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-2xl bg-surface border border-stone">
+          <Sparkles className="w-5 h-5 shrink-0 text-brandText" aria-hidden="true" />
           <p className="flex-1 min-w-[12rem] text-sm text-ink">
             <span className="block font-semibold">Nouvelle version disponible : {newestVersion.label}</span>
             <span className="text-muted">Ajoutée le {formatDay(newestVersion.created_at)}.</span>
@@ -775,7 +780,7 @@ export default function StudioPlayer({
       )}
 
       {/* Lecteur */}
-      <section aria-labelledby="track-title" className="bg-white border border-stone rounded-2xl p-4 sm:p-6">
+      <section aria-labelledby="track-title" className="bg-surface border border-stone rounded-2xl p-4 sm:p-6">
         <h1 id="track-title" className="text-xl sm:text-[28px] leading-tight font-bold tracking-tight text-ink text-balance">
           {project.title}
         </h1>
@@ -808,7 +813,7 @@ export default function StudioPlayer({
                 aria-pressed={idx === activeVersionIndex}
                 onClick={() => handleSwitchVersion(idx)}
                 className={`shrink-0 min-h-[40px] px-3.5 rounded-full text-sm font-semibold whitespace-nowrap border transition ${
-                  idx === activeVersionIndex ? "bg-ink text-white border-ink" : "bg-white text-ink border-stone hover:border-stoneStrong"
+                  idx === activeVersionIndex ? "bg-ink text-onInk border-ink" : "bg-surface text-ink border-stone hover:border-stoneStrong"
                 }`}
               >
                 {ver.label}
@@ -873,7 +878,7 @@ export default function StudioPlayer({
                 key={c.id}
                 aria-hidden="true"
                 style={{ left: `${Math.min(97, Math.max(3, leftPct))}%`, backgroundColor: c.resolved ? "#10B981" : meta.color }}
-                className="pointer-events-none absolute top-2.5 -translate-x-1/2 z-10 w-3.5 h-3.5 rounded-full ring-2 ring-white shadow"
+                className="pointer-events-none absolute top-2.5 -translate-x-1/2 z-10 w-3.5 h-3.5 rounded-full ring-2 ring-surface shadow"
               />
             );
           })}
@@ -916,7 +921,7 @@ export default function StudioPlayer({
                     aria-pressed={bandFilter === band.id}
                     onClick={() => setBandFilter(band.id)}
                     className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold border transition ${
-                      bandFilter === band.id ? "bg-ink text-white border-ink" : "bg-white border-stone text-ink hover:border-stoneStrong"
+                      bandFilter === band.id ? "bg-ink text-onInk border-ink" : "bg-surface border-stone text-ink hover:border-stoneStrong"
                     }`}
                   >
                     {band.label}
@@ -936,14 +941,14 @@ export default function StudioPlayer({
                   <button
                     type="button"
                     onClick={() => setLoopA(Math.min(currentTime, loopB - 1))}
-                    className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-white border border-stone text-sm font-semibold text-ink"
+                    className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-surface border border-stone text-sm font-semibold text-ink"
                   >
                     <Repeat className="w-4 h-4" aria-hidden="true" /> Début ici
                   </button>
                   <button
                     type="button"
                     onClick={() => setLoopB(Math.max(currentTime, loopA + 1))}
-                    className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-white border border-stone text-sm font-semibold text-ink"
+                    className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-surface border border-stone text-sm font-semibold text-ink"
                   >
                     <Repeat className="w-4 h-4" aria-hidden="true" /> Fin ici
                   </button>
@@ -954,7 +959,7 @@ export default function StudioPlayer({
               <button
                 type="button"
                 onClick={() => downloadMidiMarkers(project.title, project.bpm, project.comments)}
-                className="sm:col-span-2 justify-self-start inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-white border border-stone text-sm font-semibold text-ink hover:border-stoneStrong transition"
+                className="sm:col-span-2 justify-self-start inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-surface border border-stone text-sm font-semibold text-ink hover:border-stoneStrong transition"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 Exporter les notes (.MID)
@@ -967,7 +972,7 @@ export default function StudioPlayer({
       <div role="region" aria-labelledby="note-form-title" className="mt-4 pt-4 border-t border-stone">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="note-form-title" className="text-base font-bold text-ink">
-            Note à <span className="font-mono text-brandStrong tabular-nums">{formatTimecode(noteTime)}</span>
+            Note à <span className="font-mono text-brandText tabular-nums">{formatTimecode(noteTime)}</span>
           </h2>
           {draftTime !== null && (
             <button
@@ -991,7 +996,7 @@ export default function StudioPlayer({
               placeholder="Votre retour, ex : remonter la voix sur le refrain"
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              className="w-full px-3.5 py-3 rounded-xl bg-white border border-stoneStrong text-ink placeholder:text-muted resize-y"
+              className="w-full px-3.5 py-3 rounded-xl bg-surface border border-stoneStrong text-ink placeholder:text-muted resize-y"
             />
           </div>
           <fieldset>
@@ -1001,7 +1006,7 @@ export default function StudioPlayer({
                 <label
                   key={cat}
                   className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full border text-sm font-semibold cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
-                    category === cat ? "bg-ink text-white border-ink" : "bg-white text-ink border-stone hover:border-stoneStrong"
+                    category === cat ? "bg-ink text-onInk border-ink" : "bg-surface text-ink border-stone hover:border-stoneStrong"
                   }`}
                 >
                   <input
@@ -1032,7 +1037,7 @@ export default function StudioPlayer({
                   value={authorName}
                   onChange={(e) => setAuthorName(e.target.value)}
                   onBlur={() => authorName.trim() && setNameEditing(false)}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-stoneStrong text-ink placeholder:text-muted"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface border border-stoneStrong text-ink placeholder:text-muted"
                 />
               </div>
             ) : (
@@ -1046,7 +1051,7 @@ export default function StudioPlayer({
             <button
               type="submit"
               disabled={submitting || !content.trim()}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black disabled:opacity-40 transition"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-40 transition"
             >
               {submitting ? "Envoi…" : "Épingler la note"}
             </button>
@@ -1062,7 +1067,7 @@ export default function StudioPlayer({
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
         {/* Notes */}
-        <section aria-labelledby="notes-title" className="lg:col-span-2 h-fit bg-white border border-stone rounded-2xl p-4 sm:p-6">
+        <section aria-labelledby="notes-title" className="lg:col-span-2 h-fit bg-surface border border-stone rounded-2xl p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="notes-title" className="text-base font-bold text-ink">Notes</h2>
             <div role="group" aria-label="Filtrer les notes" className="flex gap-1">
@@ -1079,7 +1084,7 @@ export default function StudioPlayer({
                   aria-pressed={commentFilter === id}
                   onClick={() => setCommentFilter(id)}
                   className={`min-h-[40px] px-3 rounded-full text-sm font-semibold whitespace-nowrap transition ${
-                    commentFilter === id ? "bg-ink text-white" : "text-muted hover:text-ink hover:bg-alabaster"
+                    commentFilter === id ? "bg-ink text-onInk" : "text-muted hover:text-ink hover:bg-alabaster"
                   }`}
                 >
                   {label}
@@ -1115,7 +1120,7 @@ export default function StudioPlayer({
                         type="button"
                         onClick={() => listenAt(item.version_label, item.timestamp_sec)}
                         aria-label={`Écouter ${item.version_label} à ${formatTimecode(item.timestamp_sec)}`}
-                        className="min-h-[44px] px-2.5 rounded-lg bg-alabaster font-mono text-sm font-semibold text-ink hover:text-brandStrong transition shrink-0 tabular-nums"
+                        className="min-h-[44px] px-2.5 rounded-lg bg-alabaster font-mono text-sm font-semibold text-ink hover:text-brandText transition shrink-0 tabular-nums"
                       >
                         {formatTimecode(item.timestamp_sec)}
                       </button>
@@ -1163,7 +1168,7 @@ export default function StudioPlayer({
                               <CornerDownRight className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
                               <span className="text-sm font-semibold text-ink">{r.author_name}</span>
                               {r.author_role === "creator" && (
-                                <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-ink text-white">Studio</span>
+                                <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-ink text-onInk">Studio</span>
                               )}
                               {r.created_at && <span className="text-xs text-muted">{formatStamp(r.created_at)}</span>}
                             </div>
@@ -1241,7 +1246,7 @@ export default function StudioPlayer({
                               autoComplete="name"
                               value={authorName}
                               onChange={(e) => setAuthorName(e.target.value)}
-                              className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong text-ink"
+                              className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong text-ink"
                             />
                           </div>
                         )}
@@ -1255,7 +1260,7 @@ export default function StudioPlayer({
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
                           placeholder={mode === "creator" ? "Ex : c’est fait dans la V3, dis-moi si ça te va" : "Ex : parfait, merci !"}
-                          className="w-full px-3.5 py-3 rounded-xl bg-white border border-stoneStrong text-ink placeholder:text-muted resize-y"
+                          className="w-full px-3.5 py-3 rounded-xl bg-surface border border-stoneStrong text-ink placeholder:text-muted resize-y"
                         />
                         {replyError && (
                           <p role="alert" className="text-sm text-vermilionInk">
@@ -1269,7 +1274,7 @@ export default function StudioPlayer({
                           <button
                             type="submit"
                             disabled={replySending || !replyText.trim()}
-                            className="min-h-[44px] px-5 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black disabled:opacity-40"
+                            className="min-h-[44px] px-5 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-40"
                           >
                             {replySending ? "Envoi…" : "Envoyer"}
                           </button>
@@ -1283,7 +1288,7 @@ export default function StudioPlayer({
           )}
         </section>
 
-        <div className="h-fit bg-white border border-stone rounded-2xl divide-y divide-stone overflow-hidden">
+        <div className="h-fit bg-surface border border-stone rounded-2xl divide-y divide-stone overflow-hidden">
         {/* Validation du mix */}
         <section
           aria-labelledby="approval-title"
@@ -1350,7 +1355,7 @@ export default function StudioPlayer({
                   autoComplete="name"
                   value={authorName}
                   onChange={(e) => setAuthorName(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-stoneStrong text-ink"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface border border-stoneStrong text-ink"
                 />
               </div>
               <label className="flex items-start gap-3 py-1 cursor-pointer">
@@ -1414,7 +1419,7 @@ export default function StudioPlayer({
               type="button"
               onClick={handleDownloadMaster}
               disabled={downloadingMaster || !hasMaster}
-              className="mt-4 w-full min-h-[52px] px-4 rounded-xl bg-emeraldDeep text-white text-base font-bold hover:bg-emerald-800 disabled:opacity-60 transition flex items-center justify-center gap-2"
+              className="mt-4 w-full min-h-[52px] px-4 rounded-xl bg-emerald-700 text-white text-base font-bold hover:bg-emerald-800 disabled:opacity-60 transition flex items-center justify-center gap-2"
             >
               <Download className="w-5 h-5" aria-hidden="true" />
               {!hasMaster ? "Master pas encore déposé" : downloadingMaster ? "Préparation du fichier…" : "Télécharger le master"}
@@ -1449,7 +1454,7 @@ export default function StudioPlayer({
               )}
               <label
                 className={`mt-3 w-full min-h-[44px] px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
-                  hasMaster ? "bg-white border border-stone text-ink hover:border-stoneStrong" : "bg-ink text-white hover:bg-black"
+                  hasMaster ? "bg-surface border border-stone text-ink hover:border-stoneStrong" : "bg-ink text-onInk hover:bg-ink/90"
                 } ${uploadingMaster ? "opacity-50 pointer-events-none" : ""}`}
               >
                 <Upload className="w-4 h-4" aria-hidden="true" />
@@ -1499,7 +1504,7 @@ export default function StudioPlayer({
                 value={intervalDraft}
                 disabled={regenerating}
                 onChange={(e) => setIntervalDraft(Number(e.target.value))}
-                className="mt-1.5 w-full min-h-[44px] px-3 rounded-xl bg-white border border-stoneStrong text-ink"
+                className="mt-1.5 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-stoneStrong text-ink"
               >
                 {WATERMARK_INTERVAL_CHOICES.map((sec) => (
                   <option key={sec} value={sec}>
@@ -1511,7 +1516,7 @@ export default function StudioPlayer({
                 type="button"
                 onClick={handleRegenerate}
                 disabled={regenerating}
-                className="mt-3 w-full min-h-[44px] px-4 rounded-xl border border-stone bg-white text-ink text-sm font-semibold hover:border-stoneStrong disabled:opacity-50 transition flex items-center justify-center gap-2"
+                className="mt-3 w-full min-h-[44px] px-4 rounded-xl border border-stone bg-surface text-ink text-sm font-semibold hover:border-stoneStrong disabled:opacity-50 transition flex items-center justify-center gap-2"
               >
                 <RefreshCw className={`w-4 h-4 ${regenerating ? "animate-spin" : ""}`} aria-hidden="true" />
                 {regenerating
@@ -1551,7 +1556,7 @@ export default function StudioPlayer({
                 value={versionLabel}
                 onChange={(e) => setVersionLabel(e.target.value)}
                 aria-describedby="version-label-hint"
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong"
               />
               <p id="version-label-hint" className="mt-1 text-sm text-muted">
                 Ex : « V{versionCount + 1} · Voix remontée » : dites au client ce qui a changé.
@@ -1566,7 +1571,7 @@ export default function StudioPlayer({
                   versionFile ? "border-emerald-300 bg-emerald-50" : "border-stoneStrong/60 bg-alabaster hover:border-stoneStrong"
                 }`}
               >
-                <Upload className="w-6 h-6 text-brandStrong" aria-hidden="true" />
+                <Upload className="w-6 h-6 text-brandText" aria-hidden="true" />
                 <span className="text-base font-semibold text-ink break-all">{versionFile ? versionFile.name : "Choisir un fichier"}</span>
                 <span className="text-sm text-muted">{versionFile ? formatSize(versionFile.size) : "WAV ou MP3"}</span>
                 <input

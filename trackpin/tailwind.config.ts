@@ -9,13 +9,19 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        alabaster: "#F4F3EF",
-        stone: "#E4E2DD",
-        // Bordure des champs et contrôles : contraste 3,6:1 (WCAG 1.4.11)
-        stoneStrong: "#8A877F",
-        ink: "#18181B",
-        // Texte secondaire : 5,9:1 sur alabaster (au lieu de 4,7:1)
-        muted: "#5E5D58",
+        // Couleurs neutres pilotées par le thème (clair ou « Studio de nuit ») : voir app/globals.css
+        canvas: "rgb(var(--c-canvas) / <alpha-value>)",
+        surface: "rgb(var(--c-surface) / <alpha-value>)",
+        alabaster: "rgb(var(--c-inset) / <alpha-value>)",
+        stone: "rgb(var(--c-line) / <alpha-value>)",
+        // Bordure des champs et contrôles : contraste ≥ 3:1 dans les deux thèmes (WCAG 1.4.11)
+        stoneStrong: "rgb(var(--c-line-strong) / <alpha-value>)",
+        ink: "rgb(var(--c-ink) / <alpha-value>)",
+        onInk: "rgb(var(--c-on-ink) / <alpha-value>)",
+        // Texte secondaire : ≥ 5,9:1 dans les deux thèmes
+        muted: "rgb(var(--c-muted) / <alpha-value>)",
+        // Fond sombre fixe (bandeau d'appel de la page d'accueil)
+        night: "#18181B",
         // Accents décoratifs (forme d'onde, pastilles, logo)
         vermilion: "#FF4D1C",
         emeraldStudio: "#10B981",
@@ -26,9 +32,11 @@ const config: Config = {
         // Couleur du studio (page client), réglée par variables CSS : voir lib/brand.ts
         brand: "rgb(var(--brand) / <alpha-value>)",
         brandStrong: "rgb(var(--brand-strong) / <alpha-value>)",
+        // Couleur du studio pour du texte sur le fond courant (éclaircie en thème sombre)
+        brandText: "rgb(var(--brand-text) / <alpha-value>)",
       },
       boxShadow: {
-        card: "0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -12px rgba(24,24,27,0.12)",
+        card: "0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.14)",
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],

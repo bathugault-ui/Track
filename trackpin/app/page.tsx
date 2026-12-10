@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import ThemeToggle from "@/components/ThemeToggle";
 import {
   ArrowRight,
   BadgeCheck,
@@ -45,7 +46,7 @@ function HeroMock() {
   return (
     <div className="relative" aria-hidden="true">
       <div className="absolute -inset-6 bg-gradient-to-br from-orange-100/70 via-transparent to-emerald-100/60 rounded-[2.5rem] blur-2xl" />
-      <div className="relative bg-white rounded-3xl border border-stone shadow-card p-5 sm:p-6">
+      <div className="relative bg-surface rounded-3xl border border-stone shadow-card p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-muted">Studio Lumen · lien client</p>
@@ -62,8 +63,8 @@ function HeroMock() {
             {WAVE.map((h, i) => (
               <span key={i} className={`flex-1 rounded-sm ${i < 13 ? "bg-vermilion" : "bg-stoneStrong/40"}`} style={{ height: `${h * 100}%` }} />
             ))}
-            <span className="absolute -top-2 left-[22%] w-3 h-3 rounded-full bg-sky-500 ring-2 ring-white" />
-            <span className="absolute -top-2 left-[61%] w-3 h-3 rounded-full bg-amber-500 ring-2 ring-white" />
+            <span className="absolute -top-2 left-[22%] w-3 h-3 rounded-full bg-sky-500 ring-2 ring-surface" />
+            <span className="absolute -top-2 left-[61%] w-3 h-3 rounded-full bg-amber-500 ring-2 ring-surface" />
           </div>
         </div>
 
@@ -81,7 +82,7 @@ function HeroMock() {
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-semibold text-emerald-800">
               <BadgeCheck className="w-4 h-4" /> Validé par Lucas
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-stone text-sm font-semibold text-ink">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface border border-stone text-sm font-semibold text-ink">
               <Lock className="w-4 h-4 text-vermilionDeep" /> Master à 150 € · paiement en 1 clic
             </span>
           </div>
@@ -129,7 +130,7 @@ export default function LandingPage() {
     <div className="min-h-screen flex flex-col">
       <a
         href="#contenu"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:rounded-xl focus:bg-ink focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:rounded-xl focus:bg-ink focus:text-onInk"
       >
         Aller au contenu
       </a>
@@ -154,12 +155,13 @@ export default function LandingPage() {
               </a>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2">
-            <Link href={LOGIN_HREF} className="hidden sm:inline-flex items-center min-h-[44px] px-4 rounded-xl text-sm font-semibold text-ink hover:bg-white">
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+            <ThemeToggle />
+            <Link href={LOGIN_HREF} className="hidden sm:inline-flex items-center min-h-[44px] px-4 rounded-xl text-sm font-semibold text-ink hover:bg-surface">
               Se connecter
             </Link>
-            <Link href={SIGNUP_HREF} className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black">
-              Essayer gratuitement
+            <Link href={SIGNUP_HREF} className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-ink text-onInk text-sm font-semibold whitespace-nowrap hover:bg-ink/90">
+              Essayer<span className="hidden sm:inline">&nbsp;gratuitement</span>
             </Link>
           </div>
         </div>
@@ -169,7 +171,7 @@ export default function LandingPage() {
         {/* Accroche */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-14 sm:pt-16 sm:pb-20 grid gap-12 lg:grid-cols-2 lg:items-center">
           <div>
-            <p className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-stone text-sm font-semibold text-ink">
+            <p className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface border border-stone text-sm font-semibold text-ink">
               <span className="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true" /> Pour les ingés son, beatmakers et studios
             </p>
             <h1 className="mt-5 text-4xl sm:text-5xl font-extrabold text-ink tracking-tight leading-[1.08]">
@@ -188,7 +190,7 @@ export default function LandingPage() {
               </Link>
               <Link
                 href={DEMO_CLIENT_HREF}
-                className="inline-flex items-center justify-center gap-2 min-h-[56px] px-6 rounded-2xl bg-white border border-stone text-ink text-base font-semibold hover:border-stoneStrong whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 min-h-[56px] px-6 rounded-2xl bg-surface border border-stone text-ink text-base font-semibold hover:border-stoneStrong whitespace-nowrap"
               >
                 <Play className="w-5 h-5" aria-hidden="true" /> Voir la démo client
               </Link>
@@ -205,7 +207,7 @@ export default function LandingPage() {
         </section>
 
         {/* Avant / après */}
-        <section aria-labelledby="pains-title" className="bg-white border-y border-stone">
+        <section aria-labelledby="pains-title" className="bg-surface border-y border-stone">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
             <h2 id="pains-title" className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight max-w-2xl">
               Moins de messages, moins d’impayés, moins de retouches sans fin.
@@ -235,7 +237,7 @@ export default function LandingPage() {
           <h2 id="steps-title" className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Comment ça marche</h2>
           <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map(({ Icon, title, text }, i) => (
-              <li key={title} className="p-5 rounded-3xl bg-white border border-stone shadow-card">
+              <li key={title} className="p-5 rounded-3xl bg-surface border border-stone shadow-card">
                 <div className="flex items-center gap-3">
                   <span className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200 grid place-items-center" aria-hidden="true">
                     <Icon className="w-5 h-5 text-vermilionDeep" />
@@ -250,7 +252,7 @@ export default function LandingPage() {
         </section>
 
         {/* Fonctionnalités */}
-        <section id="fonctionnalites" aria-labelledby="features-title" className="bg-white border-y border-stone scroll-mt-20">
+        <section id="fonctionnalites" aria-labelledby="features-title" className="bg-surface border-y border-stone scroll-mt-20">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
             <h2 id="features-title" className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Tout ce qu’il faut entre le mix et le paiement</h2>
             <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -270,7 +272,7 @@ export default function LandingPage() {
           <h2 id="pricing-title" className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Tarifs</h2>
           <p className="mt-2 text-base text-muted">TrackPin est en bêta : tout est gratuit pendant cette période.</p>
           <div className="mt-8 grid gap-4 md:grid-cols-2 max-w-4xl">
-            <div className="p-6 rounded-3xl bg-white border-2 border-ink shadow-card">
+            <div className="p-6 rounded-3xl bg-surface border-2 border-ink shadow-card">
               <p className="inline-flex px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">Disponible</p>
               <h3 className="mt-3 text-xl font-bold text-ink">Bêta</h3>
               <p className="mt-1">
@@ -291,12 +293,12 @@ export default function LandingPage() {
                   </li>
                 ))}
               </ul>
-              <Link href={SIGNUP_HREF} className="mt-6 flex items-center justify-center gap-2 min-h-[52px] rounded-2xl bg-ink text-white font-bold hover:bg-black">
+              <Link href={SIGNUP_HREF} className="mt-6 flex items-center justify-center gap-2 min-h-[52px] rounded-2xl bg-ink text-onInk font-bold hover:bg-ink/90">
                 Créer mon studio <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Link>
             </div>
             <div className="p-6 rounded-3xl bg-alabaster border border-stone">
-              <p className="inline-flex px-2.5 py-1 rounded-lg bg-white border border-stone text-xs font-semibold text-ink">Bientôt</p>
+              <p className="inline-flex px-2.5 py-1 rounded-lg bg-surface border border-stone text-xs font-semibold text-ink">Bientôt</p>
               <h3 className="mt-3 text-xl font-bold text-ink">Pro</h3>
               <p className="mt-1 text-muted">Pour les studios qui livrent chaque semaine.</p>
               <ul className="mt-5 space-y-2.5 text-sm text-ink">
@@ -312,7 +314,7 @@ export default function LandingPage() {
         </section>
 
         {/* Questions */}
-        <section id="questions" aria-labelledby="faq-title" className="bg-white border-y border-stone scroll-mt-20">
+        <section id="questions" aria-labelledby="faq-title" className="bg-surface border-y border-stone scroll-mt-20">
           <div className="max-w-3xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
             <h2 id="faq-title" className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Questions fréquentes</h2>
             <div className="mt-8 divide-y divide-stone border-y border-stone">
@@ -333,14 +335,14 @@ export default function LandingPage() {
 
         {/* Appel final */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
-          <div className="rounded-[2rem] bg-ink text-white p-8 sm:p-12 text-center">
+          <div className="rounded-[2rem] bg-night text-white border border-white/10 p-8 sm:p-12 text-center">
             <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight">Votre prochain mix, validé et payé.</h2>
             <p className="mt-3 text-base sm:text-lg text-white/80">Créez votre studio en une minute. Votre client n’a rien à installer.</p>
             <div className="mt-8 flex flex-col sm:flex-row justify-center gap-3">
-              <Link href={SIGNUP_HREF} className="inline-flex items-center justify-center gap-2 min-h-[56px] px-6 rounded-2xl bg-white text-ink text-base font-bold hover:bg-alabaster">
+              <Link href={SIGNUP_HREF} className="inline-flex items-center justify-center gap-2 min-h-[56px] px-6 rounded-2xl bg-white text-night text-base font-bold hover:bg-[#F4F3EF]">
                 Créer mon studio gratuitement <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Link>
-              <Link href={DEMO_CLIENT_HREF} className="inline-flex items-center justify-center gap-2 min-h-[56px] px-6 rounded-2xl border border-white/40 text-white text-base font-semibold hover:bg-white/10">
+              <Link href={DEMO_CLIENT_HREF} className="inline-flex items-center justify-center gap-2 min-h-[56px] px-6 rounded-2xl border border-white/40 text-white text-base font-semibold hover:bg-surface/10">
                 <UserX className="w-5 h-5" aria-hidden="true" /> Essayer côté client
               </Link>
             </div>

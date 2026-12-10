@@ -75,7 +75,7 @@ export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew, 
 
   if (projects.length === 0) {
     return (
-      <section className="max-w-xl mx-auto text-center bg-white border border-stone rounded-2xl p-8">
+      <section className="max-w-xl mx-auto text-center bg-surface border border-stone rounded-2xl p-8">
         <h1 className="text-2xl font-extrabold text-ink">Bienvenue sur TrackPin</h1>
         <p className="mt-2 text-base text-muted">Déposez un premier mix pour le faire écouter à votre client.</p>
         <button
@@ -111,7 +111,7 @@ export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew, 
             type="button"
             onClick={onEditStudio}
             style={brandStyle(studio.accent)}
-            className="shrink-0 inline-flex items-center gap-2 min-h-[44px] pl-1.5 pr-3 rounded-xl text-sm font-semibold text-ink hover:bg-white transition"
+            className="shrink-0 inline-flex items-center gap-2 min-h-[44px] pl-1.5 pr-3 rounded-xl text-sm font-semibold text-ink hover:bg-surface transition"
           >
             <StudioLogo studio={studio} size="sm" />
             <span>Ma page client</span>
@@ -120,7 +120,7 @@ export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew, 
       </div>
 
       {/* Chiffres clés */}
-      <section aria-label="Chiffres clés" className="bg-white border border-stone rounded-2xl">
+      <section aria-label="Chiffres clés" className="bg-surface border border-stone rounded-2xl">
         <dl className="grid grid-cols-2 lg:grid-cols-4">
           {kpis.map(({ label, value }, i) => (
             <div
@@ -141,13 +141,13 @@ export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew, 
             À faire {tasks.length > 0 && <span className="text-muted font-semibold">{tasks.length}</span>}
           </h2>
           {tasks.length === 0 ? (
-            <p className="mt-3 flex items-center gap-2 px-4 py-4 rounded-2xl bg-white border border-stone text-sm text-ink">
+            <p className="mt-3 flex items-center gap-2 px-4 py-4 rounded-2xl bg-surface border border-stone text-sm text-ink">
               <CheckCircle2 className="w-5 h-5 text-emeraldDeep shrink-0" aria-hidden="true" />
               Rien d’urgent : retours, validations et paiements sont à jour.
             </p>
           ) : (
             <>
-              <ul className="mt-3 bg-white border border-stone rounded-2xl divide-y divide-stone">
+              <ul className="mt-3 bg-surface border border-stone rounded-2xl divide-y divide-stone">
                 {shownTasks.map((task) => {
                   const { Icon, tone } = TASK_META[task.kind];
                   return (
@@ -203,21 +203,21 @@ export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew, 
                   aria-pressed={filter === id}
                   onClick={() => setFilter(id)}
                   className={`min-h-[40px] px-3 rounded-full text-sm font-semibold whitespace-nowrap transition ${
-                    filter === id ? "bg-ink text-white" : "text-muted hover:text-ink hover:bg-white"
+                    filter === id ? "bg-ink text-onInk" : "text-muted hover:text-ink hover:bg-surface"
                   }`}
                 >
-                  {label} <span className={filter === id ? "text-white/70" : ""}>{count(id)}</span>
+                  {label} <span className={filter === id ? "text-onInk/70" : ""}>{count(id)}</span>
                 </button>
               ))}
             </div>
           </div>
 
           {visible.length === 0 ? (
-            <p className="mt-3 py-8 text-center text-sm text-muted bg-white rounded-2xl border border-dashed border-stoneStrong/60">
+            <p className="mt-3 py-8 text-center text-sm text-muted bg-surface rounded-2xl border border-dashed border-stoneStrong/60">
               Aucun projet dans cette catégorie.
             </p>
           ) : (
-            <ul className="mt-3 bg-white border border-stone rounded-2xl divide-y divide-stone overflow-hidden">
+            <ul className="mt-3 bg-surface border border-stone rounded-2xl divide-y divide-stone overflow-hidden">
               {visible.map((s) => {
                 const p = s.project;
                 const flags = [

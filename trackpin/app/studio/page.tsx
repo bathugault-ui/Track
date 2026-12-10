@@ -14,6 +14,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
+import ThemeToggle from "@/components/ThemeToggle";
 import CreatorDashboard from "@/components/CreatorDashboard";
 import AuthScreen from "@/components/AuthScreen";
 import StudioSettings, { type StudioSavePayload } from "@/components/StudioSettings";
@@ -960,12 +961,12 @@ export default function DashboardPage() {
     <div className="min-h-screen flex flex-col">
       <a
         href="#contenu"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:rounded-xl focus:bg-ink focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:rounded-xl focus:bg-ink focus:text-onInk"
       >
         Aller au contenu
       </a>
 
-      <header className="bg-white/95 backdrop-blur border-b border-stone md:sticky md:top-0 z-30">
+      <header className="bg-surface/90 backdrop-blur border-b border-stone md:sticky md:top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-vermilion text-white grid place-items-center" aria-hidden="true">
@@ -979,7 +980,8 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+            <ThemeToggle />
             {view === "project" && activeProject && (
             <>
             <button
@@ -1011,7 +1013,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setShowNewModal(true)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black transition"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 transition"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               Nouveau<span className="hidden sm:inline">projet</span>
@@ -1041,7 +1043,7 @@ export default function DashboardPage() {
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Projets
           </button>
-          <div role="group" aria-label="Choisir la vue" className="flex bg-white p-1 rounded-xl border border-stone">
+          <div role="group" aria-label="Choisir la vue" className="flex bg-surface p-1 rounded-xl border border-stone">
             {(
               [
                 ["creator", "Studio"],
@@ -1054,7 +1056,7 @@ export default function DashboardPage() {
                 aria-pressed={previewRole === role}
                 onClick={() => setPreviewRole(role)}
                 className={`min-h-[40px] px-3.5 rounded-lg text-sm font-semibold transition ${
-                  previewRole === role ? "bg-ink text-white" : "text-muted hover:text-ink"
+                  previewRole === role ? "bg-ink text-onInk" : "text-muted hover:text-ink"
                 }`}
               >
                 {label}
@@ -1135,7 +1137,7 @@ export default function DashboardPage() {
               placeholder="Ex : Horizon — Mix final"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong placeholder:text-muted"
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong placeholder:text-muted"
             />
           </div>
 
@@ -1152,7 +1154,7 @@ export default function DashboardPage() {
                 max={260}
                 value={newBpm}
                 onChange={(e) => setNewBpm(Number(e.target.value))}
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong font-mono"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong font-mono"
               />
             </div>
             <div>
@@ -1168,7 +1170,7 @@ export default function DashboardPage() {
                 value={newPriceEur}
                 onChange={(e) => setNewPriceEur(Number(e.target.value))}
                 aria-describedby="new-price-hint"
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong font-mono"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong font-mono"
               />
             </div>
             <p id="new-price-hint" className="col-span-2 -mt-1 text-sm text-muted">

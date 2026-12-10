@@ -53,12 +53,32 @@ export function strongVariant(hex: string): [number, number, number] {
   return rgb;
 }
 
+/** Surface des cartes en thème sombre : sert de référence pour la variante claire. */
+const DARK_SURFACE: [number, number, number] = [25, 25, 28];
+const contrast = (a: [number, number, number], b: [number, number, number]) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+/**
+ * Variante « claire » : éclaircie juste assez pour un texte coloré lisible sur les cartes
+ * sombres (≥ 4,5:1). Sert au thème « Studio de nuit ».
+ */
+export function lightVariant(hex: string): [number, number, number] {
+  let rgb = toRgb(hex);
+  for (let i = 0; i < 40 && contrast(rgb, DARK_SURFACE) < 4.6; i++) {
+    rgb = rgb.map((v) => Math.round(v + (255 - v) * 0.1)) as [number, number, number];
+  }
+  return rgb;
+}
+
 /** Variables CSS à poser sur un conteneur pour colorer tout ce qu'il contient. */
 export function brandStyle(accent?: string | null): React.CSSProperties {
   const hex = isHexColor(accent) ? accent : DEFAULT_ACCENT;
   return {
     "--brand": toRgb(hex).join(" "),
     "--brand-strong": strongVariant(hex).join(" "),
+    "--brand-light": lightVariant(hex).join(" "),
   } as React.CSSProperties;
 }
 

@@ -98,7 +98,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
         {/* Aperçu en direct */}
         <div style={brandStyle(accent)} aria-label="Aperçu de la page client" role="img" className="rounded-2xl border border-stone overflow-hidden bg-alabaster">
           <div className="h-1.5 bg-brand" />
-          <div className="bg-white px-3 py-2.5 flex items-center gap-3 border-b border-stone">
+          <div className="bg-surface px-3 py-2.5 flex items-center gap-3 border-b border-stone">
             <StudioLogo studio={preview} />
             <div className="leading-tight min-w-0">
               <span className="block font-bold text-ink truncate">{preview.name}</span>
@@ -128,7 +128,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
             value={name}
             onChange={(e) => setName(e.target.value)}
             autoComplete="organization"
-            className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong"
+            className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong"
           />
         </div>
 
@@ -142,7 +142,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
             value={tagline}
             placeholder="Ex : Mixage & mastering à Lyon"
             onChange={(e) => setTagline(e.target.value)}
-            className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong placeholder:text-muted"
+            className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong placeholder:text-muted"
           />
         </div>
 
@@ -158,7 +158,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
             inputMode="email"
             autoCapitalize="none"
             onChange={(e) => setContact(e.target.value)}
-            className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong placeholder:text-muted"
+            className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong placeholder:text-muted"
           />
         </div>
 
@@ -202,7 +202,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
             Logo <span className="font-normal text-muted">(facultatif)</span>
           </span>
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl border border-stoneStrong bg-white text-sm font-semibold text-ink cursor-pointer hover:bg-alabaster has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
+            <label className="inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl border border-stoneStrong bg-surface text-sm font-semibold text-ink cursor-pointer hover:bg-alabaster has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
               <ImagePlus className="w-4 h-4" aria-hidden="true" />
               {logoPreview ? "Changer le logo" : "Choisir une image"}
               <input
@@ -242,7 +242,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
           <button type="button" onClick={onClose} className="min-h-[48px] px-5 rounded-xl border border-stone text-sm font-semibold text-ink">
             Annuler
           </button>
-          <button type="submit" disabled={saving} className="min-h-[48px] px-6 rounded-xl bg-ink text-white text-sm font-bold hover:bg-black disabled:opacity-60">
+          <button type="submit" disabled={saving} className="min-h-[48px] px-6 rounded-xl bg-ink text-onInk text-sm font-bold hover:bg-ink/90 disabled:opacity-60">
             {saving ? "Enregistrement…" : "Enregistrer"}
           </button>
         </div>

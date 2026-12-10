@@ -21,9 +21,9 @@ export function StudioLogo({ studio, size = "md" }: { studio: StudioBrand; size?
 }
 
 /** En-tête de la page client aux couleurs du studio. */
-export function StudioHeader({ studio }: { studio: StudioBrand }) {
+export function StudioHeader({ studio, actions }: { studio: StudioBrand; actions?: React.ReactNode }) {
   return (
-    <header className="bg-white border-b border-stone">
+    <header className="bg-surface border-b border-stone">
       <div className="h-1 bg-brand" aria-hidden="true" />
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -37,6 +37,7 @@ export function StudioHeader({ studio }: { studio: StudioBrand }) {
           <UserX className="w-4 h-4" aria-hidden="true" />
           Aucun compte requis
         </span>
+        {actions}
       </div>
     </header>
   );
@@ -46,14 +47,14 @@ export function StudioHeader({ studio }: { studio: StudioBrand }) {
 export function StudioFooter({ studio }: { studio: StudioBrand }) {
   const href = contactHref(studio.contact);
   return (
-    <footer className="border-t border-stone bg-white">
+    <footer className="border-t border-stone bg-surface">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-3 text-sm">
         {studio.contact ? (
           <p className="flex items-center gap-2 text-ink min-w-0">
-            <Mail className="w-4 h-4 text-brandStrong shrink-0" aria-hidden="true" />
+            <Mail className="w-4 h-4 text-brandText shrink-0" aria-hidden="true" />
             <span className="text-muted">Une question ?</span>
             {href ? (
-              <a href={href} className="font-semibold text-brandStrong underline underline-offset-2 break-all" target={href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer">
+              <a href={href} className="font-semibold text-brandText underline underline-offset-2 break-all" target={href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer">
                 {studio.contact}
               </a>
             ) : (

@@ -30,7 +30,7 @@ export default function DiagnosticReport({
       <section
         aria-live="polite"
         className={`p-5 rounded-3xl border shadow-card ${
-          !result ? "bg-white border-stone" : ready ? "bg-emerald-50 border-emerald-200" : "bg-orange-50 border-orange-200"
+          !result ? "bg-surface border-stone" : ready ? "bg-emerald-50 border-emerald-200" : "bg-orange-50 border-orange-200"
         }`}
       >
         <p className="text-sm font-semibold text-muted">Mise en ligne</p>
@@ -50,7 +50,7 @@ export default function DiagnosticReport({
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          className="mt-4 inline-flex items-center gap-2 min-h-[48px] px-5 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black disabled:opacity-60"
+          className="mt-4 inline-flex items-center gap-2 min-h-[48px] px-5 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-60"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           {loading ? "Vérification…" : "Relancer la vérification"}
@@ -67,7 +67,7 @@ export default function DiagnosticReport({
           const items = result.checks.filter((c) => c.group === group);
           if (!items.length) return null;
           return (
-            <section key={group} className="bg-white rounded-3xl border border-stone shadow-card p-5">
+            <section key={group} className="bg-surface rounded-3xl border border-stone shadow-card p-5">
               <h2 className="text-base font-bold text-ink">{group}</h2>
               <ul className="mt-3 divide-y divide-stone">
                 {items.map((c) => {

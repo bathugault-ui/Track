@@ -72,7 +72,7 @@ export default function Dialog({ open, onClose, title, description, children }: 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/50 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -83,7 +83,7 @@ export default function Dialog({ open, onClose, title, description, children }: 
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
-        className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-white border border-stone rounded-t-3xl sm:rounded-3xl p-5 sm:p-7 shadow-xl"
+        className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-surface border border-stone rounded-t-3xl sm:rounded-3xl p-5 sm:p-7 shadow-xl"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
