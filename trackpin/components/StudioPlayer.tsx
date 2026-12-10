@@ -59,6 +59,8 @@ interface StudioPlayerProps {
   onUploadMaster?: (file: File) => Promise<void>;
   /** Créateur : bloc affiché en tête de la colonne latérale (ex : carte « Client »). */
   creatorPanel?: React.ReactNode;
+  /** Client : appelé une fois par version, après 10 secondes d'écoute réelle (« Vu par le client »). */
+  onListened?: (versionLabel: string) => void;
 }
 
 const formatSize = (bytes?: number | null) =>
@@ -124,11 +126,22 @@ export default function StudioPlayer({
   onApprove,
   onReopenApproval,
   creatorPanel,
+  onListened,
 }: StudioPlayerProps) {
   const [activeVersionIndex, setActiveVersionIndex] = useState(
     Math.max(0, project.versions.length - 1)
   );
   const currentVersion = project.versions[activeVersionIndex] || project.versions[0];
+  // Temps réellement écouté par version (sauts et boucles exclus) : signalé une fois au-delà de 10 s
+  const listenRef = useRef<{ label: string; lastT: number; played: Record<string, number>; reported: Set<string> }>({
+    label: "",
+    lastT: -1,
+    played: {},
+    reported: new Set(),
+  });
+  listenRef.current.label = currentVersion?.label || "";
+  const onListenedRef = useRef(onListened);
+  onListenedRef.current = onListened;
 
   // Changement de projet ou nouvelle version : on se place sur la plus récente
   const versionCount = project.versions.length;
@@ -425,6 +438,17 @@ export default function StudioPlayer({
     const onTimeUpdate = () => {
       const t = el.currentTime;
       setCurrentTime(t);
+
+      const L = listenRef.current;
+      const delta = t - L.lastT;
+      if (!el.paused && L.lastT >= 0 && delta > 0 && delta < 1.5 && L.label) {
+        L.played[L.label] = (L.played[L.label] || 0) + delta;
+        if (L.played[L.label] >= 10 && !L.reported.has(L.label)) {
+          L.reported.add(L.label);
+          onListenedRef.current?.(L.label);
+        }
+      }
+      L.lastT = t;
 
       if (loopEnabled && t >= loopB) {
         el.currentTime = loopA;

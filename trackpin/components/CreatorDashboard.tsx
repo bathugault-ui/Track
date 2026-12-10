@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Euro,
+  EyeOff,
   Link2,
   Mail,
   MessageCircle,
@@ -19,6 +20,7 @@ import {
 import type { TrackProject } from "@/lib/types";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import { StudioLogo } from "@/components/StudioBrand";
+import { sinceLabel, summarizeActivity } from "@/lib/activity";
 import { buildTasks, summarize, totals, type DashboardTask, type FocusTarget, type Stage, type TaskKind } from "@/lib/dashboard";
 
 interface CreatorDashboardProps {
@@ -54,6 +56,7 @@ const TASK_META: Record<TaskKind, { Icon: typeof AlertTriangle; tone: string }> 
   fix: { Icon: Wrench, tone: "text-muted" },
   reapprove: { Icon: BadgeCheck, tone: "text-amber-700" },
   collect: { Icon: Euro, tone: "text-emeraldDeep" },
+  nudge: { Icon: EyeOff, tone: "text-amber-700" },
 };
 
 const STAGE_DOT: Record<Stage, string> = { review: "bg-vermilion", approved: "bg-amber-500", paid: "bg-emerald-500" };
@@ -268,6 +271,10 @@ export default function CreatorDashboard({
                         <span className="block text-sm text-muted truncate">
                           {p.price_cents === 0 ? "Gratuit" : euros(p.price_cents)}
                           {s.lastActivity && ` · ${relativeDay(s.lastActivity)}`}
+                          {p.activity && (() => {
+                            const seen = summarizeActivity(p);
+                            return seen.lastSeen ? ` · vu ${sinceLabel(seen.lastSeen)}` : " · lien jamais ouvert";
+                          })()}
                           {flags.length > 0 && <span className="text-vermilionInk"> · {flags.join(" · ")}</span>}
                         </span>
                       </span>

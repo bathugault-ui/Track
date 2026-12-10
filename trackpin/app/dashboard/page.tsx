@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
 import ClientNotifyPanel from "@/components/ClientNotifyPanel";
+import ClientActivityPanel from "@/components/ClientActivityPanel";
 import MessagesSheet, { MessagesButton } from "@/components/MessagesSheet";
 import { isEmailAddress, NOTIFICATION_LABELS, type NotificationKind } from "@/lib/emailTemplates";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -28,7 +29,7 @@ import { StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import type { FocusTarget } from "@/lib/dashboard";
 import Dialog from "@/components/Dialog";
-import { ClientNotification, PreviewStatus, ProjectMessage, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
+import { ClientActivity, ClientNotification, PreviewStatus, ProjectMessage, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
   BrowserAudio,
@@ -165,7 +166,7 @@ const OTHER_DEMO_PROJECTS: TrackProject[] = [
     created_at: "2026-12-08T09:00:00Z",
     bpm: 96,
     share_token: "demo-pluie-2026",
-    client_email: "maya@exemple.fr",
+    client_email: "ines@exemple.fr",
     client_notify: true,
     price_cents: 20000,
     currency: "eur",
@@ -242,9 +243,39 @@ const demoConversations = (): Record<string, ProjectMessage[]> => ({
     { id: "dm-3", author_role: "client", author_name: "Lucas", body: "C’est énorme ! Juste une question : tu peux m’envoyer aussi une version instrumentale pour les lives ?", created_at: minutesAgo(35), read_at: null },
   ],
   "demo-project-2": [
-    { id: "dm-4", author_role: "client", author_name: "Maya", body: "Hello ! On peut décaler la séance de jeudi à vendredi ?", created_at: minutesAgo(3 * 60), read_at: null },
+    { id: "dm-4", author_role: "client", author_name: "Inès", body: "Hello ! On peut décaler la séance de jeudi à vendredi ?", created_at: "2026-12-09T11:10:00Z", read_at: null },
   ],
 });
+
+/** Démonstration : visites et écoutes des clients (« Vu par le client »). */
+const ev = (kind: ClientActivity["kind"], created_at: string, version_label?: string): ClientActivity => ({ kind, created_at, version_label });
+const DEMO_ACTIVITY: Record<string, ClientActivity[]> = {
+  "demo-project-1": [
+    ev("open", minutesAgo(38)),
+    ev("listen", "2026-12-09T20:01:00Z", "V2 · Master Final"),
+    ev("open", "2026-12-09T20:00:00Z"),
+    ev("listen", "2026-12-02T18:02:00Z", "V1 · Mix Brut"),
+    ev("open", "2026-12-02T18:00:00Z"),
+  ],
+  // Inès n'est pas revenue depuis la réponse du studio : relance proposée
+  "demo-project-2": [ev("listen", "2026-12-09T10:57:00Z", "V1 · Mix"), ev("open", "2026-12-09T10:55:00Z")],
+  "demo-project-3": [
+    ev("listen", "2026-12-05T18:16:00Z", "V2 · Final"),
+    ev("open", "2026-12-05T18:15:00Z"),
+    ev("listen", "2026-11-22T09:52:00Z", "V1 · Mix"),
+    ev("open", "2026-11-22T09:50:00Z"),
+  ],
+  "demo-project-4": [
+    ev("open", "2026-11-26T10:00:00Z"),
+    ev("listen", "2026-11-25T13:40:00Z", "V3 · Master"),
+    ev("open", "2026-11-25T13:38:00Z"),
+    ev("listen", "2026-11-13T19:00:00Z", "V2 · Rev"),
+    ev("open", "2026-11-13T18:58:00Z"),
+    ev("listen", "2026-11-03T08:30:00Z", "V1 · Mix"),
+    ev("open", "2026-11-03T08:28:00Z"),
+  ],
+};
+const withDemoActivity = (list: TrackProject[]) => list.map((p) => ({ ...p, activity: DEMO_ACTIVITY[p.id] || [] }));
 
 export default function DashboardPage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -254,7 +285,7 @@ export default function DashboardPage() {
   const signedInUserRef = useRef<string | null>(null);
 
   const [projects, setProjects] = useState<TrackProject[]>(
-    isSupabaseConfigured ? [] : [INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS]
+    isSupabaseConfigured ? [] : withDemoActivity([INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS])
   );
   const [view, setView] = useState<"dashboard" | "project">("dashboard");
   const [studio, setStudio] = useState<StudioBrand>({
@@ -335,7 +366,7 @@ export default function DashboardPage() {
       void openMessages(projectId);
       return;
     }
-    const target = focus === "notes" ? "notes-title" : focus === "master" ? "delivery-title" : focus === "approval" ? "approval-title" : null;
+    const target = focus === "client" ? "client-title" : focus === "notes" ? "notes-title" : focus === "master" ? "delivery-title" : focus === "approval" ? "approval-title" : null;
     window.setTimeout(() => {
       const el = target ? document.getElementById(target) : null;
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -490,6 +521,7 @@ export default function DashboardPage() {
         comments: (r.comments || []) as TrackComment[],
       })));
       setProjects(mapped);
+      void loadActivity();
       // On garde le projet affiché s'il existe toujours
       setSelectedProjectId((prev) => (mapped.some((p) => p.id === prev) ? prev : mapped[0].id));
     } else {
@@ -892,6 +924,22 @@ export default function DashboardPage() {
     setUnreadCounts(counts);
   };
 
+  // « Vu par le client » : visites et écoutes de tous les projets du studio (RLS : les siens seulement)
+  const loadActivity = async () => {
+    if (!supabase) return;
+    const { data } = await supabase
+      .from("client_activity")
+      .select("id, project_id, kind, version_label, created_at")
+      .order("created_at", { ascending: false })
+      .limit(2000);
+    if (!data) return;
+    const byProject: Record<string, ClientActivity[]> = {};
+    for (const row of data as (ClientActivity & { project_id: string })[]) {
+      (byProject[row.project_id] ||= []).push({ id: row.id, kind: row.kind, version_label: row.version_label, created_at: row.created_at });
+    }
+    setProjects((prev) => prev.map((p) => ({ ...p, activity: byProject[p.id] || [] })));
+  };
+
   const loadMessages = async (projectId: string, markRead: boolean) => {
     if (!supabase) return;
     const { data, error } = await supabase
@@ -977,7 +1025,10 @@ export default function DashboardPage() {
     if (!isSupabaseConfigured || !userEmail) return;
     void loadUnreadCounts();
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadUnreadCounts();
+      if (document.visibilityState === "visible") {
+        void loadUnreadCounts();
+        void loadActivity();
+      }
     }, 30000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1480,6 +1531,8 @@ export default function DashboardPage() {
           onApprove={handleApprove}
           onReopenApproval={handleReopenApproval}
           creatorPanel={
+            <>
+            <ClientActivityPanel project={activeProject} />
             <ClientNotifyPanel
               project={activeProject}
               studio={studio}
@@ -1488,6 +1541,7 @@ export default function DashboardPage() {
               onToggleNotify={handleToggleClientNotify}
               onInvite={handleInviteClient}
             />
+            </>
           }
         />
         </div>

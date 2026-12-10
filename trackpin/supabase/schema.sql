@@ -402,6 +402,28 @@ create policy "Lecture des alertes par le créateur"
   on public.studio_notifications for select
   using (exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid()));
 
+-- 4 sexies. « Vu par le client » : ouvertures du lien et écoutes (au moins 10 s d'une version).
+-- Écrit UNIQUEMENT par track_shared_activity (lien exigé) ; le studio lit le sien. Aucune adresse IP ni appareil.
+create table if not exists public.client_activity (
+  id uuid default gen_random_uuid() primary key,
+  project_id uuid references public.projects(id) on delete cascade not null,
+  kind text not null check (kind in ('open', 'listen')),
+  version_label text check (version_label is null or char_length(version_label) between 1 and 60),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists client_activity_project_idx
+  on public.client_activity (project_id, created_at desc);
+
+alter table public.client_activity enable row level security;
+
+drop policy if exists "Lecture du suivi par le créateur" on public.client_activity;
+create policy "Lecture du suivi par le créateur"
+  on public.client_activity for select
+  using (exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid()));
+
+revoke insert, update, delete on public.client_activity from anon, authenticated;
+
 -- 4 quater. Messagerie studio ↔ client (une conversation par projet).
 -- Le client écrit sans compte via post_shared_message (token exigé) ; le studio écrit directement (RLS).
 -- read_at : lu par l'autre partie. Le studio ne peut modifier QUE read_at, et seulement sur les messages du client.
@@ -739,6 +761,58 @@ revoke all on function public.get_shared_messages(text, boolean) from public;
 revoke all on function public.post_shared_message(text, text, text) from public;
 grant execute on function public.get_shared_messages(text, boolean) to anon, authenticated;
 grant execute on function public.post_shared_message(text, text, text) to anon, authenticated;
+
+-- Suivi côté client : silencieux (ne renvoie rien, ne révèle rien). Ignoré si c'est le studio lui-même
+-- qui ouvre son lien. Une ouverture (ou une écoute de la même version) au plus toutes les 30 min,
+-- et 200 événements au plus par projet et par jour.
+create or replace function public.track_shared_activity(p_token text, p_kind text, p_version_label text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_project public.projects;
+begin
+  if p_kind not in ('open', 'listen') then
+    return;
+  end if;
+  select * into v_project from public.projects
+  where char_length(p_token) >= 16 and share_token = p_token;
+  if v_project.id is null or v_project.user_id = auth.uid() then
+    return;
+  end if;
+
+  if p_kind = 'open' then
+    p_version_label := null;
+  elsif not exists (
+    select 1 from public.project_versions
+    where project_id = v_project.id and label = p_version_label
+  ) then
+    return;
+  end if;
+
+  if exists (
+    select 1 from public.client_activity
+    where project_id = v_project.id and kind = p_kind
+      and version_label is not distinct from p_version_label
+      and created_at > now() - interval '30 minutes'
+  ) then
+    return;
+  end if;
+
+  if (select count(*) from public.client_activity
+      where project_id = v_project.id and created_at > now() - interval '1 day') >= 200 then
+    return;
+  end if;
+
+  insert into public.client_activity (project_id, kind, version_label)
+  values (v_project.id, p_kind, p_version_label);
+end;
+$$;
+
+revoke all on function public.track_shared_activity(text, text, text) from public;
+grant execute on function public.track_shared_activity(text, text, text) to anon, authenticated;
 
 revoke all on function public.get_shared_project(text) from public;
 revoke all on function public.add_shared_comment(text, text, text, numeric, text, text, uuid) from public;

@@ -56,6 +56,13 @@ Le studio reçoit un e-mail (expéditeur « TrackPin ») quand un client :
 - Notes et messages rapprochés (moins de 15 min) sont regroupés en un seul e-mail ; 30 alertes au plus par projet et par jour. Journal : table `studio_notifications`.
 - Chaque e-mail mène directement au projet : `/dashboard?projet=<id>&ouvrir=notes|messages|approval`.
 
+### 2 quinquies. « Vu par le client »
+
+- La page client signale l'ouverture du lien et chaque version écoutée au moins 10 secondes (`track_shared_activity`, table `client_activity`) : aucune adresse IP ni appareil, et les visites du studio lui-même sont ignorées.
+- Une ouverture (ou une écoute de la même version) au plus toutes les 30 min ; 200 événements au plus par projet et par jour.
+- Côté studio : bloc « Vu par le client » dans le projet (dernière visite, versions écoutées), mention « vu il y a … » dans la liste, et tâche « Relancer » quand le client n'est pas revenu 12 h après une nouvelle version ou une réponse.
+- Mentionné dans la politique de confidentialité (`/confidentialite`).
+
 ### 2 ter. E-mails au client (facultatif)
 
 Le client est prévenu par e-mail, aux couleurs du studio :

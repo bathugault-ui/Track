@@ -48,8 +48,14 @@ export default function Confidentialite() {
               </tr>
               <tr>
                 <td className={cell}>Client du studio</td>
-                <td className={cell}>Nom saisi, notes, validation (nom, date, version)</td>
+                <td className={cell}>Nom saisi, notes, messages, validation (nom, date, version)</td>
                 <td className={cell}>Échanger avec le studio et garder la preuve de validation</td>
+                <td className={cell}>Durée du projet</td>
+              </tr>
+              <tr>
+                <td className={cell}>Client du studio</td>
+                <td className={cell}>Date d’ouverture du lien et versions écoutées (sans adresse IP ni appareil)</td>
+                <td className={cell}>Indiquer au studio si son envoi a été vu (intérêt légitime du suivi de la commande)</td>
                 <td className={cell}>Durée du projet</td>
               </tr>
               <tr>
@@ -71,8 +77,9 @@ export default function Confidentialite() {
 
       <Section title="Cookies et stockage">
         <p>
-          Aucun cookie publicitaire ni de mesure d’audience. Le navigateur garde seulement la session de connexion du studio et le thème
-          choisi (clair ou sombre) : ils sont indispensables au fonctionnement et ne demandent pas de consentement.
+          Aucun cookie publicitaire ni de mesure d’audience. Le navigateur garde seulement la session de connexion du studio, le thème
+          choisi (clair ou sombre) et, côté client, le prénom saisi pour la messagerie : ils sont indispensables au fonctionnement et
+          ne demandent pas de consentement.
         </p>
       </Section>
 

@@ -316,6 +316,23 @@ export default function ShareClientPage() {
     pingTimerRef.current = window.setTimeout(() => setPingToast(""), 4000);
   };
 
+  // « Vu par le client » : ouverture du lien (une fois par chargement) et écoutes de plus de 10 s.
+  // Silencieux : un échec n'affecte jamais l'écoute. Le serveur ignore les visites du studio lui-même.
+  const trackedOpenRef = useRef(false);
+  useEffect(() => {
+    if (!isLive || trackedOpenRef.current) return;
+    trackedOpenRef.current = true;
+    // La requête Supabase ne part que lorsqu'on attend sa réponse (.then)
+    supabase!.rpc("track_shared_activity", { p_token: token, p_kind: "open" }).then(() => undefined, () => undefined);
+  }, [isLive, token]);
+
+  const handleListened = (versionLabel: string) => {
+    if (!isLiveRef.current) return;
+    supabase!
+      .rpc("track_shared_activity", { p_token: token, p_kind: "listen", p_version_label: versionLabel })
+      .then(() => undefined, () => undefined);
+  };
+
   const unreadFromStudio = messages.filter((m) => m.author_role === "creator" && !m.read_at).length;
 
   const handleAddComment = async (newComment: Omit<TrackComment, "id">) => {
@@ -473,6 +490,7 @@ export default function ShareClientPage() {
           onAddComment={handleAddComment}
           onUnlockPayment={handleUnlockPayment}
           onApprove={handleApprove}
+          onListened={handleListened}
         />
       </main>
       <StudioFooter studio={studio} />

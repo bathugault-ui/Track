@@ -1,8 +1,9 @@
 import type { TrackProject } from "@/lib/types";
+import { shortLabel, sinceLabel, summarizeActivity } from "@/lib/activity";
 
 export type Stage = "review" | "approved" | "paid";
-export type TaskKind = "preview_failed" | "master_missing" | "message" | "reply" | "fix" | "reapprove" | "collect";
-export type FocusTarget = "notes" | "master" | "approval" | "player" | "messages";
+export type TaskKind = "preview_failed" | "master_missing" | "message" | "reply" | "fix" | "nudge" | "reapprove" | "collect";
+export type FocusTarget = "notes" | "master" | "approval" | "player" | "messages" | "client";
 
 export interface DashboardTask {
   id: string;
@@ -110,13 +111,23 @@ export function buildTasks(projects: TrackProject[]): DashboardTask[] {
         title: plural(toFix, "note à corriger", "notes à corriger"),
         detail: "Corrigez-les dans une nouvelle version.", action: "Voir" });
     }
+    const seen = summarizeActivity(p);
+    if (seen.needsNudge && seen.lastStudioAction) {
+      const what = seen.lastStudioAction.kind === "version" ? `la ${shortLabel(seen.lastStudioAction.label)}` : "votre réponse";
+      tasks.push({ ...base, id: `${p.id}-nudge`, kind: "nudge", priority: 3.5, focus: "client",
+        title: seen.lastSeen ? `Pas encore vu ${what}` : "Lien jamais ouvert",
+        detail: seen.lastSeen ? `Dernière visite du client ${sinceLabel(seen.lastSeen)}.` : "Votre client n’a pas encore ouvert son lien d’écoute.",
+        action: "Relancer" });
+    }
     if (isNewerSinceApproval(p)) {
       tasks.push({ ...base, id: `${p.id}-reapprove`, kind: "reapprove", priority: 4, focus: "approval",
         title: "Nouvelle version depuis la validation", detail: `Validé en ${p.approved_version} : demandez au client de revalider.`, action: "Partager" });
     }
     if (s.stage === "approved" && p.price_cents > 0 && p.has_master !== false) {
       tasks.push({ ...base, id: `${p.id}-collect`, kind: "collect", priority: 5, focus: "approval",
-        title: "Validé, pas encore réglé", detail: "Renvoyez le lien au client pour qu’il règle.", action: "Copier le lien" });
+        title: "Validé, pas encore réglé",
+        detail: seen.lastSeen ? `Dernière visite du client ${sinceLabel(seen.lastSeen)}. Renvoyez-lui le lien.` : "Renvoyez le lien au client pour qu’il règle.",
+        action: "Copier le lien" });
     }
   }
   return tasks.sort((a, b) => a.priority - b.priority);
