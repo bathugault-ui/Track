@@ -23,7 +23,7 @@ export default function Confidentialite() {
       </Section>
 
       <Section title="Données collectées et pourquoi">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tableau des données collectées">
           <table className="w-full text-sm text-left">
             <thead>
               <tr className="text-muted">
