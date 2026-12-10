@@ -21,7 +21,9 @@ const anton = Anton({ subsets: ["latin"], weight: "400", variable: "--font-displ
 const instrumentSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif" });
 
 export const metadata: Metadata = {
-  title: "TrackPin — Studio de Review Audio & Livraison Pay-to-Unlock",
+  title: ".wave · Faites valider vos mixs, encaissez avant de livrer",
+  applicationName: ".wave",
+  appleWebApp: { title: ".wave" },
   description:
     "Faites valider vos mixages à la seconde près, exportez les marqueurs dans votre MAO en 1 clic et sécurisez le paiement de vos masters.",
 };

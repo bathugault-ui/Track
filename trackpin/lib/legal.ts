@@ -1,5 +1,5 @@
 /**
- * Informations légales de l'éditeur de TrackPin.
+ * Informations légales de l'éditeur de .wave.
  * À compléter avant la mise en vente : tant qu'un champ est vide, les pages légales
  * l'affichent surligné « à compléter » (et /diagnostic le signale).
  */

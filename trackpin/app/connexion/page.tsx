@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import AuthPage from "@/components/AuthPage";
 
 export const metadata: Metadata = {
-  title: "Se connecter · TrackPin",
+  title: "Se connecter · .wave",
   robots: { index: false },
 };
 

@@ -36,7 +36,7 @@ export interface StudioAlertContext {
   settingsUrl: string;
 }
 
-/** Couleur TrackPin (vermillon) : les alertes viennent de l'application, pas du studio. */
+/** Couleur .wave (vermillon) : les alertes viennent de l'application, pas du studio. */
 const TRACKPIN_ACCENT = "#0EA5E9";
 
 const esc = (v: string) =>
@@ -121,7 +121,7 @@ export function buildStudioAlert(ctx: StudioAlertContext): BuiltEmail {
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#FFFFFF;border:1px solid #E4E2DD;border-radius:16px;overflow:hidden">
 <tr><td style="height:4px;background:${TRACKPIN_ACCENT};font-size:0;line-height:0">&nbsp;</td></tr>
-<tr><td style="padding:24px 32px 4px;font-size:13px;font-weight:700;color:#5E5D58">TrackPin · ${esc(ctx.projectTitle)}</td></tr>
+<tr><td style="padding:24px 32px 4px;font-size:13px;font-weight:700;color:#5E5D58">.wave · ${esc(ctx.projectTitle)}</td></tr>
 <tr><td style="padding:4px 32px 4px"><h1 style="margin:0;font-size:22px;line-height:1.25;color:#18181B">${esc(c.heading)}</h1></td></tr>
 <tr><td style="padding:10px 32px 16px;font-size:15px;line-height:1.6;color:#3F3E3A">${esc(c.intro)}</td></tr>
 ${quote}
@@ -129,7 +129,7 @@ ${quote}
 </table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px">
 <tr><td style="padding:16px 32px;font-size:12px;line-height:1.6;color:#5E5D58;text-align:center">
-Alerte de votre espace TrackPin. Plusieurs retours rapprochés sont regroupés en un seul e-mail.<br>
+Alerte de votre espace .wave. Plusieurs retours rapprochés sont regroupés en un seul e-mail.<br>
 <a href="${esc(ctx.settingsUrl)}" style="color:#5E5D58">Choisir mes alertes</a>
 </td></tr>
 </table>

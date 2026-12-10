@@ -145,7 +145,7 @@ ${c.after ? `<tr><td style="padding:4px 32px 0;font-size:13px;color:#5E5D58">${e
 </table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px">
 <tr><td style="padding:16px 32px;font-size:12px;line-height:1.6;color:#5E5D58;text-align:center">
-${contact ? `Une question ? Écrivez à ${studio} : ${contact}<br>` : ""}Vous recevez cet e-mail car ${studio} vous a partagé ce projet via TrackPin.<br>
+${contact ? `Une question ? Écrivez à ${studio} : ${contact}<br>` : ""}Vous recevez cet e-mail car ${studio} vous a partagé ce projet via .wave.<br>
 <a href="${esc(ctx.unsubscribeUrl)}" style="color:#5E5D58">Ne plus recevoir d’e-mails pour ce projet</a>
 </td></tr></table>
 </td></tr></table>

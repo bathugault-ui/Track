@@ -1,4 +1,4 @@
-# TrackPin — Studio de Review Audio & Coffret de Livraison Pay-to-Unlock
+# .wave — Studio de Review Audio & Coffret de Livraison Pay-to-Unlock
 
 Application SaaS complète construite avec **Next.js (App Router)**, **TypeScript**, **Tailwind CSS** et **Supabase** dans l'esthétique **Daylight Hardware**.
 
@@ -7,7 +7,7 @@ Application SaaS complète construite avec **Next.js (App Router)**, **TypeScrip
 - **Comparateur Multi-Versions (`V1` / `V2` / `V3`)** sans coupure avec égalisation de volume (`LUFS Match`)
 - **Outils Studio intégrés** : Isolation fréquentielle (`Full`, `Sub/Bass`, `Mids`, `Highs`), boucle `A-B`, grille `Temps` ou `Mesure.Temps (BPM)`
 - **Coffret Pay-to-Unlock & Watermark Audio** : Bip anti-rip configurable tant que la facture n'est pas réglée, puis déblocage automatique du **Master WAV 24-bit** via URL signée Supabase
-- **Export universel `.MID`** (Pro Tools, Logic Pro, Ableton Live, Reaper) + script **Reaper (`daw-integrations/TrackPin_Sync.lua`)**
+- **Export universel `.MID`** (Pro Tools, Logic Pro, Ableton Live, Reaper) + script **Reaper (`daw-integrations/Wave_Sync.lua`)**
 
 ---
 
@@ -42,7 +42,7 @@ Chaque projet a sa conversation : bouton « Messages » en bas à droite côté 
 
 ### 2 quater. Alertes au studio (« Te prévenir toi aussi »)
 
-Le studio reçoit un e-mail (expéditeur « TrackPin ») quand un client :
+Le studio reçoit un e-mail (expéditeur « .wave ») quand un client :
 
 | Alerte | Quand |
 | --- | --- |
@@ -116,7 +116,7 @@ L'ancienne adresse `/studio` redirige vers `/dashboard`. Sans Supabase configur�
 4. Facultatif : 2e webhook sur les **comptes connectés**, même URL, événements `v2.core.account[configuration.merchant].capability_status_updated` et `v2.core.account[requirements].updated` → `STRIPE_CONNECT_WEBHOOK_SECRET`.
 5. `PLATFORM_FEE_PERCENT` : votre commission (0 par défaut). Redéployez.
 
-Côté studio : bouton **Paiements** du tableau de bord → pays → inscription Stripe (identité, IBAN, ~5 min) → retour sur TrackPin. Tant que ce n'est pas fait, la page client affiche « paiement pas encore ouvert » au lieu du bouton Régler.
+Côté studio : bouton **Paiements** du tableau de bord → pays → inscription Stripe (identité, IBAN, ~5 min) → retour sur .wave. Tant que ce n'est pas fait, la page client affiche « paiement pas encore ouvert » au lieu du bouton Régler.
 
 **Vérifier** : ouvrez `https://VOTRE-DOMAINE/diagnostic`. Tout doit être vert avant d'envoyer un lien à un client.
 Paiement de test : carte `4242 4242 4242 4242`, date future, CVC quelconque.

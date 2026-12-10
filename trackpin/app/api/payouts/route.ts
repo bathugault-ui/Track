@@ -29,7 +29,7 @@ function explainStripe(step: string, status: number, message?: string): string {
   const m = (message || "").toLowerCase();
   console.error(`[payouts] ${step} refusé par Stripe (${status}) : ${message || "sans message"}`);
   if (m.includes("signed up for connect") || (m.includes("connect") && m.includes("not enabled")))
-    return "Stripe Connect n'est pas encore activé sur le compte Stripe de TrackPin (Stripe › Connect › Commencer).";
+    return "Stripe Connect n'est pas encore activé sur le compte Stripe de .wave (Stripe › Connect › Commencer).";
   if (m.includes("platform-profile") || (m.includes("responsibilities") && !m.includes("losses_collector")))
     return "Le profil de plateforme Connect n'est pas terminé : Stripe › Paramètres › Connect › Profil de la plateforme.";
   if (m.includes("express") && m.includes("dashboard"))
@@ -107,7 +107,7 @@ export async function POST(req: Request) {
   if (auth.error) return auth.error;
   const { user, admin } = auth;
   if (!isStripeConfigured()) {
-    return NextResponse.json({ error: "Le paiement en ligne n'est pas encore configuré sur TrackPin." }, { status: 503 });
+    return NextResponse.json({ error: "Le paiement en ligne n'est pas encore configuré sur .wave." }, { status: 503 });
   }
 
   let body: { action?: unknown; country?: unknown };
@@ -172,7 +172,7 @@ export async function POST(req: Request) {
     const { data: saved } = await admin.from("studio_payment_accounts").select(ROW_FIELDS).eq("user_id", user.id).maybeSingle();
     if (!saved) {
       console.error(`[payouts] enregistrement du compte impossible : ${error?.message || "ligne introuvable"}`);
-      return NextResponse.json({ error: "Le compte Stripe est créé mais TrackPin n'a pas pu l'enregistrer. Réessayez." }, { status: 500 });
+      return NextResponse.json({ error: "Le compte Stripe est créé mais .wave n'a pas pu l'enregistrer. Réessayez." }, { status: 500 });
     }
     row = saved as Row;
   }

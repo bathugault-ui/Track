@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import LegalPage, { L, Section } from "@/components/LegalPage";
 import { LEGAL, PROCESSORS, isNonProfessional } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "Mentions légales · TrackPin" };
+export const metadata: Metadata = { title: "Mentions légales · .wave" };
 
 export default function MentionsLegales() {
   const host = PROCESSORS[0];
@@ -20,7 +20,7 @@ export default function MentionsLegales() {
         {isNonProfessional() ? (
           <>
             <p>
-              TrackPin est édité par <strong><L field="publisher" /></strong> (pseudonyme), particulier agissant à titre non
+              .wave est édité par <strong><L field="publisher" /></strong> (pseudonyme), particulier agissant à titre non
               professionnel.
             </p>
             <p>
@@ -66,8 +66,8 @@ export default function MentionsLegales() {
 
       <Section title="Propriété intellectuelle">
         <p>
-          La marque TrackPin, le site et son code sont la propriété de l’éditeur. Les morceaux, fichiers audio, logos et textes déposés
-          par les studios restent la propriété de leurs auteurs ou ayants droit : TrackPin ne s’en attribue aucun droit.
+          La marque .wave, le site et son code sont la propriété de l’éditeur. Les morceaux, fichiers audio, logos et textes déposés
+          par les studios restent la propriété de leurs auteurs ou ayants droit : .wave ne s’en attribue aucun droit.
         </p>
       </Section>
 

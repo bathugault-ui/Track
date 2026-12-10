@@ -45,7 +45,7 @@ export function StudioHeader({ studio, actions }: { studio: StudioBrand; actions
   );
 }
 
-/** Pied de page client : contact du studio et mention discrète de TrackPin. */
+/** Pied de page client : contact du studio et mention discrète de .wave. */
 export function StudioFooter({ studio }: { studio: StudioBrand }) {
   const href = contactHref(studio.contact);
   return (
@@ -67,7 +67,7 @@ export function StudioFooter({ studio }: { studio: StudioBrand }) {
           <span />
         )}
         <p className="text-xs text-muted">
-          Propulsé par TrackPin ·{" "}
+          Propulsé par .wave ·{" "}
           <Link href={LEGAL_ROUTES.privacy} className="underline underline-offset-2 hover:text-ink">
             Confidentialité
           </Link>

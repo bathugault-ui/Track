@@ -66,7 +66,7 @@ export async function POST(req: Request) {
   }
 
   if (!isStripeConfigured()) {
-    return NextResponse.json({ error: "Le paiement en ligne n'est pas encore configuré sur TrackPin." }, { status: 503 });
+    return NextResponse.json({ error: "Le paiement en ligne n'est pas encore configuré sur .wave." }, { status: 503 });
   }
 
   // 3. Le studio doit avoir activé ses paiements : c'est lui qui encaisse.
@@ -97,7 +97,7 @@ export async function POST(req: Request) {
     accountId: account.stripe_account_id,
     projectId: project.id,
     shareToken,
-    title: project.title || "TrackPin",
+    title: project.title || ".wave",
     studioName,
     amountCents: project.price_cents,
     currency: project.currency || "eur",

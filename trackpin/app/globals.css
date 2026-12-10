@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  /* Couleur du studio : bleu ciel TrackPin par défaut, remplacée sur la page client */
+  /* Couleur du studio : bleu ciel .wave par défaut, remplacée sur la page client */
   --brand: 14 165 233;
   --brand-strong: 10 119 167;
   --brand-light: 14 165 233;

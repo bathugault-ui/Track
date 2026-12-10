@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Tableau de bord · TrackPin",
+  title: "Tableau de bord · .wave",
   robots: { index: false },
 };
 

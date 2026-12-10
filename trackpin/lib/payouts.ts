@@ -11,7 +11,7 @@ export interface PayoutStatus {
   country?: string | null;
   payoutsEnabled?: boolean;
   requirementsDue?: number;
-  /** Commission TrackPin en % (affichée au studio, jamais au client). */
+  /** Commission .wave en % (affichée au studio, jamais au client). */
   feePercent?: number;
   /** Mode test Stripe : aucun vrai paiement. */
   testMode?: boolean;

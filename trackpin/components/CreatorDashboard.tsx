@@ -106,7 +106,7 @@ export default function CreatorDashboard({
   if (projects.length === 0) {
     return (
       <section className="max-w-xl mx-auto text-center bg-surface border border-stone rounded-2xl p-8">
-        <h1 className="font-display uppercase text-5xl leading-[0.95] text-ink">Bienvenue sur TrackPin</h1>
+        <h1 className="font-display uppercase text-5xl leading-[0.95] text-ink">Bienvenue sur <span className="normal-case">.wave</span></h1>
         <p className="mt-2 text-base text-muted">Déposez un premier mix pour le faire écouter à votre client.</p>
         <button
           type="button"

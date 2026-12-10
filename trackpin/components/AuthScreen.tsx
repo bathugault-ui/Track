@@ -7,6 +7,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { supabase } from "@/lib/supabase";
 import { ROUTES } from "@/lib/routes";
 import { LEGAL_ROUTES } from "@/lib/legal";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export type AuthMode = "signup" | "login" | "forgot" | "recovery";
 type Mode = AuthMode;
@@ -151,8 +152,8 @@ export default function AuthScreen({ demo, initialMode = "signup", recovery, onS
   return (
     <div className="min-h-screen flex flex-col">
       <header className="max-w-md w-full mx-auto px-4 pt-6 flex items-center justify-between">
-        <Link href="/" className="inline-flex items-center gap-2.5 min-h-[44px]" aria-label="TrackPin, retour à l’accueil">
-          <span className="font-display uppercase text-[1.7rem] leading-none text-ink">TrackPin</span>
+        <Link href="/" className="inline-flex items-center gap-2.5 min-h-[44px]" aria-label=".wave, retour à l’accueil">
+          <BrandLogo />
         </Link>
         <ThemeToggle />
       </header>

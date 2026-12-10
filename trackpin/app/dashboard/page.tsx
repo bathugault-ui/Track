@@ -34,6 +34,7 @@ import type { FocusTarget } from "@/lib/dashboard";
 import Dialog from "@/components/Dialog";
 import { ClientActivity, ClientNotification, PreviewStatus, ProjectMessage, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { BrandMark } from "@/components/BrandLogo";
 import {
   BrowserAudio,
   createWatermarkedWavBlob,
@@ -1556,11 +1557,14 @@ export default function DashboardPage() {
       <header className="bg-canvas/90 backdrop-blur border-b border-stone md:sticky md:top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
           <div className="flex items-center gap-3">
-            <div className="leading-tight">
-              <span className="block font-display uppercase text-[1.7rem] leading-none text-ink">TrackPin</span>
+            <div className="flex items-center gap-2">
+              <BrandMark size={36} />
+              <div className="leading-tight">
+              <span className="block font-display text-[1.7rem] leading-none text-ink">.wave</span>
               <span className="block text-xs text-muted">
                 {isSupabaseConfigured ? (userEmail ? "Synchronisé" : "Non connecté") : "Mode démo"}
               </span>
+              </div>
             </div>
           </div>
 

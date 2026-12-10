@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { LEGAL, LEGAL_ROUTES, type LegalField } from "@/lib/legal";
+import { BrandLogo } from "@/components/BrandLogo";
 
 /** Valeur légale, ou repère « à compléter » bien visible tant qu'elle manque. */
 export function L({ field, fallback }: { field: LegalField; fallback?: string }) {
@@ -30,8 +31,8 @@ export default function LegalPage({ title, intro, children }: { title: string; i
     <div className="min-h-screen flex flex-col">
       <header className="border-b border-stone bg-canvas">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <Link href="/" className="inline-flex items-center gap-2.5 min-h-[44px]" aria-label="TrackPin, retour à l’accueil">
-            <span className="font-display uppercase text-[1.7rem] leading-none text-ink">TrackPin</span>
+          <Link href="/" className="inline-flex items-center gap-2.5 min-h-[44px]" aria-label=".wave, retour à l’accueil">
+            <BrandLogo />
           </Link>
           <Link href="/" className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-sm font-semibold text-muted hover:text-ink">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Accueil

@@ -141,7 +141,7 @@ export async function GET(req: Request) {
       : `Stripe › Webhooks : ajoutez un webhook « comptes connectés », même URL, événements v2.core.account[configuration.merchant].capability_status_updated et v2.core.account[requirements].updated ; secret dans STRIPE_CONNECT_WEBHOOK_SECRET.`,
   });
   add({
-    id: "platform-fee", group: "Paiement", label: "Commission TrackPin",
+    id: "platform-fee", group: "Paiement", label: "Commission .wave",
     status: "ok",
     detail: `${platformFeePercent()} % de chaque paiement (PLATFORM_FEE_PERCENT). Le reste va au studio, moins les frais Stripe.`,
   });
@@ -164,7 +164,7 @@ export async function GET(req: Request) {
       : "Non configuré : l'application fonctionne, mais ni le client ni le studio ne sont prévenus par e-mail.",
     fix: isEmailConfigured()
       ? undefined
-      : "Créez un compte resend.com, vérifiez votre domaine, puis ajoutez RESEND_API_KEY et EMAIL_FROM (ex : TrackPin <notifications@votre-domaine.fr>).",
+      : "Créez un compte resend.com, vérifiez votre domaine, puis ajoutez RESEND_API_KEY et EMAIL_FROM (ex : .wave <notifications@votre-domaine.fr>).",
   });
   if (isAdminConfigured && supabaseAdmin) {
     const [{ error: logError }, { error: alertError }, { error: msgError }] = await Promise.all([

@@ -22,7 +22,7 @@ interface PayoutSettingsProps {
 const STEPS = [
   "Stripe vous demande votre identité et l’IBAN de votre compte pro (environ 5 minutes).",
   "Vos clients paient le master par carte, sur une page Stripe à votre nom.",
-  "L’argent arrive sur votre compte bancaire ; TrackPin débloque le master tout seul.",
+  "L’argent arrive sur votre compte bancaire ; .wave débloque le master tout seul.",
 ];
 
 /** « Recevoir les paiements » : chaque studio relie son propre compte Stripe. */
@@ -53,8 +53,8 @@ export default function PayoutSettings({ open, onClose, status, onConnect, onOpe
 
   const fee =
     status.feePercent && status.feePercent > 0
-      ? `Commission TrackPin : ${status.feePercent.toLocaleString("fr-FR")} % par paiement, plus les frais Stripe.`
-      : "Aucune commission TrackPin : seuls les frais de carte de Stripe s’appliquent.";
+      ? `Commission .wave : ${status.feePercent.toLocaleString("fr-FR")} % par paiement, plus les frais Stripe.`
+      : "Aucune commission .wave : seuls les frais de carte de Stripe s’appliquent.";
 
   const primary = "inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-60";
   const secondary =
@@ -77,7 +77,7 @@ export default function PayoutSettings({ open, onClose, status, onConnect, onOpe
   if (status.configured === false) {
     body = (
       <p className="text-sm text-ink">
-        Le paiement en ligne n’est pas encore branché sur TrackPin. Vous pouvez déjà fixer vos prix : vos clients pourront payer dès
+        Le paiement en ligne n’est pas encore branché sur .wave. Vous pouvez déjà fixer vos prix : vos clients pourront payer dès
         qu’il sera ouvert.
       </p>
     );
@@ -186,7 +186,7 @@ export default function PayoutSettings({ open, onClose, status, onConnect, onOpe
       open={open}
       onClose={onClose}
       title="Recevoir les paiements"
-      description="Vos clients vous paient directement : TrackPin ne garde jamais votre argent ni les cartes bancaires."
+      description="Vos clients vous paient directement : .wave ne garde jamais votre argent ni les cartes bancaires."
     >
       <div className="space-y-4">
         {(status.testMode || demo) && status.configured !== false && (

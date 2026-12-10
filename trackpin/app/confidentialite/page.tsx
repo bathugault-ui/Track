@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import LegalPage, { L, Section } from "@/components/LegalPage";
 import { LEGAL, PROCESSORS, isNonProfessional } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "Confidentialité · TrackPin" };
+export const metadata: Metadata = { title: "Confidentialité · .wave" };
 
 const cell = "py-2 pr-3 align-top border-b border-stone";
 
@@ -10,7 +10,7 @@ export default function Confidentialite() {
   return (
     <LegalPage
       title="Politique de confidentialité"
-      intro="TrackPin collecte le strict nécessaire pour faire écouter, valider et livrer des mixs. Aucune donnée n’est vendue ni utilisée pour de la publicité."
+      intro=".wave collecte le strict nécessaire pour faire écouter, valider et livrer des mixs. Aucune donnée n’est vendue ni utilisée pour de la publicité."
     >
       <Section title="Responsable du traitement">
         <p>
@@ -26,7 +26,7 @@ export default function Confidentialite() {
         </p>
         <p>
           Pour les données des clients d’un studio (nom, notes, adresse e-mail), le <strong>studio</strong> décide de leur usage et en
-          est responsable ; TrackPin agit pour son compte, comme sous-traitant.
+          est responsable ; .wave agit pour son compte, comme sous-traitant.
         </p>
       </Section>
 
@@ -58,7 +58,7 @@ export default function Confidentialite() {
                 <td className={cell}>Studio</td>
                 <td className={cell}>
                   Compte de paiement : identifiant Stripe, pays, état de vérification. Identité et IBAN sont saisis chez Stripe, jamais
-                  chez TrackPin
+                  chez .wave
                 </td>
                 <td className={cell}>Verser au studio les paiements de ses clients (exécution du contrat)</td>
                 <td className={cell}>Jusqu’à la suppression du compte</td>
@@ -84,7 +84,7 @@ export default function Confidentialite() {
               <tr>
                 <td className={cell}>Client du studio</td>
                 <td className={cell}>Paiement</td>
-                <td className={cell}>Régler le master : traité par Stripe, TrackPin ne voit jamais la carte bancaire</td>
+                <td className={cell}>Régler le master : traité par Stripe, .wave ne voit jamais la carte bancaire</td>
                 <td className={cell}>Référence de commande, durée légale comptable</td>
               </tr>
             </tbody>

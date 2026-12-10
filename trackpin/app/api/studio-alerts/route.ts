@@ -84,7 +84,7 @@ export async function POST(req: Request) {
     result = await notifyStudio(admin, project, "note", c.id, {
       baseUrl,
       clientName: c.author_name,
-      body: c.content || (c.voice_path ? `Note vocale (${Math.round(Number(c.voice_duration_sec) || 0)} s) : écoutez-la sur TrackPin.` : ""),
+      body: c.content || (c.voice_path ? `Note vocale (${Math.round(Number(c.voice_duration_sec) || 0)} s) : écoutez-la sur .wave.` : ""),
       timecode: formatTimecode(Number(c.timestamp_sec)),
       versionLabel: c.version_label,
       isReply: Boolean(c.parent_id),

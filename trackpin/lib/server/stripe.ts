@@ -3,9 +3,9 @@ import crypto from "crypto";
 
 /**
  * Stripe Connect, sans dépendance : appels REST directs.
- * Chaque studio a un compte Stripe (API Accounts v2, tableau de bord « Express ») relié à TrackPin ;
+ * Chaque studio a un compte Stripe (API Accounts v2, tableau de bord « Express ») relié à .wave ;
  * le client paie le studio (charge « destination » : l'argent est transféré au studio,
- * TrackPin peut garder une commission).
+ * .wave peut garder une commission).
  * Les nouvelles plateformes Connect doivent utiliser Accounts v2 (/v2/core/accounts) : Stripe refuse v1.
  */
 
@@ -25,7 +25,7 @@ export const isStripeConfigured = () => /^(sk|rk)_(test|live)_/.test(stripeConfi
 export const stripeMode = (): "test" | "live" | null =>
   isStripeConfigured() ? (stripeConfig.secretKey.includes("_live_") ? "live" : "test") : null;
 
-/** Commission TrackPin sur chaque paiement, en % (0 par défaut, 30 au plus). */
+/** Commission .wave sur chaque paiement, en % (0 par défaut, 30 au plus). */
 export function platformFeePercent(): number {
   const n = Number(process.env.PLATFORM_FEE_PERCENT || "0");
   return Number.isFinite(n) ? Math.min(30, Math.max(0, n)) : 0;
@@ -145,7 +145,7 @@ export interface StripeAccount {
 
 const ACCOUNT_INCLUDE = ["configuration.merchant", "configuration.recipient", "identity", "requirements"];
 
-/** Ce que TrackPin garde d'un compte Stripe (jamais de données bancaires). */
+/** Ce que .wave garde d'un compte Stripe (jamais de données bancaires). */
 export function accountSnapshot(a: StripeAccount) {
   const card = a.configuration?.merchant?.capabilities?.card_payments;
   const payouts =
@@ -221,7 +221,7 @@ function createAccountWith(
         currency: "eur",
         locales: ["fr-FR"],
         responsibilities: { fees_collector: "application", losses_collector: lossesCollector },
-        profile: { product_description: "Mixage, mastering et production audio livrés en ligne via TrackPin" },
+        profile: { product_description: "Mixage, mastering et production audio livrés en ligne via .wave" },
       },
       include: ACCOUNT_INCLUDE,
       metadata: { trackpin_user_id: opts.userId },
@@ -330,7 +330,7 @@ export const retrieveCheckoutSession = (id: string) =>
 export const listCompletedCheckoutSessions = () =>
   stripe<{ data?: Record<string, unknown>[] }>("GET", "/checkout/sessions", { limit: 50, status: "complete" });
 
-/** Diagnostic : Connect (Accounts v2) est-il utilisable sur le compte TrackPin ? */
+/** Diagnostic : Connect (Accounts v2) est-il utilisable sur le compte .wave ? */
 export const listConnectedAccounts = () => stripeV2<{ data?: unknown[] }>("GET", "/core/accounts", { limit: 1 });
 
 /**

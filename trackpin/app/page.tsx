@@ -4,13 +4,14 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { ROUTES } from "@/lib/routes";
 import { LEGAL_ROUTES } from "@/lib/legal";
 import { ArrowRight, ArrowUpRight, BadgeCheck, Check, Lock, Play } from "lucide-react";
+import { BrandLogo, BrandMark } from "@/components/BrandLogo";
 
 export const metadata: Metadata = {
-  title: "TrackPin · Faites valider vos mixs, encaissez avant de livrer",
+  title: ".wave · Faites valider vos mixs, encaissez avant de livrer",
   description:
     "Vos clients écoutent, notent à la seconde près et valident depuis un simple lien, sans compte. Le master sans bip se débloque dès le paiement.",
   openGraph: {
-    title: "TrackPin · Faites valider vos mixs, encaissez avant de livrer",
+    title: ".wave · Faites valider vos mixs, encaissez avant de livrer",
     description: "Retours horodatés, validation signée et paiement avant livraison, pour les ingés son et les studios.",
     type: "website",
     locale: "fr_FR",
@@ -179,8 +180,8 @@ export default function LandingPage() {
 
       <header className="sticky top-0 z-30 bg-canvas/90 backdrop-blur border-b border-stone">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-3">
-          <Link href="/" className="flex items-center min-h-[44px] font-display uppercase text-3xl leading-none text-ink" aria-label="TrackPin, accueil">
-            TrackPin
+          <Link href="/" className="flex items-center min-h-[44px]" aria-label=".wave, accueil">
+            <BrandLogo markSize={36} textClass="text-3xl" />
           </Link>
           <nav aria-label="Sections" className="hidden md:flex items-center gap-1 ml-6">
             {[
@@ -335,7 +336,7 @@ export default function LandingPage() {
 
       <footer>
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-6 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
-          <p className="font-display uppercase text-lg text-ink">TrackPin · {new Date().getFullYear()}</p>
+          <p className="inline-flex items-center gap-2 font-display text-lg text-ink"><BrandMark size={22} /> .wave · {new Date().getFullYear()}</p>
           <nav aria-label="Liens du pied de page" className="flex flex-wrap gap-1">
             <Link href={LOGIN_HREF} className="min-h-[44px] inline-flex items-center px-2 hover:text-ink">
               Se connecter

@@ -32,7 +32,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
   }
 
   const extension = (project.master_file_name?.match(/\.[a-z0-9]+$/i)?.[0] || ".wav").toLowerCase();
-  const safeTitle = project.title.replace(/[^\p{L}\p{N}_ -]/gu, "").trim().replace(/\s+/g, "_") || "TrackPin";
+  const safeTitle = project.title.replace(/[^\p{L}\p{N}_ -]/gu, "").trim().replace(/\s+/g, "_") || "wave";
 
   const { data: signed, error: signErr } = await supabaseAdmin.storage
     .from("locked-masters")

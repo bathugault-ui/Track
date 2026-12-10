@@ -9,7 +9,7 @@ export async function GET(
 
   if (!isSupabaseConfigured || !supabase) {
     return NextResponse.json({
-      title: "TrackPin Demo Session",
+      title: ".wave Demo Session",
       bpm: 124,
       markers: [
         {

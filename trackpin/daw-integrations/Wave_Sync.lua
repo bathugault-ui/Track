@@ -1,8 +1,8 @@
--- TrackPin_Sync.lua
--- Importe automatiquement les marqueurs TrackPin dans Reaper
+-- Wave_Sync.lua
+-- Importe automatiquement les marqueurs .wave dans Reaper
 -- Installation : Actions > Show action list > New action > Load ReaScript
 
-local retval, input = reaper.GetUserInputs("TrackPin Sync", 1, "Token ou URL TrackPin :", "")
+local retval, input = reaper.GetUserInputs(".wave Sync", 1, "Token ou URL .wave :", "")
 if not retval or input == "" then return end
 
 -- Extrait uniquement le token si l'URL complète est collée
@@ -12,7 +12,7 @@ local api_url = base_url .. "/api/markers/" .. token
 
 local handle = io.popen('curl -s "' .. api_url .. '"')
 if not handle then
-  reaper.ShowMessageBox("Impossible d'exécuter curl.", "Erreur TrackPin", 0)
+  reaper.ShowMessageBox("Impossible d'exécuter curl.", "Erreur .wave", 0)
   return
 end
 
@@ -20,7 +20,7 @@ local json = handle:read("*a")
 handle:close()
 
 if not json or json == "" or json:find('"error"') then
-  reaper.ShowMessageBox("Projet introuvable. Vérifiez le lien ou le token.", "Erreur TrackPin", 0)
+  reaper.ShowMessageBox("Projet introuvable. Vérifiez le lien ou le token.", "Erreur .wave", 0)
   return
 end
 
@@ -31,7 +31,7 @@ for sec, author, cat, content in json:gmatch('"timestamp_sec":([%d%.]+).-"author
   local pos = tonumber(sec)
   local label = "[" .. string.upper(cat) .. "] " .. author .. ": " .. content
 
-  local color = reaper.ColorToNative(255, 77, 28) | 0x1000000 -- Orange Vermillon TrackPin
+  local color = reaper.ColorToNative(255, 77, 28) | 0x1000000 -- Orange Vermillon .wave
   if cat == "vocal" then color = reaper.ColorToNative(236, 72, 153) | 0x1000000 end
   if cat == "arrangement" then color = reaper.ColorToNative(59, 130, 246) | 0x1000000 end
   if cat == "approved" then color = reaper.ColorToNative(16, 185, 129) | 0x1000000 end
@@ -40,5 +40,5 @@ for sec, author, cat, content in json:gmatch('"timestamp_sec":([%d%.]+).-"author
   count = count + 1
 end
 
-reaper.Undo_EndBlock("Import marqueurs TrackPin", -1)
-reaper.ShowMessageBox(count .. " marqueur(s) client importé(s) sur votre timeline !", "TrackPin Sync", 0)
+reaper.Undo_EndBlock("Import marqueurs .wave", -1)
+reaper.ShowMessageBox(count .. " marqueur(s) client importé(s) sur votre timeline !", ".wave Sync", 0)

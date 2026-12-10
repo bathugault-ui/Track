@@ -2,7 +2,7 @@ import "server-only";
 
 /**
  * Envoi d'e-mails via Resend (https://resend.com), par simple appel HTTP.
- * Variables : RESEND_API_KEY (clé secrète) et EMAIL_FROM (ex : « TrackPin <notifications@votre-domaine.fr> »,
+ * Variables : RESEND_API_KEY (clé secrète) et EMAIL_FROM (ex : « .wave <notifications@votre-domaine.fr> »,
  * domaine vérifié dans Resend). Sans elles, aucun e-mail ne part : l'envoi est noté « non configuré ».
  */
 const API_URL = "https://api.resend.com/emails";
@@ -17,11 +17,11 @@ export const isEmailConfigured = () => {
   return Boolean(apiKey) && /<?[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>?$/.test(from);
 };
 
-/** Adresse d'expédition au nom du studio : « Studio Lumen via TrackPin <notifications@…> ». */
+/** Adresse d'expédition au nom du studio : « Studio Lumen via .wave <notifications@…> ». */
 export function fromWithStudio(from: string, studioName: string) {
   const address = from.match(/<([^>]+)>/)?.[1] || from.trim();
-  // Sans nom de studio (alertes envoyées au studio lui-même) : simplement « TrackPin »
-  const name = (studioName.trim() ? `${studioName} via TrackPin` : "TrackPin").replace(/["<>\r\n]/g, "").slice(0, 80);
+  // Sans nom de studio (alertes envoyées au studio lui-même) : simplement « .wave »
+  const name = (studioName.trim() ? `${studioName} via .wave` : ".wave").replace(/["<>\r\n]/g, "").slice(0, 80);
   return `"${name}" <${address}>`;
 }
 
