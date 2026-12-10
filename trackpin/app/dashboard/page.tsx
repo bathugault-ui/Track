@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ROUND_CHOICES, roundChoiceLabel } from "@/lib/rounds";
 import { uploadVoiceNote } from "@/lib/voiceUpload";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -49,6 +50,7 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
   created_at: "2026-12-02T10:00:00Z",
   bpm: 124,
   share_token: "demo-studio-2026",
+  revision_rounds: 2,
   client_email: "lucas@exemple.fr",
   client_notify: true,
   price_cents: 15000,
@@ -352,6 +354,7 @@ export default function DashboardPage() {
   const [newBpm, setNewBpm] = useState(120);
   const [newPriceEur, setNewPriceEur] = useState(150);
   const [newClientEmail, setNewClientEmail] = useState("");
+  const [newRounds, setNewRounds] = useState<number | null>(null);
   const [newInvite, setNewInvite] = useState(true);
   // Bip sur l'écoute du client avant paiement (au choix du créateur)
   const [newBeep, setNewBeep] = useState(true);
@@ -745,6 +748,7 @@ export default function DashboardPage() {
               price_cents: Math.round(newPriceEur * 100),
               watermark_enabled: newBeep,
               client_email: clientEmail,
+              revision_rounds: newRounds,
             })
             .select()
             .single();
@@ -809,6 +813,7 @@ export default function DashboardPage() {
             setNewFile(null);
             setNewClientEmail("");
             setNewBeep(true);
+            setNewRounds(null);
             return;
           }
         }
@@ -826,6 +831,7 @@ export default function DashboardPage() {
         watermark_enabled: newBeep,
         watermark_interval_sec: 15,
         has_master: false,
+        revision_rounds: newRounds,
         client_email: clientEmail,
         client_notify: true,
         versions: [
@@ -857,6 +863,7 @@ export default function DashboardPage() {
       setNewFile(null);
       setNewClientEmail("");
       setNewBeep(true);
+      setNewRounds(null);
       if (clientEmail && newInvite) void notifyClient(createdLocal, "invite");
     } finally {
       setCreating(false);
@@ -1405,6 +1412,30 @@ export default function DashboardPage() {
   };
 
   // Changement de prix (créateur). Projet devenu payant : écoutes protégées (bip) régénérées.
+  /** Tours de révision inclus (null = sans limite). */
+  const handleUpdateRounds = async (rounds: number | null) => {
+    const project = activeProject;
+    if (isLiveProject(project)) {
+      const { error } = await supabase!.from("projects").update({ revision_rounds: rounds }).eq("id", project.id);
+      if (error) {
+        setStatusMessage("L’enregistrement des tours de révision a échoué. Réessayez.");
+        return;
+      }
+    }
+    setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, revision_rounds: rounds } : p)));
+    setStatusMessage(rounds ? `Tours de révision inclus : ${rounds}.` : "Tours de révision : sans limite.");
+  };
+
+  /** Aperçu « Vue client » : le client envoie ses retours (simulé, le vrai envoi se fait depuis son lien). */
+  const handlePreviewSendFeedback = async () => {
+    const project = activeProject;
+    const latest = project.versions[project.versions.length - 1]?.label ?? null;
+    setProjects((prev) =>
+      prev.map((p) => (p.id === project.id ? { ...p, feedback_sent_version: latest, feedback_sent_at: new Date().toISOString() } : p))
+    );
+    setStatusMessage("Aperçu : retours envoyés (simulation). Votre client le fait depuis son lien.");
+  };
+
   const handleUpdatePrice = async (priceCents: number) => {
     const project = activeProject;
     if (project.is_paid) throw new Error("Ce master est déjà payé : son prix ne peut plus changer.");
@@ -1656,6 +1687,8 @@ export default function DashboardPage() {
           onAddVersion={handleAddVersion}
           onUploadMaster={handleUploadMaster}
           onUpdatePrice={handleUpdatePrice}
+          onUpdateRounds={handleUpdateRounds}
+          onSendFeedback={handlePreviewSendFeedback}
           onApprove={handleApprove}
           onReopenApproval={handleReopenApproval}
           creatorPanel={
@@ -1809,6 +1842,30 @@ export default function DashboardPage() {
                 <span className="text-sm text-ink">Ajouter un bip régulier sur l’écoute du client</span>
               </label>
             )}
+          </div>
+
+          <div>
+            <label htmlFor="new-rounds" className="block text-sm font-semibold text-ink mb-1.5">
+              Tours de révision inclus
+            </label>
+            <select
+              id="new-rounds"
+              value={newRounds === null ? "" : String(newRounds)}
+              onChange={(e) => setNewRounds(e.target.value === "" ? null : Number(e.target.value))}
+              aria-describedby="new-rounds-hint"
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong text-ink"
+            >
+              {ROUND_CHOICES.map((n) => (
+                <option key={String(n)} value={n === null ? "" : String(n)}>
+                  {roundChoiceLabel(n)}
+                </option>
+              ))}
+            </select>
+            <p id="new-rounds-hint" className="mt-1 text-sm text-muted">
+              {newRounds
+                ? `Le client voit « Tour 1 sur ${newRounds} » et vous envoie ses retours d’un coup à chaque tour.`
+                : "Sans limite : le client peut demander autant de corrections qu’il veut. Modifiable plus tard."}
+            </p>
           </div>
 
           <div>

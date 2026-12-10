@@ -125,6 +125,15 @@ alter table public.projects add column if not exists approved_version text;
 alter table public.projects add column if not exists client_email text;
 alter table public.projects add column if not exists client_notify boolean not null default true;
 alter table public.projects add column if not exists client_unsubscribed_at timestamptz;
+
+-- Tours de révision : nombre de tours inclus dans le prix, choisi par le studio (null = sans limite).
+-- Un tour = une nouvelle version livrée après les retours du client. Le client signale qu'il a fini
+-- ses retours sur une version (feedback_sent_*), écrit uniquement par send_shared_feedback.
+alter table public.projects add column if not exists revision_rounds smallint;
+alter table public.projects drop constraint if exists projects_revision_rounds_check;
+alter table public.projects add constraint projects_revision_rounds_check check (revision_rounds is null or revision_rounds between 1 and 20);
+alter table public.projects add column if not exists feedback_sent_version text;
+alter table public.projects add column if not exists feedback_sent_at timestamptz;
 alter table public.projects drop constraint if exists projects_client_email_check;
 alter table public.projects add constraint projects_client_email_check
   check (
@@ -548,6 +557,9 @@ as $$
     'approved_at', p.approved_at,
     'approved_by', p.approved_by,
     'approved_version', p.approved_version,
+    'revision_rounds', p.revision_rounds,
+    'feedback_sent_version', p.feedback_sent_version,
+    'feedback_sent_at', p.feedback_sent_at,
     'versions', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', v.id,
@@ -658,6 +670,39 @@ $$;
 
 -- Validation finale par le client : nom + version exacte, horodatée par le serveur.
 -- Si une version plus récente arrive, le client peut valider à nouveau la nouvelle version.
+-- Le client signale qu'il a terminé ses retours sur la dernière version (fin de son tour de révision).
+create or replace function public.send_shared_feedback(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_project public.projects;
+  v_label text;
+begin
+  select * into v_project from public.projects
+  where char_length(p_token) >= 16 and share_token = p_token;
+  if v_project.id is null then
+    raise exception 'Lien de partage invalide';
+  end if;
+
+  select label into v_label from public.project_versions
+  where project_id = v_project.id
+  order by created_at desc
+  limit 1;
+  if v_label is null then
+    raise exception 'Aucune version à commenter';
+  end if;
+
+  update public.projects
+  set feedback_sent_version = v_label, feedback_sent_at = now()
+  where id = v_project.id;
+
+  return jsonb_build_object('feedback_sent_version', v_label, 'feedback_sent_at', now());
+end;
+$$;
+
 create or replace function public.approve_shared_project(
   p_token text,
   p_name text,
@@ -870,6 +915,8 @@ revoke all on function public.approve_shared_project(text, text, text) from publ
 grant execute on function public.get_shared_project(text) to anon, authenticated;
 grant execute on function public.add_shared_comment(text, text, text, numeric, text, text, uuid, text, numeric) to anon, authenticated;
 grant execute on function public.approve_shared_project(text, text, text) to anon, authenticated;
+revoke all on function public.send_shared_feedback(text) from public;
+grant execute on function public.send_shared_feedback(text) to anon, authenticated;
 revoke all on function public.set_shared_email_notifications(text, boolean) from public;
 grant execute on function public.set_shared_email_notifications(text, boolean) to anon, authenticated;
 

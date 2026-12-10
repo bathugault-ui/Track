@@ -32,13 +32,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
   }
   const { token, kind, refId } = body;
-  if (typeof token !== "string" || token.length < 16 || token.length > 200 || !["note", "message", "approved"].includes(String(kind))) {
+  if (typeof token !== "string" || token.length < 16 || token.length > 200 || !["note", "message", "approved", "feedback"].includes(String(kind))) {
     return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
   }
 
   const { data: project } = await admin
     .from("projects")
-    .select("id, user_id, title, approved_at, approved_by, approved_version")
+    .select("id, user_id, title, approved_at, approved_by, approved_version, revision_rounds, feedback_sent_version, feedback_sent_at")
     .eq("share_token", token)
     .maybeSingle();
   if (!project) return NextResponse.json({ error: "Lien invalide" }, { status: 404 });
@@ -47,7 +47,32 @@ export async function POST(req: Request) {
   const baseUrl = appUrl(req);
   let result;
 
-  if (kind === "note") {
+  if (kind === "feedback") {
+    // Fin d'un tour de révision : le client a envoyé ses retours sur la dernière version
+    if (!project.feedback_sent_at || !project.feedback_sent_version || !isRecent(project.feedback_sent_at)) {
+      return NextResponse.json({ status: "stale" });
+    }
+    const [{ data: notes }, { count: versionCount }] = await Promise.all([
+      admin
+        .from("comments")
+        .select("author_name, resolved")
+        .eq("project_id", project.id)
+        .eq("author_role", "client")
+        .is("parent_id", null)
+        .eq("version_label", project.feedback_sent_version)
+        .order("created_at", { ascending: false }),
+      admin.from("project_versions").select("id", { count: "exact", head: true }).eq("project_id", project.id),
+    ]);
+    const open = (notes || []).filter((n) => !n.resolved).length;
+    result = await notifyStudio(admin, project, "note", `feedback-${project.feedback_sent_at}`, {
+      baseUrl,
+      clientName: notes?.[0]?.author_name || "Votre client",
+      versionLabel: project.feedback_sent_version,
+      feedbackCount: open,
+      roundLabel:
+        project.revision_rounds && versionCount ? `tour ${versionCount} sur ${project.revision_rounds}` : null,
+    });
+  } else if (kind === "note") {
     if (typeof refId !== "string") return notFound();
     const { data: c } = await admin
       .from("comments")

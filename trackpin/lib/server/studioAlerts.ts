@@ -58,7 +58,7 @@ export async function notifyStudio(
     .gte("created_at", since);
   if ((count ?? 0) >= STUDIO_DAILY_LIMIT) return { status: "limit" };
 
-  if (kind === "note" || kind === "message") {
+  if ((kind === "note" || kind === "message") && !refId.startsWith("feedback-")) {
     const { data: last } = await admin
       .from("studio_notifications")
       .select("created_at")

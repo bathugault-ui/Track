@@ -15,6 +15,7 @@ import {
   Mail,
   MessageCircle,
   Plus,
+  Send,
   Upload,
   Wrench,
 } from "lucide-react";
@@ -62,6 +63,7 @@ const TASK_META: Record<TaskKind, { Icon: typeof AlertTriangle; tone: string }> 
   reapprove: { Icon: BadgeCheck, tone: "text-amber-700" },
   collect: { Icon: Euro, tone: "text-emeraldDeep" },
   nudge: { Icon: EyeOff, tone: "text-amber-700" },
+  feedback: { Icon: Send, tone: "text-sky-700" },
 };
 
 // Pastille d'état : aplat vif, texte noir (lisible dans les deux thèmes)

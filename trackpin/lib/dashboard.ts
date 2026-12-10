@@ -1,8 +1,9 @@
 import type { TrackProject } from "@/lib/types";
+import { roundInfo } from "@/lib/rounds";
 import { shortLabel, sinceLabel, summarizeActivity } from "@/lib/activity";
 
 export type Stage = "review" | "approved" | "paid";
-export type TaskKind = "preview_failed" | "master_missing" | "message" | "reply" | "fix" | "nudge" | "reapprove" | "collect";
+export type TaskKind = "preview_failed" | "master_missing" | "message" | "reply" | "fix" | "nudge" | "reapprove" | "collect" | "feedback";
 export type FocusTarget = "notes" | "master" | "approval" | "player" | "messages" | "client";
 
 export interface DashboardTask {
@@ -106,7 +107,13 @@ export function buildTasks(projects: TrackProject[]): DashboardTask[] {
         detail: "Le client a écrit en dernier.", action: "Répondre" });
     }
     const toFix = s.openNotes - s.awaitingReply;
-    if (toFix > 0) {
+    const r = roundInfo(p);
+    if (r?.sent && s.stage === "review") {
+      tasks.push({ ...base, id: `${p.id}-feedback`, kind: "feedback", priority: 1.8, focus: "notes",
+        title: `Retours reçus · ${r.exceeded ? "tour supplémentaire" : `tour ${r.current} sur ${r.total}`}`,
+        detail: toFix > 0 ? `${plural(toFix, "note à corriger", "notes à corriger")}, puis déposez la version suivante.` : "Déposez la version suivante.",
+        action: "Voir" });
+    } else if (toFix > 0) {
       tasks.push({ ...base, id: `${p.id}-fix`, kind: "fix", priority: 3, focus: "notes",
         title: plural(toFix, "note à corriger", "notes à corriger"),
         detail: "Corrigez-les dans une nouvelle version.", action: "Voir" });

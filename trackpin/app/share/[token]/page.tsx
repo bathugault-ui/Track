@@ -69,7 +69,7 @@ async function mapSharedProject(data: SharedProjectRow): Promise<TrackProject> {
 const CLIENT_NAME_KEY = "tp-client-name";
 
 /** Prévient le studio par e-mail (le serveur vérifie tout). N'interrompt jamais l'action du client. */
-async function alertStudio(token: string, kind: "note" | "message" | "approved", refId?: string): Promise<boolean> {
+async function alertStudio(token: string, kind: "note" | "message" | "approved" | "feedback", refId?: string): Promise<boolean> {
   try {
     const res = await fetch("/api/studio-alerts", {
       method: "POST",
@@ -314,7 +314,7 @@ export default function ShareClientPage() {
     }, 2500);
   };
 
-  const pingStudio = async (kind: "note" | "message" | "approved", refId?: string) => {
+  const pingStudio = async (kind: "note" | "message" | "approved" | "feedback", refId?: string) => {
     const ok = isLiveRef.current ? await alertStudio(token, kind, refId) : true;
     if (!ok) return;
     setPingToast(`${project?.studio?.name || "Le studio"} est prévenu${isLiveRef.current ? "" : " (simulation de la démo)"}.`);
@@ -367,6 +367,21 @@ export default function ShareClientPage() {
       comments: [...project.comments, { ...newComment, id: `c-${Date.now()}`, created_at: new Date().toISOString() }],
     });
     void pingStudio("note");
+  };
+
+  /** Fin du tour : le client signale au studio qu'il a terminé ses retours sur la dernière version. */
+  const handleSendFeedback = async () => {
+    if (!project) return;
+    let sent: { feedback_sent_version: string; feedback_sent_at: string };
+    if (isLiveRef.current) {
+      const { data, error } = await supabase!.rpc("send_shared_feedback", { p_token: token });
+      if (error || !data) throw new Error("L’envoi n’a pas abouti. Réessayez dans un instant.");
+      sent = data as typeof sent;
+    } else {
+      sent = { feedback_sent_version: project.versions[project.versions.length - 1]?.label ?? "", feedback_sent_at: new Date().toISOString() };
+    }
+    setProject((p) => (p ? { ...p, ...sent } : p));
+    void pingStudio("feedback");
   };
 
   useEffect(() => {
@@ -516,6 +531,7 @@ export default function ShareClientPage() {
           onAddComment={handleAddComment}
           onUploadVoice={(blob, sec) => (isLive ? uploadVoiceNote(token, blob, sec) : Promise.resolve(URL.createObjectURL(blob)))}
           voiceDemo={!isLive}
+          onSendFeedback={handleSendFeedback}
           onUnlockPayment={handleUnlockPayment}
           onCheckPayment={isSupabaseConfigured ? () => confirmPayment(checkoutSessionRef.current) : undefined}
           onApprove={handleApprove}

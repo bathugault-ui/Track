@@ -11,6 +11,7 @@ import {
   Check,
   CheckCircle2,
   RotateCcw,
+  Send,
   Headphones,
   MessageSquarePlus,
   ShieldCheck,
@@ -27,6 +28,7 @@ import {
   CornerDownRight,
 } from "lucide-react";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
+import { ROUND_CHOICES, roundBadge, roundChoiceLabel, roundInfo } from "@/lib/rounds";
 import { CommentCategory, TrackComment, TrackProject } from "@/lib/types";
 import {
   createDemoAudio,
@@ -49,6 +51,10 @@ interface StudioPlayerProps {
   onUploadVoice?: (blob: Blob, durationSec: number) => Promise<string>;
   /** Démo : propose un enregistrement simulé si le micro est inaccessible (aperçu). */
   voiceDemo?: boolean;
+  /** Client : signale au studio qu'il a fini ses retours sur la dernière version. */
+  onSendFeedback?: () => Promise<void>;
+  /** Studio : change le nombre de tours de révision inclus (null = sans limite). */
+  onUpdateRounds?: (rounds: number | null) => Promise<void>;
   /** Créateur : marque une note corrigée (dans une version précise) ou la rouvre. */
   onToggleResolve?: (commentId: string, resolved: boolean, fixedInVersion?: string | null) => Promise<void>;
   /** Client : valide la version finale (nom + version exacte). */
@@ -138,6 +144,8 @@ export default function StudioPlayer({
   onAddComment,
   onUploadVoice,
   voiceDemo = false,
+  onSendFeedback,
+  onUpdateRounds,
   onToggleResolve,
   onUnlockPayment,
   onRegeneratePreview,
@@ -357,6 +365,33 @@ export default function StudioPlayer({
   const [replyVoice, setReplyVoice] = useState<VoiceDraft | null>(null);
   const [replyRecording, setReplyRecording] = useState(false);
   const pauseTrack = () => audioRef.current?.pause();
+  // Tours de révision
+  const rounds = roundInfo(project);
+  const [feedbackSending, setFeedbackSending] = useState(false);
+  const [feedbackError, setFeedbackError] = useState("");
+  const [roundsSaving, setRoundsSaving] = useState(false);
+  const sendFeedback = async () => {
+    if (!onSendFeedback) return;
+    setFeedbackSending(true);
+    setFeedbackError("");
+    try {
+      await onSendFeedback();
+      setAnnounce("Retours envoyés au studio.");
+    } catch (err) {
+      setFeedbackError(err instanceof Error ? err.message : "L’envoi n’a pas abouti. Réessayez.");
+    } finally {
+      setFeedbackSending(false);
+    }
+  };
+  const changeRounds = async (value: string) => {
+    if (!onUpdateRounds) return;
+    setRoundsSaving(true);
+    try {
+      await onUpdateRounds(value === "" ? null : Number(value));
+    } finally {
+      setRoundsSaving(false);
+    }
+  };
   const voiceSrc = (path: string) =>
     /^(blob:|data:|https?:)/.test(path)
       ? path
@@ -1061,6 +1096,19 @@ export default function StudioPlayer({
           </div>
         )}
 
+        {rounds && (
+          <p className="mt-2">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                rounds.exceeded ? "bg-amber-50 text-amber-900 border border-amber-200" : "bg-alabaster text-ink"
+              }`}
+            >
+              <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
+              {roundBadge(rounds)}
+            </span>
+          </p>
+        )}
+
         {/* Transport */}
         <div className="mt-5 flex items-center gap-4">
           <button
@@ -1240,6 +1288,117 @@ export default function StudioPlayer({
         <div role="tabpanel" id="panel-notes" aria-labelledby="tab-notes" hidden={tab !== "notes"}>
         {/* Notes */}
         <section aria-labelledby="notes-title" className="bg-surface border border-stone rounded-2xl p-4 sm:p-6">
+      {/* Tours de révision */}
+      {mode === "client" && rounds && (
+        <div role="region" aria-labelledby="round-title" className="pb-5 mb-5 border-b border-stone">
+          <h2 id="round-title" className="flex items-center gap-2 text-base font-bold text-ink">
+            <Repeat className="w-5 h-5 text-muted" aria-hidden="true" />
+            {rounds.exceeded ? "Tours de révision inclus utilisés" : `Tour de révision ${rounds.current} sur ${rounds.total}`}
+          </h2>
+          {rounds.sent ? (
+            <>
+              <p className="mt-2 flex items-start gap-2 text-sm text-ink">
+                <CheckCircle2 className="w-5 h-5 shrink-0 text-emeraldDeep" aria-hidden="true" />
+                <span>
+                  Retours envoyés {formatStamp(rounds.sentAt)}. {project.studio?.name || "Le studio"} prépare la prochaine version.
+                </span>
+              </p>
+              {rounds.newSinceSent > 0 && onSendFeedback && (
+                <button
+                  type="button"
+                  onClick={sendFeedback}
+                  disabled={feedbackSending}
+                  className="mt-3 inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full border border-stoneStrong text-sm font-semibold text-ink hover:bg-alabaster disabled:opacity-50"
+                >
+                  <Send className="w-4 h-4" aria-hidden="true" />
+                  {feedbackSending
+                    ? "Envoi…"
+                    : `Envoyer aussi ${rounds.newSinceSent > 1 ? `les ${rounds.newSinceSent} nouvelles notes` : "la nouvelle note"}`}
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="mt-2 text-sm text-muted">
+                {rounds.exceeded
+                  ? `Les ${rounds.total} tours compris dans le prix sont utilisés. Vous pouvez valider ce mix, ou demander un tour supplémentaire au studio.`
+                  : rounds.isLast
+                    ? "C’est le dernier tour inclus : notez tous vos retours sur cette version, puis envoyez-les d’un coup."
+                    : `Notez tous vos retours sur cette version, puis envoyez-les d’un coup. Il vous restera ${rounds.total - rounds.current} tour${rounds.total - rounds.current > 1 ? "s" : ""}.`}
+              </p>
+              {onSendFeedback && (
+                <button
+                  type="button"
+                  onClick={sendFeedback}
+                  disabled={feedbackSending || rounds.openClientNotes === 0}
+                  className="mt-3 inline-flex items-center gap-2 min-h-[48px] px-5 rounded-full bg-pop text-jet text-sm font-semibold disabled:opacity-40"
+                >
+                  <Send className="w-4 h-4" aria-hidden="true" />
+                  {feedbackSending
+                    ? "Envoi…"
+                    : rounds.openClientNotes === 0
+                      ? "Envoyer mes retours"
+                      : `Envoyer mes retours (${rounds.openClientNotes} note${rounds.openClientNotes > 1 ? "s" : ""})`}
+                </button>
+              )}
+              {rounds.openClientNotes === 0 && !rounds.exceeded && (
+                <p className="mt-2 text-xs text-muted">Épinglez au moins une note sur {rounds.latestLabel} pour envoyer vos retours.</p>
+              )}
+            </>
+          )}
+          {feedbackError && (
+            <p role="alert" className="mt-2 text-sm text-vermilionInk">
+              {feedbackError}
+            </p>
+          )}
+        </div>
+      )}
+      {mode === "creator" && onUpdateRounds && (
+        <div role="region" aria-labelledby="round-title" className="pb-5 mb-5 border-b border-stone">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <h2 id="round-title" className="flex items-center gap-2 text-base font-bold text-ink">
+              <Repeat className="w-5 h-5 text-muted" aria-hidden="true" />
+              {rounds ? roundBadge(rounds) : "Tours de révision"}
+            </h2>
+            <label className="flex items-center gap-2 text-sm text-muted">
+              <span>Inclus</span>
+              <select
+                value={project.revision_rounds ? String(project.revision_rounds) : ""}
+                onChange={(e) => changeRounds(e.target.value)}
+                disabled={roundsSaving}
+                aria-label="Tours de révision inclus dans le prix"
+                className="min-h-[44px] px-3 rounded-full bg-surface border border-stoneStrong text-sm font-semibold text-ink"
+              >
+                {ROUND_CHOICES.map((n) => (
+                  <option key={String(n)} value={n === null ? "" : String(n)}>
+                    {roundChoiceLabel(n)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {rounds ? (
+            rounds.sent ? (
+              <p className="mt-2 flex items-start gap-2 px-3 py-2.5 rounded-xl bg-lime text-jet text-sm font-semibold">
+                <Send className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Retours du client reçus {formatStamp(rounds.sentAt)} sur {rounds.latestLabel}
+                  {rounds.openClientNotes > 0 ? ` : ${rounds.openClientNotes} note${rounds.openClientNotes > 1 ? "s" : ""} à traiter` : ""}.
+                </span>
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-muted">
+                {rounds.exceeded
+                  ? `Les ${rounds.total} tours inclus sont utilisés : une nouvelle version sera un tour supplémentaire.`
+                  : `En attente des retours du client sur ${rounds.latestLabel}. Il les envoie d’un coup quand il a fini.`}
+              </p>
+            )
+          ) : (
+            <p className="mt-2 text-sm text-muted">Sans limite : le client peut demander autant de corrections qu’il veut.</p>
+          )}
+        </div>
+      )}
+
       {/* Ajouter une note : en tête de l'onglet Notes, juste sous le lecteur */}
       <div role="region" aria-labelledby="note-form-title" className="pb-5 mb-5 border-b border-stone">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1991,6 +2150,17 @@ export default function StudioPlayer({
           description="Le client pourra la comparer aux précédentes, au même endroit du morceau."
         >
           <form onSubmit={submitVersion} className="space-y-5">
+            {rounds && (
+              <p
+                className={`px-3.5 py-3 rounded-xl text-sm ${
+                  rounds.exceeded ? "bg-amber-50 text-amber-900 border border-amber-200" : "bg-alabaster text-ink"
+                }`}
+              >
+                {rounds.exceeded
+                  ? `Les ${rounds.total} tours inclus sont utilisés : cette version sera un tour supplémentaire.`
+                  : `Cette version répond au tour ${rounds.current} sur ${rounds.total}${rounds.isLast ? " : c’est la dernière version incluse." : "."}`}
+              </p>
+            )}
             <div>
               <label htmlFor="version-label" className="block text-sm font-semibold text-ink mb-1.5">
                 Nom de la version

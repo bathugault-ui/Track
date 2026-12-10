@@ -68,6 +68,11 @@ export interface TrackProject {
   approved_at?: string | null;
   approved_by?: string | null;
   approved_version?: string | null;
+  /** Tours de révision inclus, choisis par le studio (null ou absent = sans limite). */
+  revision_rounds?: number | null;
+  /** Le client a signalé avoir fini ses retours sur cette version (écrit par send_shared_feedback). */
+  feedback_sent_version?: string | null;
+  feedback_sent_at?: string | null;
   /** Créateur uniquement : adresse du client pour les notifications (jamais renvoyée au client). */
   client_email?: string | null;
   /** Le client accepte les e-mails (false s'il s'est désabonné). */

@@ -22,6 +22,9 @@ export interface StudioAlertContext {
   body?: string | null;
   /** Note : moment du morceau, déjà formaté (ex : « 1:42 »). */
   timecode?: string | null;
+  /** Fin de tour : le client a envoyé ses retours (nombre de notes ouvertes, tour). */
+  feedbackCount?: number | null;
+  roundLabel?: string | null;
   /** Note : réponse du client à une note du studio. */
   isReply?: boolean;
   versionLabel?: string | null;
@@ -54,6 +57,15 @@ function copyFor(ctx: StudioAlertContext): Copy {
   const who = ctx.clientName.trim() || "Votre client";
   switch (ctx.kind) {
     case "note":
+      if (ctx.feedbackCount !== undefined && ctx.feedbackCount !== null) {
+        const n = ctx.feedbackCount;
+        return {
+          subject: `${who} a envoyé ses retours sur ${t}`,
+          heading: `Retours reçus${ctx.roundLabel ? ` · ${ctx.roundLabel}` : ""}`,
+          intro: `${who} a terminé ses retours${ctx.versionLabel ? ` sur ${ctx.versionLabel}` : ""} : ${n} note${n > 1 ? "s" : ""} à traiter. Corrigez-les puis déposez la prochaine version.`,
+          button: "Voir les notes",
+        };
+      }
       return {
         subject: ctx.isReply ? `${who} a répondu à votre note sur ${t}` : `${who} a laissé une note sur ${t}`,
         heading: ctx.isReply ? `${who} vous a répondu` : `Nouvelle note de ${who}`,
