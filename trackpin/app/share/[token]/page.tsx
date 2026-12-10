@@ -20,12 +20,12 @@ type SharedProjectRow = Omit<TrackProject, "versions" | "comments"> & {
 };
 
 /**
- * Le client reçoit toujours l'écoute protégée (bip incrusté, URL publique).
- * L'original sans bip n'est demandé à /api/stream que si le serveur l'autorise
- * (coffret réglé, gratuit ou watermark désactivé) ; sinon il n'est jamais chargé.
+ * Avant paiement, le client reçoit la copie d'écoute MP3 (bip incrusté si le créateur l'a choisi).
+ * L'original n'est demandé à /api/stream que si le serveur l'autorise (gratuit ou réglé) ;
+ * sinon il n'est jamais chargé.
  */
 async function mapSharedProject(data: SharedProjectRow): Promise<TrackProject> {
-  const cleanAllowed = !(data.price_cents > 0 && !data.is_paid && data.watermark_enabled);
+  const cleanAllowed = !(data.price_cents > 0 && !data.is_paid);
 
   const versions = await Promise.all(
     (data.versions || []).map(async (v): Promise<ProjectVersion> => {

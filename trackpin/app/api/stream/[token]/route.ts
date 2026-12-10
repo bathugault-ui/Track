@@ -3,8 +3,9 @@ import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { isOwnedPath } from "@/lib/server/storagePaths";
 
 /**
- * Lien d'écoute SANS bip (fichier original) pour un client.
- * Délivré seulement si le coffret est réglé, gratuit, ou si le créateur a désactivé le watermark.
+ * Lien d'écoute du fichier original pour un client.
+ * Délivré seulement si le projet est gratuit ou réglé. Avant paiement, le client n'entend que
+ * la copie d'écoute MP3 (avec ou sans bip selon le choix du créateur), jamais l'original.
  * GET /api/stream/<share_token>?version=<version_id>
  */
 export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
@@ -23,10 +24,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
     .single();
   if (!project) return NextResponse.json({ error: "Projet introuvable" }, { status: 404 });
 
-  const protectedListening = project.price_cents > 0 && !project.is_paid && project.watermark_enabled;
-  if (protectedListening) {
+  const locked = project.price_cents > 0 && !project.is_paid;
+  if (locked) {
     return NextResponse.json(
-      { error: "Écoute sans watermark disponible après règlement." },
+      { error: "Le fichier original est disponible après règlement." },
       { status: 402 }
     );
   }

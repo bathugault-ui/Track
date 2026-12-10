@@ -54,7 +54,8 @@ interface StudioPlayerProps {
   /** Client : « Déjà réglé ? » — le serveur vérifie le paiement auprès de Stripe. */
   onCheckPayment?: () => Promise<boolean>;
   /** Créateur : régénère l'écoute protégée de toutes les versions avec un nouvel intervalle de bip. */
-  onRegeneratePreview?: (intervalSec: number) => Promise<void>;
+  /** Copie d'écoute du client : bip activé ou non, et intervalle du bip. */
+  onRegeneratePreview?: (intervalSec: number, beep: boolean) => Promise<void>;
   /** Créateur : ajoute une version (V2, V3…) à partir d'un fichier WAV ou MP3. */
   onAddVersion?: (label: string, file: File) => Promise<void>;
   /** Créateur : dépose (ou remplace) le master de livraison. */
@@ -243,9 +244,11 @@ export default function StudioPlayer({
   const [intervalDraft, setIntervalDraft] = useState(project.watermark_interval_sec || 15);
   const [regenerating, setRegenerating] = useState(false);
   const [regenError, setRegenError] = useState("");
+  const [beepDraft, setBeepDraft] = useState(project.watermark_enabled);
   useEffect(() => {
     setIntervalDraft(project.watermark_interval_sec || 15);
-  }, [project.id, project.watermark_interval_sec]);
+    setBeepDraft(project.watermark_enabled);
+  }, [project.id, project.watermark_interval_sec, project.watermark_enabled]);
 
   // Statut global : le pire statut parmi les versions (échec > en cours > en attente > prête)
   const previewStatus: keyof typeof PREVIEW_STATUS_META = (() => {
@@ -255,14 +258,16 @@ export default function StudioPlayer({
     if (statuses.includes("pending")) return "pending";
     return "ready"; // versions de démo (sans statut) : générées localement, toujours prêtes
   })();
-  const showRegenerate = Boolean(onRegeneratePreview) && mode === "creator" && project.price_cents > 0 && project.watermark_enabled;
+  // Réglage de la copie d'écoute : pour tout projet payant pas encore réglé
+  const showRegenerate = Boolean(onRegeneratePreview) && mode === "creator" && project.price_cents > 0 && !project.is_paid;
+  const listeningChanged = beepDraft !== project.watermark_enabled || (beepDraft && intervalDraft !== project.watermark_interval_sec);
 
   const handleRegenerate = async () => {
     if (!onRegeneratePreview) return;
     setRegenError("");
     setRegenerating(true);
     try {
-      await onRegeneratePreview(intervalDraft);
+      await onRegeneratePreview(intervalDraft, beepDraft);
     } catch (err) {
       setRegenError(err instanceof Error ? err.message : "La régénération a échoué.");
     } finally {
@@ -341,8 +346,9 @@ export default function StudioPlayer({
   }, [currentVersion, project.title]);
 
   const isLocked = project.price_cents > 0 && !project.is_paid;
-  const shouldWatermark =
-    mode === "client" && isLocked && project.watermark_enabled;
+  // Avant paiement, le client n'entend que la copie d'écoute (jamais l'original), avec ou sans bip
+  const listeningCopy = mode === "client" && isLocked;
+  const shouldWatermark = listeningCopy && project.watermark_enabled;
 
   // Mode Démo (aucun fichier réel) : son généré localement après le montage (pas pendant le rendu
   // serveur), avec le même watermark que le serveur
@@ -363,15 +369,15 @@ export default function StudioPlayer({
   // Choix de la source : tant que le coffret n'est pas réglé, le client n'entend QUE le fichier
   // avec bip incrusté. Un projet réel (preview_status défini) ne retombe jamais sur la démo.
   const isRealVersion = Boolean(currentVersion?.preview_status);
-  const effectiveAudioUrl = shouldWatermark
-    ? currentVersion?.preview_url || (isRealVersion ? undefined : demoProtectedUrl)
+  const effectiveAudioUrl = listeningCopy
+    ? currentVersion?.preview_url || (isRealVersion ? undefined : shouldWatermark ? demoProtectedUrl : demoCleanUrl)
     : currentVersion?.audio_url || (isRealVersion ? undefined : demoCleanUrl);
   const audioUnavailableMessage = effectiveAudioUrl
     ? null
-    : shouldWatermark && currentVersion?.preview_status === "failed"
-    ? "La génération de l'écoute protégée a échoué. Le créateur doit renvoyer le fichier."
-    : shouldWatermark
-    ? "Préparation de l'écoute protégée en cours…"
+    : listeningCopy && currentVersion?.preview_status === "failed"
+    ? "La préparation de l'écoute a échoué. Le créateur doit renvoyer le fichier."
+    : listeningCopy
+    ? "Préparation de l'écoute en cours…"
     : "Chargement de l'écoute…";
 
   // Initialisation Web Audio (Filtre fréquences + Gain LUFS)
@@ -820,7 +826,15 @@ export default function StudioPlayer({
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* crossOrigin requis pour que les filtres Web Audio fonctionnent avec les fichiers Supabase */}
-      <audio ref={audioRef} src={effectiveAudioUrl} preload="metadata" crossOrigin="anonymous" />
+      {/* Pas de commandes natives ni de menu « Enregistrer sous » : le client écoute sans télécharger */}
+      <audio
+        ref={audioRef}
+        src={effectiveAudioUrl}
+        preload="metadata"
+        crossOrigin="anonymous"
+        controlsList="nodownload noplaybackrate"
+        onContextMenu={(e) => e.preventDefault()}
+      />
       <p className="sr-only" aria-live="polite">{announce}</p>
 
       {/* Guide client : une seule ligne d'étapes */}
@@ -1651,7 +1665,7 @@ export default function StudioPlayer({
               open={previewStatus === "failed" || regenerating || undefined}
             >
               <summary className="flex items-center justify-between gap-2 min-h-[44px] cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                <h3 className="text-sm font-bold text-ink">Écoute protégée</h3>
+                <h3 className="text-sm font-bold text-ink">Écoute du client</h3>
                 <span className="flex items-center gap-2">
                 <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${PREVIEW_STATUS_META[regenerating ? "processing" : previewStatus].cls}`}>
                   {PREVIEW_STATUS_META[regenerating ? "processing" : previewStatus].label}
@@ -1660,24 +1674,36 @@ export default function StudioPlayer({
                 </span>
               </summary>
               <p className="text-sm text-muted leading-snug">
-                Copie avec bip : la seule version que le client entend avant règlement.
+                Avant règlement, le client écoute une copie MP3 sans pouvoir la télécharger. Le fichier original reste privé jusqu’au paiement.
               </p>
-              <label htmlFor="watermark-interval" className="block mt-3 text-sm font-semibold text-ink">
-                Un bip toutes les
-              </label>
-              <select
-                id="watermark-interval"
-                value={intervalDraft}
-                disabled={regenerating}
-                onChange={(e) => setIntervalDraft(Number(e.target.value))}
-                className="mt-1.5 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-stoneStrong text-ink"
-              >
-                {WATERMARK_INTERVAL_CHOICES.map((sec) => (
-                  <option key={sec} value={sec}>
-                    {sec} secondes
-                  </option>
-                ))}
-              </select>
+              <div className="mt-3">
+                <Switch
+                  checked={beepDraft}
+                  onChange={(v) => !regenerating && setBeepDraft(v)}
+                  label="Bip sur l’écoute du client"
+                  hint={beepDraft ? "Un bip régulier rend la copie inutilisable." : "Le client entend le morceau sans bip."}
+                />
+              </div>
+              {beepDraft && (
+                <>
+                  <label htmlFor="watermark-interval" className="block mt-3 text-sm font-semibold text-ink">
+                    Un bip toutes les
+                  </label>
+                  <select
+                    id="watermark-interval"
+                    value={intervalDraft}
+                    disabled={regenerating}
+                    onChange={(e) => setIntervalDraft(Number(e.target.value))}
+                    className="mt-1.5 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-stoneStrong text-ink"
+                  >
+                    {WATERMARK_INTERVAL_CHOICES.map((sec) => (
+                      <option key={sec} value={sec}>
+                        {sec} secondes
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
               <button
                 type="button"
                 onClick={handleRegenerate}
@@ -1686,10 +1712,12 @@ export default function StudioPlayer({
               >
                 <RefreshCw className={`w-4 h-4 ${regenerating ? "animate-spin" : ""}`} aria-hidden="true" />
                 {regenerating
-                  ? "Régénération en cours…"
-                  : intervalDraft !== project.watermark_interval_sec
-                  ? `Régénérer (bip toutes les ${intervalDraft} s)`
-                  : "Régénérer l’écoute protégée"}
+                  ? "Préparation de l’écoute…"
+                  : listeningChanged
+                  ? beepDraft
+                    ? `Appliquer (bip toutes les ${intervalDraft} s)`
+                    : "Appliquer (sans bip)"
+                  : "Régénérer l’écoute du client"}
               </button>
               {regenError && (
                 <p role="alert" className="mt-2 text-sm text-vermilionInk">
@@ -1749,8 +1777,12 @@ export default function StudioPlayer({
                 />
               </label>
             </div>
-            {project.watermark_enabled && project.price_cents > 0 && (
-              <p className="text-sm text-muted">L’écoute protégée (bip toutes les {project.watermark_interval_sec} s) sera créée automatiquement.</p>
+            {project.price_cents > 0 && !project.is_paid && (
+              <p className="text-sm text-muted">
+                {project.watermark_enabled
+                  ? `L’écoute du client (bip toutes les ${project.watermark_interval_sec} s) sera créée automatiquement.`
+                  : "L’écoute du client (sans bip, non téléchargeable) sera créée automatiquement."}
+              </p>
             )}
             {versionError && (
               <p role="alert" className="text-sm text-vermilionInk bg-orange-50 border border-orange-200 rounded-xl px-3.5 py-3">

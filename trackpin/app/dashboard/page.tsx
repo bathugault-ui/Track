@@ -352,6 +352,8 @@ export default function DashboardPage() {
   const [newPriceEur, setNewPriceEur] = useState(150);
   const [newClientEmail, setNewClientEmail] = useState("");
   const [newInvite, setNewInvite] = useState(true);
+  // Bip sur l'écoute du client avant paiement (au choix du créateur)
+  const [newBeep, setNewBeep] = useState(true);
   const [newFile, setNewFile] = useState<File | null>(null);
   const [creating, setCreating] = useState(false);
   const [createStep, setCreateStep] = useState("");
@@ -734,7 +736,7 @@ export default function DashboardPage() {
               title: newTitle.trim(),
               bpm: newBpm,
               price_cents: Math.round(newPriceEur * 100),
-              watermark_enabled: newPriceEur > 0,
+              watermark_enabled: newBeep,
               client_email: clientEmail,
             })
             .select()
@@ -760,6 +762,7 @@ export default function DashboardPage() {
               return;
             }
 
+            // Projet payant : une copie d'écoute MP3 (avec ou sans bip) est créée pour le client
             const watermark = newPriceEur > 0;
             const { data: version } = await supabase
               .from("project_versions")
@@ -777,12 +780,12 @@ export default function DashboardPage() {
             // 2. Le serveur génère l'écoute protégée (bip incrusté dans un MP3)
             let previewFailed = false;
             if (version && watermark) {
-              setCreateStep("Création de l'écoute protégée (bip incrusté)…");
+              setCreateStep(newBeep ? "Création de l'écoute du client (bip incrusté)…" : "Création de l'écoute du client…");
               const previewError = await requestPreview(version.id);
               if (previewError) {
                 previewFailed = true;
                 setCreateError(
-                  `Projet créé, mais l'écoute protégée a échoué : ${previewError}. Utilisez « Régénérer l'écoute protégée » dans le coffret.`
+                  `Projet créé, mais l'écoute du client a échoué : ${previewError}. Utilisez « Régénérer l'écoute du client » dans la section Master.`
                 );
               }
             }
@@ -798,6 +801,7 @@ export default function DashboardPage() {
             setNewTitle("");
             setNewFile(null);
             setNewClientEmail("");
+            setNewBeep(true);
             return;
           }
         }
@@ -812,7 +816,7 @@ export default function DashboardPage() {
         price_cents: Math.round(newPriceEur * 100),
         currency: "eur",
         is_paid: false,
-        watermark_enabled: newPriceEur > 0,
+        watermark_enabled: newBeep,
         watermark_interval_sec: 15,
         has_master: false,
         client_email: clientEmail,
@@ -826,7 +830,9 @@ export default function DashboardPage() {
             audio_url: localUrl,
             preview_url:
               decoded && newPriceEur > 0
-                ? URL.createObjectURL(createWatermarkedWavBlob(decoded, 15))
+                ? newBeep
+                  ? URL.createObjectURL(createWatermarkedWavBlob(decoded, 15))
+                  : localUrl
                 : undefined,
             duration_seconds: duration,
             lufs_integrated: -14,
@@ -843,6 +849,7 @@ export default function DashboardPage() {
       setNewTitle("");
       setNewFile(null);
       setNewClientEmail("");
+      setNewBeep(true);
       if (clientEmail && newInvite) void notifyClient(createdLocal, "invite");
     } finally {
       setCreating(false);
@@ -1203,17 +1210,21 @@ export default function DashboardPage() {
       throw new Error("Format non pris en charge : importez un fichier WAV ou MP3.");
     }
     const extracted = await extractPeaksFromFile(file, 130);
-    const watermark = project.watermark_enabled && project.price_cents > 0;
+    // Projet payant : copie d'écoute pour le client (bip incrusté seulement si activé)
+    const watermark = project.price_cents > 0;
 
     if (!isRealProject(project)) {
+      const cleanUrl = URL.createObjectURL(file);
       const version: ProjectVersion = {
         id: `v-${Date.now()}`,
         project_id: project.id,
         label,
         file_path: file.name,
-        audio_url: URL.createObjectURL(file),
+        audio_url: cleanUrl,
         preview_url: watermark
-          ? URL.createObjectURL(createWatermarkedWavBlob(extracted.audio, project.watermark_interval_sec))
+          ? project.watermark_enabled
+            ? URL.createObjectURL(createWatermarkedWavBlob(extracted.audio, project.watermark_interval_sec))
+            : cleanUrl
           : undefined,
         duration_seconds: extracted.duration,
         lufs_integrated: -14,
@@ -1257,7 +1268,7 @@ export default function DashboardPage() {
     if (!previewError) void notifyClient(project, "new_version", version.id);
     if (previewError) {
       throw new Error(
-        `Version ajoutée, mais l'écoute protégée a échoué : ${previewError}. Utilisez « Régénérer l'écoute protégée ».`
+        `Version ajoutée, mais l'écoute du client a échoué : ${previewError}. Utilisez « Régénérer l'écoute du client ».`
       );
     }
   };
@@ -1312,7 +1323,8 @@ export default function DashboardPage() {
     if (!project.is_paid) void notifyClient(project, "master_ready");
   };
 
-  const handleRegeneratePreview = async (intervalSec: number) => {
+  // Copie d'écoute du client : bip activé ou non, intervalle, puis nouvelle copie pour chaque version
+  const handleRegeneratePreview = async (intervalSec: number, beep: boolean) => {
     const project = activeProject;
     const isReal =
       isSupabaseConfigured && supabase && !project.id.startsWith("demo") && !project.id.startsWith("local");
@@ -1331,7 +1343,8 @@ export default function DashboardPage() {
             const channels = Array.from({ length: Math.min(2, decoded.numberOfChannels) }, (_, c) =>
               Float32Array.from(decoded.getChannelData(c))
             );
-            if (v.preview_url) URL.revokeObjectURL(v.preview_url);
+            if (v.preview_url && v.preview_url !== v.audio_url) URL.revokeObjectURL(v.preview_url);
+            if (!beep) return { ...v, preview_url: v.audio_url };
             const blob = createWatermarkedWavBlob({ channels, sampleRate: decoded.sampleRate }, intervalSec);
             return { ...v, preview_url: URL.createObjectURL(blob) };
           } finally {
@@ -1340,17 +1353,18 @@ export default function DashboardPage() {
         })
       );
       setProjects((prev) =>
-        prev.map((p) => (p.id === project.id ? { ...p, watermark_interval_sec: intervalSec, versions } : p))
+        prev.map((p) => (p.id === project.id ? { ...p, watermark_interval_sec: intervalSec, watermark_enabled: beep, versions } : p))
       );
+      setStatusMessage(beep ? `Écoute du client : bip toutes les ${intervalSec} s.` : "Écoute du client : sans bip.");
       return;
     }
 
-    // 1. Nouvel intervalle enregistré (le créateur est propriétaire du projet)
+    // 1. Réglage enregistré (le créateur est propriétaire du projet)
     const { error } = await supabase!
       .from("projects")
-      .update({ watermark_interval_sec: intervalSec })
+      .update({ watermark_interval_sec: intervalSec, watermark_enabled: beep })
       .eq("id", project.id);
-    if (error) throw new Error(`Impossible d'enregistrer l'intervalle : ${error.message}`);
+    if (error) throw new Error(`Impossible d'enregistrer le réglage : ${error.message}`);
 
     setProjects((prev) =>
       prev.map((p) =>
@@ -1358,6 +1372,7 @@ export default function DashboardPage() {
           ? {
               ...p,
               watermark_interval_sec: intervalSec,
+              watermark_enabled: beep,
               versions: p.versions.map((v) => ({ ...v, preview_status: "processing" as const })),
             }
           : p
@@ -1382,19 +1397,19 @@ export default function DashboardPage() {
   const handleUpdatePrice = async (priceCents: number) => {
     const project = activeProject;
     if (project.is_paid) throw new Error("Ce master est déjà payé : son prix ne peut plus changer.");
-    const watermark = priceCents > 0;
-    const becomesPaid = watermark && !(project.price_cents > 0 && project.watermark_enabled);
+    // Projet devenu payant : il faut créer la copie d'écoute du client (avec ou sans bip, selon le réglage)
+    const becomesPaid = priceCents > 0 && project.price_cents === 0;
     const label = priceCents === 0 ? "gratuit" : new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(priceCents / 100);
 
     if (!isSupabaseConfigured || !supabase || project.id.startsWith("demo") || project.id.startsWith("local")) {
-      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, price_cents: priceCents, watermark_enabled: watermark } : p)));
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, price_cents: priceCents } : p)));
       setStatusMessage(`Prix enregistré : ${label}.`);
       return;
     }
 
     const { error } = await supabase
       .from("projects")
-      .update({ price_cents: priceCents, watermark_enabled: watermark })
+      .update({ price_cents: priceCents })
       .eq("id", project.id)
       .eq("is_paid", false);
     if (error) throw new Error("L’enregistrement du prix a échoué. Réessayez.");
@@ -1405,7 +1420,6 @@ export default function DashboardPage() {
           ? {
               ...p,
               price_cents: priceCents,
-              watermark_enabled: watermark,
               versions: becomesPaid ? p.versions.map((v) => ({ ...v, preview_status: "processing" as const })) : p.versions,
             }
           : p
@@ -1413,7 +1427,7 @@ export default function DashboardPage() {
     );
     setStatusMessage(`Prix enregistré : ${label}.`);
 
-    // Le client ne doit plus entendre la version propre : une écoute avec bip par version
+    // Le client ne doit plus recevoir l'original : une copie d'écoute par version
     if (becomesPaid) {
       const failures: string[] = [];
       for (const v of project.versions) {
@@ -1422,7 +1436,7 @@ export default function DashboardPage() {
       }
       const { data: userData } = await supabase.auth.getUser();
       if (userData.user) await loadUserProjects(userData.user.id);
-      if (failures.length) throw new Error(`Prix enregistré, mais l’écoute protégée a échoué pour ${failures.join(" · ")}`);
+      if (failures.length) throw new Error(`Prix enregistré, mais l’écoute du client a échoué pour ${failures.join(" · ")}`);
     }
   };
 
@@ -1768,9 +1782,15 @@ export default function DashboardPage() {
             </div>
             <p id="new-price-hint" className="col-span-2 -mt-1 text-sm text-muted">
               {newPriceEur > 0
-                ? "Tant que ce montant n’est pas réglé, le client entend un bip régulier."
+                ? "Avant paiement, le client écoute une copie sans pouvoir la télécharger."
                 : "0 € : livraison gratuite, sans bip."}
             </p>
+            {newPriceEur > 0 && (
+              <label className="col-span-2 flex items-center gap-3 min-h-[44px] cursor-pointer">
+                <input type="checkbox" checked={newBeep} onChange={(e) => setNewBeep(e.target.checked)} className="w-5 h-5 accent-sky-600" />
+                <span className="text-sm text-ink">Ajouter un bip régulier sur l’écoute du client</span>
+              </label>
+            )}
           </div>
 
           <div>

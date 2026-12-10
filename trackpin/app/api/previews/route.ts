@@ -11,10 +11,11 @@ export const maxDuration = 60; // secondes : un mix de 5 min se traite en quelqu
 const MAX_SOURCE_BYTES = 150 * 1024 * 1024;
 
 /**
- * Génère l'écoute protégée d'une version : le bip est mixé dans un MP3 stocké dans
- * le bucket public "audio-previews". Le fichier original reste dans "audio-originals" (privé).
+ * Génère la copie d'écoute du client pour une version payante : un MP3 stocké dans le bucket
+ * "audio-previews" (nom imprévisible), avec le bip mixé dedans si le créateur l'a activé.
+ * Le fichier original reste dans "audio-originals" (privé) : le client ne le reçoit qu'après paiement.
  *
- * Appelée par le créateur après l'upload (et à chaque changement d'intervalle de bip).
+ * Appelée par le créateur après l'upload, et quand il change le bip (activé, intervalle).
  * Body : { versionId }   ·   Header : Authorization: Bearer <access_token Supabase>
  */
 export async function POST(req: Request) {
@@ -54,11 +55,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Version introuvable" }, { status: 404 });
   }
 
-  if (!project.watermark_enabled) {
-    await admin.from("project_versions").update({ preview_status: "none" }).eq("id", version.id);
-    return NextResponse.json({ status: "none" });
-  }
-
   const fail = async (message: string, status = 500) => {
     await admin.from("project_versions").update({ preview_status: "failed" }).eq("id", version.id);
     return NextResponse.json({ error: message }, { status });
@@ -72,9 +68,9 @@ export async function POST(req: Request) {
     if (file.size > MAX_SOURCE_BYTES) return fail("Fichier trop volumineux (150 Mo max)", 413);
 
     const audio = await decodeAudio(new Uint8Array(await file.arrayBuffer()));
-    const beeps = applyWatermark(audio.channels, audio.sampleRate, {
-      intervalSec: project.watermark_interval_sec,
-    });
+    const beeps = project.watermark_enabled
+      ? applyWatermark(audio.channels, audio.sampleRate, { intervalSec: project.watermark_interval_sec })
+      : [];
     const mp3 = await encodeMp3(audio, 192);
 
     // Nom imprévisible : l'URL publique ne se devine pas à partir de l'id de la version
@@ -82,7 +78,7 @@ export async function POST(req: Request) {
     const { error: upError } = await admin.storage
       .from("audio-previews")
       .upload(previewPath, mp3, { contentType: "audio/mpeg", upsert: false });
-    if (upError) return fail("Échec de l'enregistrement de l'écoute protégée");
+    if (upError) return fail("Échec de l'enregistrement de la copie d'écoute");
 
     if (version.preview_path) {
       await admin.storage.from("audio-previews").remove([version.preview_path]);
@@ -97,6 +93,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ status: "ready", previewPath, beeps: beeps.length, duration });
   } catch (err) {
     if (err instanceof UnsupportedAudioError) return fail(err.message, 415);
-    return fail("Erreur pendant la génération de l'écoute protégée");
+    return fail("Erreur pendant la génération de la copie d'écoute");
   }
 }
