@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { ROUTES } from "@/lib/routes";
 import { LEGAL_ROUTES } from "@/lib/legal";
 import { BrandLogo } from "@/components/BrandLogo";
+import { readBetaCode } from "@/lib/beta";
 
 export type AuthMode = "signup" | "login" | "forgot" | "recovery";
 type Mode = AuthMode;
@@ -35,6 +36,8 @@ function explain(message: string) {
   if (/password should be at least|weak password/i.test(message)) return "Mot de passe trop court : 8 caractères minimum.";
   if (/rate limit|too many/i.test(message)) return "Trop de tentatives. Réessayez dans quelques minutes.";
   if (/invalid email|unable to validate email/i.test(message)) return "Adresse e-mail invalide.";
+  if (/beta_invite_required|database error saving new user/i.test(message))
+    return "Les inscriptions sont réservées aux bêta-testeurs : ouvrez d’abord le lien d’invitation qu’on vous a envoyé.";
   return "Une erreur est survenue. Réessayez dans un instant.";
 }
 
@@ -48,6 +51,8 @@ export default function AuthScreen({ demo, initialMode = "signup", recovery, onS
   const [error, setError] = useState("");
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
   const [sent, setSent] = useState<"" | "signup" | "reset" | "resend">("");
+  const [invited, setInvited] = useState(true);
+  useEffect(() => setInvited(demo || Boolean(readBetaCode())), [demo]);
 
   useEffect(() => {
     if (recovery) setMode("recovery");
@@ -87,7 +92,7 @@ export default function AuthScreen({ demo, initialMode = "signup", recovery, onS
         const { data, error: err } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: dashboardUrl(), data: { studio_name: studioName.trim() || null } },
+          options: { emailRedirectTo: dashboardUrl(), data: { studio_name: studioName.trim() || null, beta_code: readBetaCode() } },
         });
         if (err) return setError(explain(err.message));
         // Supabase répond ainsi quand l'adresse a déjà un compte
@@ -185,6 +190,13 @@ export default function AuthScreen({ demo, initialMode = "signup", recovery, onS
             {title}
           </h1>
           <p className="mt-1 text-sm text-muted">{subtitle}</p>
+
+          {!invited && mode === "signup" && (
+            <p className="mt-4 flex gap-2 p-3 rounded-xl bg-alabaster border border-stone text-sm text-ink">
+              <Info className="w-4 h-4 mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+              .wave est en bêta privée : la création de compte se fait depuis le lien d’invitation. Déjà inscrit ? Choisissez « J’ai déjà un compte ».
+            </p>
+          )}
 
           {demo && (
             <p className="mt-4 flex gap-2 p-3 rounded-xl bg-alabaster border border-stone text-sm text-ink">
