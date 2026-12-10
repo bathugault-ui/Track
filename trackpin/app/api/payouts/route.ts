@@ -10,6 +10,7 @@ import {
   isStripeConfigured,
   PAYOUT_COUNTRIES,
   platformFeePercent,
+  isUnknownAccountError,
   retrieveAccount,
   stripeMode,
   type PayoutCountry,
@@ -61,9 +62,17 @@ function statusOf(row: Row | null): PayoutStatus {
   };
 }
 
-/** Relit le compte chez Stripe et met à jour la copie locale. En cas d'échec, garde la copie. */
-async function refresh(admin: NonNullable<typeof supabaseAdmin>, row: Row): Promise<Row> {
+/**
+ * Relit le compte chez Stripe et met à jour la copie locale. En cas d'échec, garde la copie,
+ * sauf si Stripe ne connaît plus ce compte (clé changée) : on l'oublie pour pouvoir le réouvrir.
+ */
+async function refresh(admin: NonNullable<typeof supabaseAdmin>, row: Row): Promise<Row | null> {
   const res = await retrieveAccount(row.stripe_account_id);
+  if (!res.ok && isUnknownAccountError(res.status, res.error)) {
+    console.error(`[payouts] compte ${row.stripe_account_id} inconnu de la clé Stripe actuelle : on le réinitialise`);
+    await admin.from("studio_payment_accounts").delete().eq("user_id", row.user_id);
+    return null;
+  }
   if (!res.ok) return row;
   const snap = accountSnapshot(res.data);
   const { data } = await admin
@@ -81,7 +90,7 @@ export async function GET(req: Request) {
   if (auth.error) return auth.error;
   const { user, admin } = auth;
   const { data } = await admin.from("studio_payment_accounts").select(ROW_FIELDS).eq("user_id", user.id).maybeSingle();
-  let row = (data as Row) || null;
+  let row: Row | null = (data as Row) || null;
   if (row && isStripeConfigured()) row = await refresh(admin, row);
   return NextResponse.json(statusOf(row));
 }
@@ -106,12 +115,13 @@ export async function POST(req: Request) {
   }
 
   const { data } = await admin.from("studio_payment_accounts").select(ROW_FIELDS).eq("user_id", user.id).maybeSingle();
-  let row = (data as Row) || null;
+  let row: Row | null = (data as Row) || null;
   const base = appUrl(req).replace(/\/$/, "");
 
   if (body.action === "dashboard") {
     if (!row) return NextResponse.json({ error: "Activez d'abord les paiements." }, { status: 409 });
     row = await refresh(admin, row);
+    if (!row) return NextResponse.json({ error: "Votre compte de paiement doit être réactivé : touchez « Activer les paiements »." }, { status: 409 });
     if (!row.details_submitted) return NextResponse.json({ error: "Terminez d'abord votre inscription Stripe." }, { status: 409 });
     const link = await createDashboardLink(row.stripe_account_id);
     if (!link.ok || !link.data.url) return NextResponse.json({ error: explainStripe("espace Stripe", link.status, link.error) }, { status: 502 });
@@ -119,6 +129,9 @@ export async function POST(req: Request) {
   }
 
   if (body.action !== "onboard") return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
+
+  // Compte ouvert avec une autre clé Stripe : on le vérifie avant d'envoyer vers l'inscription
+  if (row) row = await refresh(admin, row);
 
   if (!row) {
     const country = (typeof body.country === "string" ? body.country.toUpperCase() : "FR") as PayoutCountry;

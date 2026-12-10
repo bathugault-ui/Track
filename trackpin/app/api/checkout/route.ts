@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
-import { createCheckoutSession, isStripeConfigured, MIN_CHARGE_CENTS } from "@/lib/server/stripe";
+import { createCheckoutSession, isStripeConfigured, isUnknownAccountError, MIN_CHARGE_CENTS } from "@/lib/server/stripe";
 import { appUrl } from "@/lib/server/notifications";
 
 export const runtime = "nodejs";
@@ -106,6 +106,15 @@ export async function POST(req: Request) {
     cancelUrl: page,
   });
 
+  if (!session.ok && isUnknownAccountError(session.status, session.error)) {
+    // Le compte du studio a été ouvert avec une autre clé Stripe : il doit le réactiver.
+    console.error(`[checkout] compte studio inconnu de Stripe (${session.error}) : réinitialisé`);
+    await supabaseAdmin.from("studio_payment_accounts").delete().eq("user_id", project.user_id);
+    return NextResponse.json(
+      { error: `Le paiement en ligne doit être réactivé par ${studioName}. Prévenez-le : il le fait en quelques minutes.` },
+      { status: 409 }
+    );
+  }
   if (!session.ok || !session.data.url) {
     console.error(`[checkout] refus de Stripe (${session.status}) : ${session.error || "sans message"}`);
     return NextResponse.json({ error: "Le paiement n'a pas pu démarrer. Réessayez dans un instant." }, { status: 502 });

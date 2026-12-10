@@ -242,6 +242,21 @@ export function createOnboardingLink(accountId: string, refreshUrl: string, retu
 }
 
 /** Espace Stripe du studio (tableau de bord Express) : lien de connexion v1, compatible avec les comptes v2. */
+/**
+ * Le compte studio n'existe pas pour la clé Stripe actuelle : il a été ouvert avec une autre clé
+ * (autre environnement de test, ou test ↔ réel). Il faut alors le réouvrir.
+ */
+export function isUnknownAccountError(status: number, message?: string): boolean {
+  if (status === 404) return true;
+  const m = (message || "").toLowerCase();
+  return (
+    /no such (on_behalf_of|destination|account)/.test(m) ||
+    m.includes("does not have access to account") ||
+    m.includes("not connected to your platform") ||
+    m.includes("account does not exist")
+  );
+}
+
 export const createDashboardLink = (accountId: string) =>
   stripe<{ url?: string }>("POST", `/accounts/${encodeURIComponent(accountId)}/login_links`);
 
