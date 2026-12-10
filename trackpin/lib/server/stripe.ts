@@ -201,7 +201,10 @@ export function createAccountToken(opts: { email?: string | null; displayName?: 
   );
 }
 
-export function createExpressAccount(opts: { userId: string; country: PayoutCountry; accountToken: string }) {
+function createAccountWith(
+  opts: { userId: string; country: PayoutCountry; accountToken: string },
+  lossesCollector: "application" | "stripe"
+) {
   return stripeV2<StripeAccount>(
     "POST",
     "/core/accounts",
@@ -217,15 +220,27 @@ export function createExpressAccount(opts: { userId: string; country: PayoutCoun
       defaults: {
         currency: "eur",
         locales: ["fr-FR"],
-        responsibilities: { fees_collector: "application", losses_collector: "application" },
+        responsibilities: { fees_collector: "application", losses_collector: lossesCollector },
         profile: { product_description: "Mixage, mastering et production audio livrés en ligne via TrackPin" },
       },
       include: ACCOUNT_INCLUDE,
       metadata: { trackpin_user_id: opts.userId },
     },
     // Deux clics rapprochés ne créent qu'un seul compte (même jeton = même demande)
-    `acct-v2-${opts.userId}-${opts.accountToken}`
+    `acct-v2-${lossesCollector}-${opts.userId}-${opts.accountToken}`
   );
+}
+
+/**
+ * Ouvre le compte Express du studio. Si le profil de plateforme Stripe impose que Stripe
+ * couvre les pertes (« risque géré par Stripe »), on réessaie avec losses_collector = stripe.
+ */
+export async function createExpressAccount(opts: { userId: string; country: PayoutCountry; accountToken: string }) {
+  const first = await createAccountWith(opts, "application");
+  if (!first.ok && /losses_collector/.test(first.error || "") && /`?stripe`?/.test(first.error || "")) {
+    return createAccountWith(opts, "stripe");
+  }
+  return first;
 }
 
 export const retrieveAccount = (accountId: string) =>

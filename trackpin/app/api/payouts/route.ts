@@ -30,7 +30,7 @@ function explainStripe(step: string, status: number, message?: string): string {
   console.error(`[payouts] ${step} refusé par Stripe (${status}) : ${message || "sans message"}`);
   if (m.includes("signed up for connect") || (m.includes("connect") && m.includes("not enabled")))
     return "Stripe Connect n'est pas encore activé sur le compte Stripe de TrackPin (Stripe › Connect › Commencer).";
-  if (m.includes("platform-profile") || m.includes("responsibilities") || m.includes("losses"))
+  if (m.includes("platform-profile") || (m.includes("responsibilities") && !m.includes("losses_collector")))
     return "Le profil de plateforme Connect n'est pas terminé : Stripe › Paramètres › Connect › Profil de la plateforme.";
   if (m.includes("express") && m.includes("dashboard"))
     return "Les comptes Express ne sont pas autorisés : Stripe › Paramètres › Connect, activez les comptes Express.";
