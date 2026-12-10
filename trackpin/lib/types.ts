@@ -1,3 +1,5 @@
+export type PreviewStatus = "none" | "pending" | "processing" | "ready" | "failed";
+
 export type CommentCategory = "mix" | "vocal" | "arrangement" | "approved";
 
 export interface TrackComment {
@@ -19,6 +21,12 @@ export interface ProjectVersion {
   label: string;
   file_path: string;
   master_file_path?: string | null;
+  /** Écoute protégée : MP3 avec bip incrusté, généré côté serveur (bucket public audio-previews). */
+  preview_path?: string | null;
+  preview_status?: PreviewStatus;
+  /** URL de l'écoute protégée (avec bip). */
+  preview_url?: string;
+  /** URL de l'écoute originale (sans bip) : créateur, ou client après règlement. */
   audio_url?: string;
   duration_seconds: number;
   lufs_integrated: number;

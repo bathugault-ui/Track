@@ -40,7 +40,7 @@ export async function GET(
     .single();
 
   const targetPath = latestVersion?.master_file_path || latestVersion?.file_path;
-  const bucket = latestVersion?.master_file_path ? "locked-masters" : "audio-files";
+  const bucket = latestVersion?.master_file_path ? "locked-masters" : "audio-originals";
 
   if (!targetPath) {
     return NextResponse.json({ error: "Fichier introuvable" }, { status: 404 });

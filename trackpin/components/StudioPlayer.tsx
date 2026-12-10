@@ -15,14 +15,17 @@ import {
   Sparkles,
   FileAudio,
   Repeat,
+  RefreshCw,
 } from "lucide-react";
 import { CommentCategory, TrackComment, TrackProject } from "@/lib/types";
 import {
+  createDemoAudio,
   createDemoWavBlob,
+  createWatermarkedWavBlob,
+  encodeWavBlob,
   formatBarsBeats,
   formatTimecode,
   generateDeterministicPeaks,
-  triggerWatermarkTone,
 } from "@/lib/audioUtils";
 import { downloadMidiMarkers } from "@/lib/midiExport";
 
@@ -32,7 +35,18 @@ interface StudioPlayerProps {
   onAddComment: (comment: Omit<TrackComment, "id">) => Promise<void>;
   onToggleResolve?: (commentId: string, resolved: boolean) => Promise<void>;
   onUnlockPayment?: () => Promise<void>;
+  /** Créateur : régénère l'écoute protégée de toutes les versions avec un nouvel intervalle de bip. */
+  onRegeneratePreview?: (intervalSec: number) => Promise<void>;
 }
+
+const PREVIEW_STATUS_META = {
+  ready: { label: "Prête", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  processing: { label: "Génération en cours…", cls: "bg-alabaster text-muted border-stone" },
+  pending: { label: "Pas encore générée", cls: "bg-alabaster text-muted border-stone" },
+  failed: { label: "Échec", cls: "bg-orange-50 text-vermilion border-orange-200" },
+} as const;
+
+export const WATERMARK_INTERVAL_CHOICES = [8, 10, 15, 20, 30, 45, 60];
 
 const CATEGORY_META: Record<
   CommentCategory,
@@ -50,6 +64,7 @@ export default function StudioPlayer({
   onAddComment,
   onToggleResolve,
   onUnlockPayment,
+  onRegeneratePreview,
 }: StudioPlayerProps) {
   const [activeVersionIndex, setActiveVersionIndex] = useState(
     Math.max(0, project.versions.length - 1)
@@ -76,6 +91,37 @@ export default function StudioPlayer({
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // Écoute protégée (créateur)
+  const [intervalDraft, setIntervalDraft] = useState(project.watermark_interval_sec || 15);
+  const [regenerating, setRegenerating] = useState(false);
+  const [regenError, setRegenError] = useState("");
+  useEffect(() => {
+    setIntervalDraft(project.watermark_interval_sec || 15);
+  }, [project.id, project.watermark_interval_sec]);
+
+  // Statut global : le pire statut parmi les versions (échec > en cours > en attente > prête)
+  const previewStatus: keyof typeof PREVIEW_STATUS_META = (() => {
+    const statuses = project.versions.map((v) => v.preview_status);
+    if (statuses.includes("failed")) return "failed";
+    if (statuses.includes("processing")) return "processing";
+    if (statuses.includes("pending")) return "pending";
+    return "ready"; // versions de démo (sans statut) : générées localement, toujours prêtes
+  })();
+  const showRegenerate = Boolean(onRegeneratePreview) && mode === "creator" && project.price_cents > 0 && project.watermark_enabled;
+
+  const handleRegenerate = async () => {
+    if (!onRegeneratePreview) return;
+    setRegenError("");
+    setRegenerating(true);
+    try {
+      await onRegeneratePreview(intervalDraft);
+    } catch (err) {
+      setRegenError(err instanceof Error ? err.message : "La régénération a échoué.");
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
   // Paiement & Téléchargement
   const [processingPay, setProcessingPay] = useState(false);
   const [downloadingMaster, setDownloadingMaster] = useState(false);
@@ -85,7 +131,6 @@ export default function StudioPlayer({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const filterNodeRef = useRef<BiquadFilterNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
-  const lastWatermarkTickRef = useRef<number>(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const peaks = useMemo(() => {
@@ -99,14 +144,35 @@ export default function StudioPlayer({
   const shouldWatermark =
     mode === "client" && isLocked && project.watermark_enabled;
 
-  // Fallback audio URL générée localement si aucun fichier réel n'est encore uploadé
-  const fallbackAudioUrl = useMemo(() => {
-    if (typeof window === "undefined") return "";
-    const blob = createDemoWavBlob(12);
-    return URL.createObjectURL(blob);
-  }, []);
+  // Mode Démo (aucun fichier réel) : son généré localement après le montage (pas pendant le rendu
+  // serveur), avec le même watermark que le serveur
+  const [demoUrls, setDemoUrls] = useState<{ clean?: string; protected?: string }>({});
+  useEffect(() => {
+    const demo = createDemoAudio(12);
+    const clean = URL.createObjectURL(encodeWavBlob(demo.channels, demo.sampleRate));
+    const protectedUrl = URL.createObjectURL(createWatermarkedWavBlob(demo, project.watermark_interval_sec));
+    setDemoUrls({ clean, protected: protectedUrl });
+    return () => {
+      URL.revokeObjectURL(clean);
+      URL.revokeObjectURL(protectedUrl);
+    };
+  }, [project.watermark_interval_sec]);
+  const demoCleanUrl = demoUrls.clean;
+  const demoProtectedUrl = demoUrls.protected;
 
-  const effectiveAudioUrl = currentVersion?.audio_url || fallbackAudioUrl;
+  // Choix de la source : tant que le coffret n'est pas réglé, le client n'entend QUE le fichier
+  // avec bip incrusté. Un projet réel (preview_status défini) ne retombe jamais sur la démo.
+  const isRealVersion = Boolean(currentVersion?.preview_status);
+  const effectiveAudioUrl = shouldWatermark
+    ? currentVersion?.preview_url || (isRealVersion ? undefined : demoProtectedUrl)
+    : currentVersion?.audio_url || (isRealVersion ? undefined : demoCleanUrl);
+  const audioUnavailableMessage = effectiveAudioUrl
+    ? null
+    : shouldWatermark && currentVersion?.preview_status === "failed"
+    ? "La génération de l'écoute protégée a échoué. Le créateur doit renvoyer le fichier."
+    : shouldWatermark
+    ? "Préparation de l'écoute protégée en cours…"
+    : "Chargement de l'écoute…";
 
   // Initialisation Web Audio (Filtre fréquences + Gain LUFS)
   const ensureWebAudio = () => {
@@ -183,7 +249,7 @@ export default function StudioPlayer({
 
   const togglePlay = async () => {
     const el = audioRef.current;
-    if (!el) return;
+    if (!el || !effectiveAudioUrl) return;
     ensureWebAudio();
     if (audioCtxRef.current?.state === "suspended") {
       await audioCtxRef.current.resume();
@@ -197,7 +263,7 @@ export default function StudioPlayer({
     }
   };
 
-  // Boucle temporelle & Watermark anti-rip
+  // Boucle temporelle (le watermark est désormais incrusté dans le fichier par le serveur)
   useEffect(() => {
     const el = audioRef.current;
     if (!el) return;
@@ -210,13 +276,6 @@ export default function StudioPlayer({
         el.currentTime = loopA;
       }
 
-      if (shouldWatermark && isPlaying && audioCtxRef.current) {
-        const interval = Math.max(8, project.watermark_interval_sec || 20);
-        if (t - lastWatermarkTickRef.current >= interval) {
-          lastWatermarkTickRef.current = t;
-          triggerWatermarkTone(audioCtxRef.current);
-        }
-      }
     };
 
     const onLoadedMetadata = () => {
@@ -226,17 +285,24 @@ export default function StudioPlayer({
       }
     };
 
+    // L'état du bouton suit le lecteur réel (changement de source, fin de piste...)
     const onEnded = () => setIsPlaying(false);
+    const onPlay = () => setIsPlaying(true);
+    const onPause = () => setIsPlaying(false);
 
     el.addEventListener("timeupdate", onTimeUpdate);
     el.addEventListener("loadedmetadata", onLoadedMetadata);
     el.addEventListener("ended", onEnded);
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
     return () => {
       el.removeEventListener("timeupdate", onTimeUpdate);
       el.removeEventListener("loadedmetadata", onLoadedMetadata);
       el.removeEventListener("ended", onEnded);
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
     };
-  }, [isPlaying, loopEnabled, loopA, loopB, shouldWatermark, project.watermark_interval_sec]);
+  }, [loopEnabled, loopA, loopB]);
 
   // Dessin de la forme d'onde haute précision
   useEffect(() => {
@@ -364,7 +430,8 @@ export default function StudioPlayer({
 
   return (
     <div className="space-y-6">
-      <audio ref={audioRef} src={effectiveAudioUrl} preload="metadata" />
+      {/* crossOrigin requis pour que les filtres Web Audio fonctionnent avec les fichiers Supabase */}
+      <audio ref={audioRef} src={effectiveAudioUrl} preload="metadata" crossOrigin="anonymous" />
 
       {/* Carte principale du Lecteur Studio */}
       <div className="bg-white border border-stone rounded-2xl p-6 shadow-sm">
@@ -379,7 +446,7 @@ export default function StudioPlayer({
               {shouldWatermark && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-orange-50 text-vermilion border border-orange-200">
                   <ShieldAlert className="w-3.5 h-3.5" />
-                  Écoute protégée (bip toutes les {project.watermark_interval_sec}s)
+                  Écoute protégée (bip incrusté toutes les {project.watermark_interval_sec}s)
                 </span>
               )}
             </div>
@@ -501,7 +568,8 @@ export default function StudioPlayer({
         <div className="mt-6 flex items-center gap-4">
           <button
             onClick={togglePlay}
-            className="w-12 h-12 rounded-2xl bg-ink text-white flex items-center justify-center hover:opacity-90 transition shrink-0 shadow-sm"
+            disabled={!effectiveAudioUrl}
+            className="w-12 h-12 rounded-2xl bg-ink text-white flex items-center justify-center hover:opacity-90 disabled:opacity-40 transition shrink-0 shadow-sm"
             aria-label={isPlaying ? "Pause" : "Lecture"}
           >
             {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
@@ -547,8 +615,8 @@ export default function StudioPlayer({
                   ? formatTimecode(currentTime)
                   : formatBarsBeats(currentTime, project.bpm)}
               </span>
-              <span className="text-[11px] font-sans">
-                Cliquez sur la forme d’onde pour épingler une note précise
+              <span className={`text-[11px] font-sans ${audioUnavailableMessage ? "text-vermilion" : ""}`}>
+                {audioUnavailableMessage || "Cliquez sur la forme d’onde pour épingler une note précise"}
               </span>
               <span>
                 {timeDisplayMode === "time"
@@ -738,6 +806,56 @@ export default function StudioPlayer({
             </div>
             <Sparkles className="w-5 h-5 text-vermilion" />
           </div>
+
+          {showRegenerate && (
+            <div className="mt-5 p-4 rounded-xl bg-white border border-stone">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink">Écoute protégée</span>
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-medium border ${
+                    PREVIEW_STATUS_META[regenerating ? "processing" : previewStatus].cls
+                  }`}
+                >
+                  {PREVIEW_STATUS_META[regenerating ? "processing" : previewStatus].label}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted mt-1 leading-relaxed">
+                Copie MP3 avec bip incrusté, seule version que le client entend avant règlement.
+              </p>
+              <div className="mt-3 flex items-center gap-2">
+                <label htmlFor="watermark-interval" className="text-[11px] text-muted shrink-0">
+                  Bip toutes les
+                </label>
+                <select
+                  id="watermark-interval"
+                  value={intervalDraft}
+                  disabled={regenerating}
+                  onChange={(e) => setIntervalDraft(Number(e.target.value))}
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-alabaster border border-stone text-xs font-mono text-ink"
+                >
+                  {WATERMARK_INTERVAL_CHOICES.map((sec) => (
+                    <option key={sec} value={sec}>
+                      {sec} s
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={handleRegenerate}
+                disabled={regenerating}
+                className="mt-3 w-full py-2.5 px-4 rounded-xl bg-ink text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition flex items-center justify-center gap-2"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${regenerating ? "animate-spin" : ""}`} />
+                {regenerating
+                  ? "Régénération en cours…"
+                  : intervalDraft !== project.watermark_interval_sec
+                  ? `Régénérer avec un bip toutes les ${intervalDraft} s`
+                  : "Régénérer l'écoute protégée"}
+              </button>
+              {regenError && <p className="text-[11px] text-vermilion mt-2">{regenError}</p>}
+            </div>
+          )}
 
           {isLocked ? (
             <button

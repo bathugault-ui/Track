@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrackPin · Écoute protégée</title>
+<meta name="claude:search" content="Démonstration interactive de l'écoute protégée de TrackPin : un bip anti-copie est incrusté dans le fichier audio envoyé au client tant que le master n'est pas payé. On importe un WAV ou un MP3 ou on prend un morceau de démo, on règle l'intervalle du bip, on écoute la version client et on analyse le fichier reçu pour y retrouver les bips. Style studio clair, crème et vermillon.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: atelier calme et précis, celui du produit TrackPin.
+   IDEA: la table de mastering — on passe le morceau dans le "graveur de bip" et on contrôle ce qui sort.
+   PICTURE: le lecteur client avec sa forme d'onde et les bips gravés dessus, puis l'analyse du fichier livré.
+   COLOUR and TYPE: Daylight Hardware — alabaster, cartes blanches, vermillon, émeraude ; Plus Jakarta Sans + JetBrains Mono.
+   LAYOUT: une colonne sur téléphone ; au-delà de 900px, lecteur large à gauche, réglages et analyse à droite. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F4F3EF,#141413);--card:light-dark(#fff,#1E1E1C);--line:light-dark(#E4E2DD,#34332F);
+--ink:light-dark(#18181B,#F1F0EC);--muted:light-dark(#6E6D68,#A3A29C);--soft:light-dark(#F4F3EF,#262522);
+--bar:light-dark(#D6D3CD,#46443F);--red:#FF4D1C;--green:#10B981;--redbg:light-dark(#FFF1EC,#3A1E15);--greenbg:light-dark(#ECFDF5,#0F2F24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:14px max(5vw,16px);display:flex;align-items:center;gap:12px}
+.logo{width:36px;height:36px;border-radius:12px;background:var(--red);display:grid;place-items:center;flex:none}
+header b{font-size:17px}header small{color:var(--muted);font-size:13px}
+main{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,14px) 48px}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.08;margin:0 0 8px;text-wrap:balance;letter-spacing:-.02em}
+.lead{color:var(--muted);max-width:68ch;margin:0 0 22px}
+.layout{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.layout{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}.side{display:grid;gap:18px;align-content:start}}
+.side{display:grid;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+h2{font-size:18px;margin:0 0 4px;line-height:1.25}
+.desc{font-size:14px;color:var(--muted);margin:0 0 14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.between{justify-content:space-between}
+.seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{border:0;background:none;color:var(--muted);font:600 13px "Plus Jakarta Sans";padding:0 14px;min-height:38px;border-radius:9px;cursor:pointer}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px #0002}
+.seg button.on.before{color:var(--red)}.seg button.on.after{color:var(--green)}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 13px "Plus Jakarta Sans";border-radius:12px;padding:0 14px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.red{background:var(--red);color:#fff;border-color:var(--red)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,.seg button:focus-visible,input:focus-visible,.tg:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.tg{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:0 12px;min-height:44px;font:500 13px "Plus Jakarta Sans";cursor:pointer;color:var(--ink)}
+.tg i{width:30px;height:18px;border-radius:9px;background:var(--line);position:relative;flex:none}
+.tg i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+.tg.on i{background:var(--green)}.tg.on i::after{transform:translateX(12px)}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600;border:1px solid}
+.chip.red{background:var(--redbg);color:var(--red);border-color:color-mix(in srgb,var(--red) 30%,transparent)}
+.chip.green{background:var(--greenbg);color:var(--green);border-color:color-mix(in srgb,var(--green) 30%,transparent)}
+.title{font-size:clamp(18px,3vw,22px);font-weight:700;margin:10px 0 2px;letter-spacing:-.01em}
+.wave{position:relative;height:clamp(110px,22vw,150px);background:var(--soft);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;margin-top:14px}
+.wave .bars{position:absolute;inset:12px 8px;display:flex;align-items:center;gap:2px}
+.wave .bars span{flex:1;border-radius:2px;background:var(--bar)}
+.wave .bars span.p{background:var(--ink)}
+.wave .bars span.p.locked{background:var(--red)}.wave .bars span.p.free{background:var(--green)}
+.wave .head{position:absolute;top:6px;bottom:6px;width:2px;background:var(--ink);pointer-events:none}
+.wave .bp{position:absolute;top:6px;bottom:6px;width:3px;margin-left:-1.5px;background:var(--red);opacity:.85;border-radius:2px;pointer-events:none}
+.wave .bp::before{content:"";position:absolute;top:-1px;left:50%;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px var(--card)}
+.transport{display:flex;align-items:center;gap:12px;margin-top:14px}
+.play{width:52px;height:52px;border-radius:16px;border:0;background:var(--ink);color:var(--bg);display:grid;place-items:center;cursor:pointer;flex:none}
+.play:disabled{opacity:.4}
+.time{font:500 14px "JetBrains Mono",monospace;color:var(--muted);white-space:nowrap}
+.served{margin-top:14px;padding:12px;border-radius:12px;background:var(--soft);border:1px solid var(--line);font-size:13px}
+.served b{display:block;font-size:14px;margin-bottom:2px}
+label.f{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+.file{position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:16px}
+.out{margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.out .bar{padding:10px 12px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.out.bad .bar{background:var(--redbg);color:var(--red)}.out.good .bar{background:var(--greenbg);color:var(--green)}
+.out ul{margin:0;padding:10px 12px 12px 30px;font:13px/1.7 "JetBrains Mono",monospace}
+.out p{margin:0;padding:10px 12px 12px;font-size:13px;color:var(--muted)}
+.steps{display:grid;gap:10px;margin:0;padding:0;list-style:none;counter-reset:s}
+.steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;font-size:14px}
+.steps li::before{counter-increment:s;content:counter(s);width:28px;height:28px;border-radius:9px;background:var(--soft);border:1px solid var(--line);display:grid;place-items:center;font:600 13px "JetBrains Mono",monospace}
+.steps span{color:var(--muted);display:block;font-size:13px}
+.busy{font-size:13px;color:var(--muted);margin-top:10px}
+@media(prefers-reduced-motion:reduce){.tg i::after{transition:none}}
+footer{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px) 40px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6"/><path d="M18 12a6 6 0 0 1-6 6"/></svg></div>
+  <div><b>TrackPin</b> <small>· Écoute protégée</small></div>
+</header>
+<main id="root">
+  <h1>Le bip est maintenant gravé dans le fichier</h1>
+  <p class="lead">Chargement du studio…</p>
+</main>
+<footer>Le bip est incrusté dans ton navigateur avec le même algorithme que la route serveur /api/previews. Aucun fichier n'est envoyé en ligne.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.2/babel.min.js"></script>
+<script type="text/babel" data-presets="react">
+const { useState, useRef, useEffect, useMemo } = React;
+
+/* ===== Copie exacte de lib/watermark.ts (sans les types) ===== */
+const WATERMARK_TONE_SEC = 0.22, RAMP_SEC = 0.02;
+function watermarkPositions(durationSec, intervalSec, offsetSec) {
+  const interval = Math.max(8, intervalSec || 20);
+  const offset = Math.max(0, offsetSec ?? interval / 2);
+  const out = [];
+  for (let t = offset; t + WATERMARK_TONE_SEC <= durationSec; t += interval) out.push(t);
+  return out;
+}
+function toneSample(t) {
+  const freq = t < 0.08 ? 1000 : 1320;
+  const attack = Math.min(1, t / 0.015);
+  const release = Math.min(1, Math.max(0, (WATERMARK_TONE_SEC - t) / 0.06));
+  return Math.sin(2 * Math.PI * freq * t) * attack * release;
+}
+function applyWatermark(channels, sampleRate, options) {
+  if (channels.length === 0 || sampleRate <= 0) return [];
+  const length = channels[0].length, duration = length / sampleRate;
+  const toneGain = options.toneGain ?? 0.3, duckGain = options.duckGain ?? 0.55;
+  const positions = watermarkPositions(duration, options.intervalSec, options.offsetSec);
+  const ramp = Math.round(RAMP_SEC * sampleRate), toneLen = Math.round(WATERMARK_TONE_SEC * sampleRate);
+  for (const pos of positions) {
+    const start = Math.round(pos * sampleRate);
+    const from = Math.max(0, start - ramp), to = Math.min(length, start + toneLen + ramp);
+    for (let i = from; i < to; i++) {
+      let duck = duckGain;
+      if (i < start) duck = 1 - (1 - duckGain) * ((i - from) / ramp);
+      else if (i >= start + toneLen) duck = duckGain + (1 - duckGain) * ((i - start - toneLen) / ramp);
+      const tone = i >= start && i < start + toneLen ? toneSample((i - start) / sampleRate) * toneGain : 0;
+      for (const ch of channels) { const v = ch[i] * duck + tone; ch[i] = v > 1 ? 1 : v < -1 ? -1 : v; }
+    }
+  }
+  return positions;
+}
+
+/* ===== Audio : démo, WAV, analyse ===== */
+function demoAudio(sec = 40) {
+  const sr = 44100, n = sr * sec, L = new Float32Array(n), R = new Float32Array(n);
+  let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+  const chords = [[220, 261.63, 329.63], [174.61, 220, 261.63], [196, 246.94, 293.66], [164.81, 207.65, 246.94]];
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, beat = (t * 2) % 1, half = (t * 4) % 1;
+    const kick = Math.exp(-beat * 14) * Math.sin(2 * Math.PI * (52 + 90 * Math.exp(-beat * 22)) * t);
+    const hat = (half > 0.5 ? Math.exp(-(half - 0.5) * 60) : 0) * rnd() * 0.08;
+    const c = chords[Math.floor(t / 4) % 4];
+    const pad = 0.11 * Math.sin(2 * Math.PI * c[0] * t) + 0.09 * Math.sin(2 * Math.PI * c[1] * t) + 0.08 * Math.sin(2 * Math.PI * c[2] * t);
+    const env = Math.min(1, t / 1.5, (sec - t) / 1.5);
+    L[i] = (kick * 0.5 + pad * 1.05 + hat) * env; R[i] = (kick * 0.5 + pad * 0.95 - hat) * env;
+  }
+  return { channels: [L, R], sampleRate: sr, name: "Nuit Blanche — Master V2 (démo)" };
+}
+function wavUrl(channels, sr) {
+  const nc = channels.length, frames = channels[0].length, size = frames * nc * 2;
+  const buf = new ArrayBuffer(44 + size), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + size, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, nc, true); v.setUint32(24, sr, true); v.setUint32(28, sr * nc * 2, true); v.setUint16(32, nc * 2, true); v.setUint16(34, 16, true);
+  w(36, "data"); v.setUint32(40, size, true);
+  let p = 44;
+  for (let i = 0; i < frames; i++) for (let c = 0; c < nc; c++) { const x = Math.max(-1, Math.min(1, channels[c][i])); v.setInt16(p, x * 32767, true); p += 2; }
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+function peaksOf(ch, count = 110) {
+  const block = Math.max(1, Math.floor(ch.length / count)), out = [];
+  for (let i = 0; i < count; i++) { let m = 0; for (let j = i * block; j < (i + 1) * block && j < ch.length; j++) { const a = Math.abs(ch[j]); if (a > m) m = a; } out.push(m); }
+  const max = Math.max(...out, 0.01); return out.map((x) => Math.max(0.08, x / max));
+}
+function goertzel(x, sr, f, start, len) {
+  const k = 2 * Math.cos(2 * Math.PI * f / sr); let s1 = 0, s2 = 0;
+  for (let i = start; i < start + len && i < x.length; i++) { const s0 = x[i] + k * s1 - s2; s2 = s1; s1 = s0; }
+  return Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - k * s1 * s2)) / len;
+}
+/* Cherche la signature du bip (1000 Hz puis 1320 Hz) dans le fichier tel que reçu par le client */
+async function detectBeeps(url) {
+  const buf = await (await fetch(url)).arrayBuffer();
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const ab = await new Ctx(1, 44100, 44100).decodeAudioData(buf);
+  const x = ab.getChannelData(0), sr = ab.sampleRate, win = Math.round(0.04 * sr), hop = Math.round(0.02 * sr);
+  const found = [];
+  for (let i = 0; i + win + Math.round(0.14 * sr) < x.length; i += hop) {
+    const a = goertzel(x, sr, 1000, i, win), b = goertzel(x, sr, 1320, i + Math.round(0.1 * sr), win);
+    if (a > 0.04 && b > 0.04) { const t = i / sr; if (!found.length || t - found[found.length - 1] > 1) found.push(t); }
+  }
+  return found;
+}
+const fmt = (s) => { s = Math.max(0, s || 0); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(Math.floor(s % 60)).padStart(2, "0"); };
+
+/* ===== Application ===== */
+function App() {
+  const [source, setSource] = useState(null);
+  const [interval, setIntervalSec] = useState(15);   // intervalle de la copie actuellement servie
+  const [draft, setDraft] = useState(15);              // intervalle choisi dans les réglages
+  const [regen, setRegen] = useState(null);            // étape en cours de la régénération
+  const [lastGen, setLastGen] = useState(null);
+  const [mode, setMode] = useState("after");
+  const [paid, setPaid] = useState(false);
+  const [busy, setBusy] = useState("Préparation du morceau de démo…");
+  const [error, setError] = useState("");
+  const [playing, setPlaying] = useState(false);
+  const [t, setT] = useState(0);
+  const [analysis, setAnalysis] = useState(null);
+  const audio = useRef(null);
+
+  useEffect(() => { setTimeout(() => { setSource(demoAudio()); setBusy(""); }, 30); }, []);
+
+  const cleanUrl = useMemo(() => source && wavUrl(source.channels, source.sampleRate), [source]);
+  const protectedFile = useMemo(() => {
+    if (!source) return null;
+    const copy = source.channels.map((c) => Float32Array.from(c));
+    const beeps = applyWatermark(copy, source.sampleRate, { intervalSec: interval });
+    return { url: wavUrl(copy, source.sampleRate), beeps };
+  }, [source, interval]);
+  useEffect(() => () => cleanUrl && URL.revokeObjectURL(cleanUrl), [cleanUrl]);
+  useEffect(() => () => protectedFile && URL.revokeObjectURL(protectedFile.url), [protectedFile]);
+
+  const duration = source ? source.channels[0].length / source.sampleRate : 0;
+  const peaks = useMemo(() => (source ? peaksOf(source.channels[0]) : []), [source]);
+
+  // Fichier réellement envoyé au client, selon la version du code
+  const locked = !paid;
+  const servesProtected = mode === "after" && locked;
+  const servedUrl = servesProtected ? protectedFile?.url : cleanUrl;
+  const visibleBeeps = servesProtected ? protectedFile?.beeps || [] : [];
+
+  useEffect(() => { setAnalysis(null); }, [servedUrl]);
+  useEffect(() => {
+    const el = audio.current; if (!el) return;
+    const keep = el.currentTime, was = !el.paused;
+    el.load(); el.currentTime = Math.min(keep, duration);
+    if (was) el.play().catch(() => setPlaying(false));
+  }, [servedUrl]);
+
+  const onFile = async (e) => {
+    const file = e.target.files && e.target.files[0]; e.target.value = "";
+    if (!file) return;
+    if (!/\.(wav|mp3)$/i.test(file.name)) { setError("Format non pris en charge : importe un fichier WAV ou MP3."); return; }
+    setError(""); setBusy("Décodage de « " + file.name + " »…");
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext; const ctx = new Ctx();
+      const ab = await ctx.decodeAudioData(await file.arrayBuffer()); ctx.close && ctx.close();
+      const channels = Array.from({ length: Math.min(2, ab.numberOfChannels) }, (_, c) => Float32Array.from(ab.getChannelData(c)));
+      audio.current && audio.current.pause(); setPlaying(false); setT(0);
+      setSource({ channels, sampleRate: ab.sampleRate, name: file.name.replace(/\.(wav|mp3)$/i, "") });
+    } catch { setError("Impossible de lire ce fichier sur cet appareil."); }
+    setBusy("");
+  };
+
+  // Reproduit le parcours réel : enregistrement de l'intervalle, puis /api/previews par version
+  const regenerate = () => {
+    if (regen) return;
+    const steps = ["Enregistrement de l'intervalle…", "Gravure du bip dans V1 · Mix…", "Envoi de la nouvelle copie MP3…"];
+    steps.forEach((label, i) => setTimeout(() => setRegen(label), i * 550));
+    setTimeout(() => {
+      setIntervalSec(draft); setRegen(null);
+      setLastGen(new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+    }, steps.length * 550);
+  };
+
+  const toggle = async () => {
+    const el = audio.current; if (!el) return;
+    try { if (el.paused) { await el.play(); setPlaying(true); } else { el.pause(); setPlaying(false); } } catch { setPlaying(false); }
+  };
+  const seek = (e) => { const r = e.currentTarget.getBoundingClientRect(); const el = audio.current; el.currentTime = Math.max(0, Math.min(duration - 0.05, ((e.clientX - r.left) / r.width) * duration)); setT(el.currentTime); };
+  const analyse = async () => { setAnalysis({ loading: true }); try { setAnalysis({ beeps: await detectBeeps(servedUrl) }); } catch { setAnalysis({ error: true }); } };
+
+  const prog = duration ? t / duration : 0;
+  const tone = paid ? "free" : servesProtected ? "locked" : "";
+  const expected = watermarkPositions(duration, interval).length;
+
+  return (
+    <>
+      <h1>Le bip est maintenant gravé dans le fichier</h1>
+      <p className="lead">Avant, le lecteur jouait le bip par-dessus un fichier propre. Désormais, le client ne reçoit qu'une copie où le bip est mixé dans le son, jusqu'au règlement.</p>
+      <div className="layout">
+        <section className="card">
+          <div className="row between">
+            <div className="seg" role="group" aria-label="Version du code">
+              <button className={mode === "before" ? "on before" : ""} onClick={() => setMode("before")}>Avant</button>
+              <button className={mode === "after" ? "on after" : ""} onClick={() => setMode("after")}>Après</button>
+            </div>
+            <button className={"tg" + (paid ? " on" : "")} aria-pressed={paid} onClick={() => setPaid(!paid)}><i />Coffret réglé</button>
+          </div>
+          <div className="title">{source ? source.name : "…"}</div>
+          <div className="row">
+            {paid ? <span className="chip green">Master débloqué</span> : <span className="chip red">Écoute client · coffret non réglé</span>}
+            {servesProtected && <span className="chip red mono">bip toutes les {interval} s</span>}
+          </div>
+          <audio ref={audio} src={servedUrl || undefined} preload="auto"
+            onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} onEnded={() => setPlaying(false)} onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} />
+          <div className="wave" onClick={seek} aria-label="Forme d'onde, toucher pour se déplacer">
+            <div className="bars">{peaks.map((p, i) => <span key={i} className={(i / peaks.length <= prog ? "p " : "") + tone} style={{ height: p * 100 + "%" }} />)}</div>
+            {visibleBeeps.map((b, i) => <div key={i} className="bp" style={{ left: (b / duration) * 100 + "%" }} />)}
+            <div className="head" style={{ left: prog * 100 + "%" }} />
+          </div>
+          <div className="transport">
+            <button className="play" onClick={toggle} disabled={!servedUrl} aria-label={playing ? "Pause" : "Lecture"}>
+              {playing ? <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
+                : <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>}
+            </button>
+            <span className="time">{fmt(t)} / {fmt(duration)}</span>
+          </div>
+          <div className="served">
+            <b>{servesProtected ? "Fichier servi : copie MP3 avec bip incrusté" : paid ? "Fichier servi : original, par lien signé valable 1 h" : "Fichier servi : original, sans aucun bip"}</b>
+            {servesProtected ? "Bucket public audio-previews. L'original reste dans le bucket privé audio-originals."
+              : paid ? "Délivré par /api/stream uniquement après le règlement."
+              : "Ancien code : le lecteur jouait le bip à part, et le fichier téléchargé était propre."}
+          </div>
+        </section>
+
+        <div className="side">
+          <section className="card">
+            <h2>Ce que contient le fichier reçu</h2>
+            <p className="desc">L'analyse cherche la signature du bip (1000 Hz puis 1320 Hz) dans le fichier exact que le client télécharge.</p>
+            <button className="btn red" onClick={analyse} disabled={!servedUrl || (analysis && analysis.loading)}>{analysis && analysis.loading ? "Analyse en cours…" : "Analyser le fichier livré"}</button>
+            {analysis && analysis.beeps && (() => {
+              const n = analysis.beeps.length;
+              const bad = locked && n === 0;
+              return (
+                <div className={"out " + (bad ? "bad" : "good")}>
+                  <div className="bar"><span>{bad ? "✕ Aucun bip : le fichier est copiable tel quel" : paid ? "✓ Fichier propre, livré après règlement" : "✓ " + n + " bip" + (n > 1 ? "s" : "") + " gravé" + (n > 1 ? "s" : "") + " dans le fichier"}</span><span className="mono">{n}/{servesProtected ? expected : 0}</span></div>
+                  {n > 0 ? <ul>{analysis.beeps.map((b, i) => <li key={i}>{fmt(b)}.{String(Math.floor((b % 1) * 10))}</li>)}</ul>
+                    : <p>{bad ? "Le client peut enregistrer ou télécharger ce fichier sans entendre de bip." : "Comportement attendu une fois le coffret réglé."}</p>}
+                </div>
+              );
+            })()}
+            {analysis && analysis.error && <p className="busy">Analyse impossible sur cet appareil.</p>}
+          </section>
+
+          <section className="card">
+            <div className="row between">
+              <h2>Écoute protégée</h2>
+              <span className={"chip " + (regen ? "" : "green")} style={regen ? { borderColor: "var(--line)", color: "var(--muted)" } : null}>{regen ? "Génération…" : "Prête"}</span>
+            </div>
+            <p className="desc">Copie servie : bip toutes les <b className="mono">{interval} s</b>{lastGen ? ", régénérée à " + lastGen : ""}. Le client continue d'entendre cette copie tant que tu ne régénères pas.</p>
+            <label className="f" htmlFor="iv">Nouvel intervalle : <span className="mono">{draft} s</span></label>
+            <input id="iv" type="range" min="8" max="60" step="1" value={draft} disabled={!!regen} onChange={(e) => setDraft(Number(e.target.value))} />
+            <button className="btn dark" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} onClick={regenerate} disabled={!!regen || !source}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M3 21v-5h5"/></svg>
+              {regen || (draft !== interval ? "Régénérer avec un bip toutes les " + draft + " s" : "Régénérer l'écoute protégée")}
+            </button>
+            <label className="f">Morceau</label>
+            <div className="row">
+              <span className="btn dark file">Importer un WAV ou MP3<input type="file" accept=".wav,.mp3,audio/wav,audio/mpeg" onChange={onFile} /></span>
+              <button className="btn" onClick={() => { audio.current && audio.current.pause(); setT(0); setSource(demoAudio()); }}>Morceau de démo</button>
+            </div>
+            {busy && <p className="busy">{busy}</p>}
+            {error && <p className="busy" style={{ color: "var(--red)" }}>{error}</p>}
+          </section>
+
+          <section className="card">
+            <h2>Parcours du fichier</h2>
+            <ol className="steps">
+              <li><div>Upload de l'original<span>Bucket privé audio-originals, dossier du créateur.</span></div></li>
+              <li><div>/api/previews grave le bip<span>Décodage WAV ou MP3, bip mixé, MP3 192 kbps dans audio-previews.</span></div></li>
+              <li><div>Le client écoute la copie<span>Sa page ne reçoit jamais le chemin de l'original.</span></div></li>
+              <li><div>Après règlement<span>/api/stream donne l'original par un lien signé d'une heure.</span></div></li>
+            </ol>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>

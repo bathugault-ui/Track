@@ -25,6 +25,12 @@ npm install
 
 *(Note : Sans `.env.local`, l'application démarre automatiquement en **Mode Démo Studio** pour vous permettre de tester toutes les fonctionnalités immédiatement.)*
 
+### 2 bis. Écoute protégée (bip incrusté côté serveur)
+- Le schéma crée 3 buckets : `audio-originals` (privé, fichiers d'origine), `audio-previews` (public, copies MP3 avec bip, écrites uniquement par le serveur) et `locked-masters` (privé).
+- À chaque nouveau projet payant, `/api/previews` décode le WAV ou le MP3, mixe un bip toutes les `watermark_interval_sec` secondes et enregistre un MP3 192 kbps. Formats acceptés : WAV (16/24/32 bits, float) et MP3.
+- Le client n'écoute que cette copie tant que le coffret n'est pas réglé ; ensuite `/api/stream/<token>` lui donne l'original par un lien signé d'une heure.
+- Limite d'upload Supabase : 50 Mo par fichier sur le plan gratuit (*Storage > Settings*). Un WAV 24 bits stéréo de 5 min pèse environ 85 Mo.
+
 ### 3. Lancer en local
 ```bash
 npm run dev

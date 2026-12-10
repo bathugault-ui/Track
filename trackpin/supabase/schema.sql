@@ -15,9 +15,11 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
+drop policy if exists "Lecture profil par propriétaire" on public.profiles;
 create policy "Lecture profil par propriétaire"
   on public.profiles for select using (auth.uid() = id);
 
+drop policy if exists "Mise à jour profil par propriétaire" on public.profiles;
 create policy "Mise à jour profil par propriétaire"
   on public.profiles for update using (auth.uid() = id);
 
@@ -55,17 +57,29 @@ create table if not exists public.projects (
   created_at timestamptz default now()
 );
 
+-- Intervalle du bip anti-rip modifiable par le créateur (bouton « Régénérer l'écoute protégée »)
+alter table public.projects drop constraint if exists projects_watermark_interval_check;
+alter table public.projects add constraint projects_watermark_interval_check
+  check (watermark_interval_sec between 8 and 120);
+
 alter table public.projects enable row level security;
 
-create policy "Lecture publique via lien de partage"
-  on public.projects for select using (true);
+-- SÉCURITÉ : plus aucune lecture publique de la table. Un client sans compte
+-- n'accède à UN projet que via la fonction get_shared_project(token) plus bas.
+drop policy if exists "Lecture publique via lien de partage" on public.projects;
+drop policy if exists "Lecture projet par propriétaire" on public.projects;
+create policy "Lecture projet par propriétaire"
+  on public.projects for select using (auth.uid() = user_id);
 
+drop policy if exists "Création projet par propriétaire" on public.projects;
 create policy "Création projet par propriétaire"
   on public.projects for insert with check (auth.uid() = user_id);
 
+drop policy if exists "Suppression projet par propriétaire" on public.projects;
 create policy "Suppression projet par propriétaire"
   on public.projects for delete using (auth.uid() = user_id);
 
+drop policy if exists "Mise à jour projet par propriétaire" on public.projects;
 create policy "Mise à jour projet par propriétaire"
   on public.projects for update
   using (auth.uid() = user_id)
@@ -101,14 +115,28 @@ create table if not exists public.project_versions (
   created_at timestamptz default now()
 );
 
+-- Écoute protégée : MP3 avec bip incrusté, généré par /api/previews (bucket public audio-previews).
+-- file_path pointe désormais vers l'original, dans le bucket PRIVÉ audio-originals.
+alter table public.project_versions add column if not exists preview_path text;
+alter table public.project_versions add column if not exists preview_status text not null default 'pending';
+alter table public.project_versions drop constraint if exists project_versions_preview_status_check;
+alter table public.project_versions add constraint project_versions_preview_status_check
+  check (preview_status in ('none', 'pending', 'processing', 'ready', 'failed'));
+
 alter table public.project_versions enable row level security;
 
-create policy "Lecture publique des versions"
-  on public.project_versions for select using (true);
-
+drop policy if exists "Lecture publique des versions" on public.project_versions;
+drop policy if exists "Gestion des versions par le créateur" on public.project_versions;
 create policy "Gestion des versions par le créateur"
   on public.project_versions for all
   using (
+    exists (
+      select 1 from public.projects
+      where projects.id = project_versions.project_id
+      and projects.user_id = auth.uid()
+    )
+  )
+  with check (
     exists (
       select 1 from public.projects
       where projects.id = project_versions.project_id
@@ -132,13 +160,36 @@ create table if not exists public.comments (
 
 alter table public.comments enable row level security;
 
-create policy "Lecture publique des commentaires"
-  on public.comments for select using (true);
+-- Plus de lecture ni d'écriture publique directe : les clients passent par
+-- get_shared_project / add_shared_comment, qui exigent le token de partage.
+drop policy if exists "Lecture publique des commentaires" on public.comments;
+drop policy if exists "Ajout de commentaire client sans compte" on public.comments;
 
-create policy "Ajout de commentaire client sans compte"
+drop policy if exists "Lecture commentaires par le créateur" on public.comments;
+create policy "Lecture commentaires par le créateur"
+  on public.comments for select
+  using (
+    exists (
+      select 1 from public.projects
+      where projects.id = comments.project_id
+      and projects.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Ajout commentaire par le créateur" on public.comments;
+create policy "Ajout commentaire par le créateur"
   on public.comments for insert
-  with check (char_length(content) > 0 and char_length(author_name) > 0);
+  with check (
+    char_length(content) between 1 and 2000
+    and char_length(author_name) between 1 and 80
+    and exists (
+      select 1 from public.projects
+      where projects.id = comments.project_id
+      and projects.user_id = auth.uid()
+    )
+  );
 
+drop policy if exists "Validation commentaire par le créateur" on public.comments;
 create policy "Validation commentaire par le créateur"
   on public.comments for update
   using (
@@ -149,24 +200,159 @@ create policy "Validation commentaire par le créateur"
     )
   );
 
+-- 4 bis. Accès client par lien de partage (sans compte)
+-- Renvoie UN seul projet, uniquement si le token exact est fourni, sans les
+-- champs internes (user_id, payment_reference, file_path, master_file_path).
+-- Le client reçoit le chemin de l'écoute protégée ; l'original passe par /api/stream.
+create or replace function public.get_shared_project(p_token text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'id', p.id,
+    'title', p.title,
+    'bpm', p.bpm,
+    'share_token', p.share_token,
+    'price_cents', p.price_cents,
+    'currency', p.currency,
+    'is_paid', p.is_paid,
+    'watermark_enabled', p.watermark_enabled,
+    'watermark_interval_sec', p.watermark_interval_sec,
+    'versions', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', v.id,
+        'project_id', v.project_id,
+        'label', v.label,
+        'preview_path', v.preview_path,
+        'preview_status', v.preview_status,
+        'duration_seconds', v.duration_seconds,
+        'lufs_integrated', v.lufs_integrated,
+        'peaks', v.peaks
+      ) order by v.created_at)
+      from public.project_versions v where v.project_id = p.id
+    ), '[]'::jsonb),
+    'comments', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', c.id,
+        'project_id', c.project_id,
+        'version_label', c.version_label,
+        'author_name', c.author_name,
+        'author_role', c.author_role,
+        'timestamp_sec', c.timestamp_sec,
+        'category', c.category,
+        'content', c.content,
+        'resolved', c.resolved,
+        'created_at', c.created_at
+      ) order by c.timestamp_sec)
+      from public.comments c where c.project_id = p.id
+    ), '[]'::jsonb)
+  )
+  from public.projects p
+  where char_length(p_token) >= 16
+    and p.share_token = p_token;
+$$;
+
+-- Ajout d'une note par un client sans compte : le projet est retrouvé via le token,
+-- le rôle est forcé à 'client' et les longueurs sont bornées.
+create or replace function public.add_shared_comment(
+  p_token text,
+  p_version_label text,
+  p_author_name text,
+  p_timestamp_sec numeric,
+  p_category text,
+  p_content text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_project_id uuid;
+  v_row public.comments;
+begin
+  select id into v_project_id
+  from public.projects
+  where char_length(p_token) >= 16 and share_token = p_token;
+
+  if v_project_id is null then
+    raise exception 'Lien de partage invalide';
+  end if;
+
+  if coalesce(char_length(trim(p_author_name)), 0) not between 1 and 80
+     or coalesce(char_length(trim(p_content)), 0) not between 1 and 2000
+     or coalesce(char_length(p_version_label), 0) not between 1 and 60
+     or p_timestamp_sec is null or p_timestamp_sec < 0 or p_timestamp_sec > 36000
+     or p_category not in ('mix', 'vocal', 'arrangement', 'approved') then
+    raise exception 'Commentaire invalide';
+  end if;
+
+  insert into public.comments
+    (project_id, version_label, author_name, author_role, timestamp_sec, category, content, resolved)
+  values
+    (v_project_id, p_version_label, trim(p_author_name), 'client', p_timestamp_sec, p_category, trim(p_content), false)
+  returning * into v_row;
+
+  return to_jsonb(v_row);
+end;
+$$;
+
+revoke all on function public.get_shared_project(text) from public;
+revoke all on function public.add_shared_comment(text, text, text, numeric, text, text) from public;
+grant execute on function public.get_shared_project(text) to anon, authenticated;
+grant execute on function public.add_shared_comment(text, text, text, numeric, text, text) to anon, authenticated;
+
 -- 5. Buckets de stockage Supabase Storage
--- Bucket public pour l'écoute streaming (MP3/WAV)
+-- audio-originals (PRIVÉ)  : fichiers d'origine uploadés par le créateur, sans bip.
+--                            Lus par le créateur (son dossier) ou via lien signé /api/stream après règlement.
+-- audio-previews  (PUBLIC) : écoutes protégées avec bip incrusté, écrites uniquement par le serveur.
+-- locked-masters  (PRIVÉ)  : Masters WAV 24-bit, livrés via lien signé /api/download après règlement.
 insert into storage.buckets (id, name, public)
-values ('audio-files', 'audio-files', true)
+values ('audio-originals', 'audio-originals', false)
+on conflict (id) do update set public = false;
+
+insert into storage.buckets (id, name, public)
+values ('audio-previews', 'audio-previews', true)
 on conflict (id) do nothing;
 
--- Bucket privé pour les Masters 24-bit verrouillés jusqu'au paiement
 insert into storage.buckets (id, name, public)
 values ('locked-masters', 'locked-masters', false)
-on conflict (id) do nothing;
+on conflict (id) do update set public = false;
 
-create policy "Lecture publique audio-files"
-  on storage.objects for select using (bucket_id = 'audio-files');
+-- Anciennes règles de la version précédente (bucket audio-files, désormais inutilisé)
+drop policy if exists "Lecture publique audio-files" on storage.objects;
+drop policy if exists "Upload audio-files par utilisateur connecté" on storage.objects;
 
-create policy "Upload audio-files par utilisateur connecté"
+-- Chaque créateur ne dépose et ne lit que dans son propre dossier : <user_id>/...
+drop policy if exists "Upload audio-originals par le créateur" on storage.objects;
+create policy "Upload audio-originals par le créateur"
   on storage.objects for insert
-  with check (bucket_id = 'audio-files' and auth.role() = 'authenticated');
+  with check (
+    bucket_id = 'audio-originals'
+    and auth.role() = 'authenticated'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
 
+drop policy if exists "Lecture audio-originals par le créateur" on storage.objects;
+create policy "Lecture audio-originals par le créateur"
+  on storage.objects for select
+  using (
+    bucket_id = 'audio-originals'
+    and auth.role() = 'authenticated'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Upload locked-masters par utilisateur connecté" on storage.objects;
 create policy "Upload locked-masters par utilisateur connecté"
   on storage.objects for insert
-  with check (bucket_id = 'locked-masters' and auth.role() = 'authenticated');
+  with check (
+    bucket_id = 'locked-masters'
+    and auth.role() = 'authenticated'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- Aucune règle pour audio-previews : seul le serveur (service_role) y écrit,
+-- et la lecture se fait par URL publique, sans possibilité de lister le bucket.

@@ -1,3 +1,5 @@
+import { applyWatermark } from "@/lib/watermark";
+
 export function formatTimecode(seconds: number): string {
   const safe = Math.max(0, seconds);
   const mins = Math.floor(safe / 60);
@@ -33,76 +35,96 @@ export function generateDeterministicPeaks(seed: string, count = 140): number[] 
   return peaks;
 }
 
+export interface BrowserAudio {
+  channels: Float32Array[];
+  sampleRate: number;
+}
+
+function peaksFromChannel(channelData: Float32Array, barCount: number): number[] {
+  const blockSize = Math.max(1, Math.floor(channelData.length / barCount));
+  const peaks: number[] = [];
+  for (let i = 0; i < barCount; i++) {
+    const start = i * blockSize;
+    let max = 0;
+    for (let j = 0; j < blockSize && start + j < channelData.length; j++) {
+      const val = Math.abs(channelData[start + j]);
+      if (val > max) max = val;
+    }
+    peaks.push(Math.max(0.08, Math.min(1, max)));
+  }
+  return peaks;
+}
+
 export async function extractPeaksFromFile(file: File, barCount = 140): Promise<{
   peaks: number[];
   duration: number;
+  audio: BrowserAudio;
 }> {
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = new AudioCtx();
   try {
     const arrayBuffer = await file.arrayBuffer();
     const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-    const channelData = audioBuffer.getChannelData(0);
-    const blockSize = Math.max(1, Math.floor(channelData.length / barCount));
-    const peaks: number[] = [];
-
-    for (let i = 0; i < barCount; i++) {
-      const start = i * blockSize;
-      let max = 0;
-      for (let j = 0; j < blockSize && start + j < channelData.length; j++) {
-        const val = Math.abs(channelData[start + j]);
-        if (val > max) max = val;
-      }
-      peaks.push(Math.max(0.08, Math.min(1, max)));
-    }
-    return { peaks, duration: audioBuffer.duration };
+    const channels = Array.from({ length: Math.min(2, audioBuffer.numberOfChannels) }, (_, c) =>
+      Float32Array.from(audioBuffer.getChannelData(c))
+    );
+    return {
+      peaks: peaksFromChannel(channels[0], barCount),
+      duration: audioBuffer.duration,
+      audio: { channels, sampleRate: audioBuffer.sampleRate },
+    };
   } finally {
     await ctx.close();
   }
 }
 
-export function triggerWatermarkTone(ctx: AudioContext) {
-  const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(1000, now);
-  osc.frequency.setValueAtTime(1320, now + 0.08);
-
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.09, now + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.2);
-}
-
-export function createDemoWavBlob(durationSec = 6): Blob {
-  const sampleRate = 44100;
-  const numSamples = sampleRate * durationSec;
-  const buffer = new ArrayBuffer(44 + numSamples * 2);
+/** Encode des canaux en WAV PCM 16 bits. */
+export function encodeWavBlob(channels: Float32Array[], sampleRate: number): Blob {
+  const numChannels = channels.length;
+  const frames = channels[0]?.length || 0;
+  const dataSize = frames * numChannels * 2;
+  const buffer = new ArrayBuffer(44 + dataSize);
   const view = new DataView(buffer);
-
   const writeStr = (offset: number, str: string) => {
     for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
   };
 
   writeStr(0, "RIFF");
-  view.setUint32(4, 36 + numSamples * 2, true);
+  view.setUint32(4, 36 + dataSize, true);
   writeStr(8, "WAVE");
   writeStr(12, "fmt ");
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
+  view.setUint16(22, numChannels, true);
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
+  view.setUint32(28, sampleRate * numChannels * 2, true);
+  view.setUint16(32, numChannels * 2, true);
   view.setUint16(34, 16, true);
   writeStr(36, "data");
-  view.setUint32(40, numSamples * 2, true);
+  view.setUint32(40, dataSize, true);
 
+  let p = 44;
+  for (let i = 0; i < frames; i++) {
+    for (let c = 0; c < numChannels; c++) {
+      const v = Math.max(-1, Math.min(1, channels[c][i]));
+      view.setInt16(p, v * 32767, true);
+      p += 2;
+    }
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+/** Mode Démo : applique le même watermark que le serveur, dans le navigateur. */
+export function createWatermarkedWavBlob(audio: BrowserAudio, intervalSec: number): Blob {
+  const copy = audio.channels.map((c) => Float32Array.from(c));
+  applyWatermark(copy, audio.sampleRate, { intervalSec });
+  return encodeWavBlob(copy, audio.sampleRate);
+}
+
+export function createDemoAudio(durationSec = 6): BrowserAudio {
+  const sampleRate = 44100;
+  const numSamples = sampleRate * durationSec;
+  const data = new Float32Array(numSamples);
   for (let i = 0; i < numSamples; i++) {
     const t = i / sampleRate;
     const beat = (t * 2) % 1;
@@ -111,9 +133,12 @@ export function createDemoWavBlob(durationSec = 6): Blob {
       0.18 * Math.sin(2 * Math.PI * 220 * t) +
       0.14 * Math.sin(2 * Math.PI * 261.63 * t) +
       0.12 * Math.sin(2 * Math.PI * 329.63 * t);
-    const sample = Math.max(-1, Math.min(1, kick * 0.55 + chord));
-    view.setInt16(44 + i * 2, sample * 32767, true);
+    data[i] = Math.max(-1, Math.min(1, kick * 0.55 + chord));
   }
+  return { channels: [data], sampleRate };
+}
 
-  return new Blob([buffer], { type: "audio/wav" });
+export function createDemoWavBlob(durationSec = 6): Blob {
+  const demo = createDemoAudio(durationSec);
+  return encodeWavBlob(demo.channels, demo.sampleRate);
 }

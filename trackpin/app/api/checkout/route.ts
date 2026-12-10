@@ -1,37 +1,73 @@
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 
+/**
+ * Démarre le paiement du coffret de livraison.
+ *
+ * Sécurité : cette route ne débloque JAMAIS un projet réel par elle-même en production.
+ * Le passage à is_paid = true se fait uniquement via le webhook signé Lemon Squeezy
+ * (/api/webhooks/payment). Le déblocage direct n'existe que :
+ *  - en Mode Démo (aucune base Supabase configurée : il n'y a rien de réel à débloquer) ;
+ *  - en mode test explicite (PAYMENT_TEST_MODE=true), jamais sur l'environnement production de Vercel.
+ */
 export async function POST(req: Request) {
+  let shareToken: unknown;
   try {
-    const { projectId, shareToken } = await req.json();
-    const externalCheckout = process.env.NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL;
-
-    // Si une URL de paiement Lemon Squeezy est configurée, on redirige avec le token en metadata
-    if (externalCheckout) {
-      const url = new URL(externalCheckout);
-      url.searchParams.set("checkout[custom][share_token]", shareToken || "");
-      return NextResponse.json({ checkoutUrl: url.toString() });
-    }
-
-    // Sinon (Mode Test / Validation directe), on débloque le projet via la clé serveur sécurisée
-    if (isAdminConfigured && supabaseAdmin && shareToken) {
-      await supabaseAdmin
-        .from("projects")
-        .update({
-          is_paid: true,
-          payment_reference: `test_pay_${Date.now()}`,
-        })
-        .eq("share_token", shareToken);
-    }
-
-    return NextResponse.json({
-      unlocked: true,
-      projectId,
-    });
+    ({ shareToken } = await req.json());
   } catch {
+    return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
+  }
+
+  if (typeof shareToken !== "string" || shareToken.length < 6 || shareToken.length > 64) {
+    return NextResponse.json({ error: "Lien de partage invalide" }, { status: 400 });
+  }
+
+  // 1. Mode Démo : pas de base de données, rien de réel à protéger.
+  if (!isAdminConfigured || !supabaseAdmin) {
+    return NextResponse.json({ unlocked: true, demo: true });
+  }
+
+  const { data: project } = await supabaseAdmin
+    .from("projects")
+    .select("id, price_cents, is_paid")
+    .eq("share_token", shareToken)
+    .single();
+
+  if (!project) {
+    return NextResponse.json({ error: "Projet introuvable" }, { status: 404 });
+  }
+
+  if (project.is_paid || project.price_cents <= 0) {
+    return NextResponse.json({ unlocked: true });
+  }
+
+  // 2. Paiement réel : redirection vers Lemon Squeezy, le webhook signé débloquera le projet.
+  const externalCheckout = process.env.NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL;
+  if (externalCheckout) {
+    const url = new URL(externalCheckout);
+    url.searchParams.set("checkout[custom][share_token]", shareToken);
+    return NextResponse.json({ checkoutUrl: url.toString() });
+  }
+
+  // 3. Mode test explicite, interdit en production.
+  const testModeAllowed =
+    process.env.PAYMENT_TEST_MODE === "true" && process.env.VERCEL_ENV !== "production";
+
+  if (!testModeAllowed) {
     return NextResponse.json(
-      { error: "Erreur lors de l'initialisation du paiement" },
-      { status: 500 }
+      { error: "Le paiement en ligne n'est pas encore configuré pour ce studio." },
+      { status: 503 }
     );
   }
+
+  const { error } = await supabaseAdmin
+    .from("projects")
+    .update({ is_paid: true, payment_reference: `test_pay_${Date.now()}` })
+    .eq("id", project.id);
+
+  if (error) {
+    return NextResponse.json({ error: "Échec du déblocage test" }, { status: 500 });
+  }
+
+  return NextResponse.json({ unlocked: true, test: true });
 }

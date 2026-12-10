@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrackPin · Tests sécurité</title>
+<meta name="claude:search" content="Banc de test interactif des correctifs de sécurité de TrackPin, un studio de review audio. Pour chaque faille, on lance l'attaque sur la version d'origine puis sur la version corrigée et on compare la réponse du serveur simulé. Lecteur audio avec bip anti-copie, faux webhooks de paiement et requêtes Supabase, dans un style clair crème et vermillon.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: atelier calme et précis, comme le produit TrackPin lui-même.
+   IDEA: un banc de test de rack studio — chaque faille est un module avec un sélecteur Avant/Après.
+   PICTURE: les modules eux-mêmes (attaque, réponse serveur, verdict) et un vrai lecteur avec bip.
+   COLOUR and TYPE: Daylight Hardware — alabaster, cartes blanches, vermillon, émeraude ; Plus Jakarta Sans + JetBrains Mono.
+   LAYOUT: une colonne sur téléphone, deux colonnes de modules au-delà de 900px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F4F3EF,#141413);--card:light-dark(#fff,#1E1E1C);--line:light-dark(#E4E2DD,#34332F);
+--ink:light-dark(#18181B,#F1F0EC);--muted:light-dark(#6E6D68,#A3A29C);--soft:light-dark(#F4F3EF,#262522);
+--red:#FF4D1C;--green:#10B981;--redbg:light-dark(#FFF1EC,#3A1E15);--greenbg:light-dark(#ECFDF5,#0F2F24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:14px max(5vw,16px);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.logo{width:36px;height:36px;border-radius:12px;background:var(--red);display:grid;place-items:center;flex:none}
+header b{font-size:17px}header small{color:var(--muted);font-size:13px}
+.pins{margin-left:auto;display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+.pin{width:12px;height:12px;border-radius:50%;background:var(--line);box-shadow:0 0 0 2px var(--card)}
+.pin.ok{background:var(--green)}.pin.ko{background:var(--red)}
+main{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,14px) 60px}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.08;margin:0 0 8px;text-wrap:balance;letter-spacing:-.02em}
+.lead{color:var(--muted);max-width:68ch;margin:0 0 24px;font-size:16px}
+.grid{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.num{font-size:13px;color:var(--muted)}
+h2{font-size:19px;margin:2px 0 6px;line-height:1.25}
+.desc{font-size:14px;color:var(--muted);margin:0 0 14px}
+.seg{display:inline-flex;background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{border:0;background:none;color:var(--muted);font:600 13px "Plus Jakarta Sans";padding:0 14px;min-height:38px;border-radius:9px;cursor:pointer}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px #0002}
+.seg button.on.before{color:var(--red)}.seg button.on.after{color:var(--green)}
+.label{font-size:13px;font-weight:600;margin:14px 0 6px}
+.toggles{display:flex;flex-wrap:wrap;gap:8px}
+.tg{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:0 12px;min-height:40px;font-size:13px;cursor:pointer;color:var(--ink)}
+.tg i{width:30px;height:18px;border-radius:9px;background:var(--line);position:relative;flex:none;transition:background .15s}
+.tg i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+.tg.on i{background:var(--ink)}.tg.on i::after{transform:translateX(12px)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 13px "Plus Jakarta Sans";border-radius:12px;padding:0 14px;min-height:44px;cursor:pointer}
+.btn.dark{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.red{background:var(--red);color:#fff;border-color:var(--red)}
+.btn:focus-visible,.seg button:focus-visible,.tg:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.out{margin-top:14px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.out .bar{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:10px 12px;font-size:13px;font-weight:600;flex-wrap:wrap}
+.out.bad .bar{background:var(--redbg);color:var(--red)}.out.good .bar{background:var(--greenbg);color:var(--green)}
+.out.idle .bar{background:var(--soft);color:var(--muted)}
+.out pre{margin:0;padding:12px;font:12.5px/1.5 "JetBrains Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);background:var(--card);max-height:260px;overflow:auto}
+.code{font-size:13px}
+.wave{position:relative;height:76px;background:var(--soft);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;margin-top:12px}
+.wave .bars{position:absolute;inset:8px 6px;display:flex;align-items:center;gap:2px}
+.wave .bars span{flex:1;border-radius:2px;background:var(--line)}
+.wave .bars span.p{background:var(--red)}
+.wave .head{position:absolute;top:4px;bottom:4px;width:2px;background:var(--ink)}
+.wave .beep{position:absolute;bottom:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--red);box-shadow:0 0 0 2px var(--card)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.stat{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px}
+.stat b{display:block;font:600 20px "JetBrains Mono",monospace;white-space:nowrap}
+.stat span{display:block;font-size:13px;line-height:1.3;color:var(--muted)}
+.note{font-size:13px;color:var(--muted);margin:12px 0 0}
+.flash{animation:fl .35s}
+@keyframes fl{from{box-shadow:0 0 0 6px #FF4D1C55}to{box-shadow:0 0 0 0 #FF4D1C00}}
+@media(prefers-reduced-motion:reduce){.flash{animation:none}.tg i,.tg i::after{transition:none}}
+footer{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px) 40px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M6 12a6 6 0 0 1 6-6"/><path d="M18 12a6 6 0 0 1-6 6"/></svg></div>
+  <div><b>TrackPin</b> <small>· Banc de test sécurité</small></div>
+  <div class="pins" id="pins">Chargement…</div>
+</header>
+<main id="root">
+  <h1>Les 4 failles, avant et après correction</h1>
+  <p class="lead">Chargement du banc de test…</p>
+</main>
+<footer>Serveur, base Supabase et paiements simulés dans la page avec la même logique que le code corrigé. Le son du lecteur est généré localement.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.2/babel.min.js"></script>
+<script type="text/babel" data-presets="react">
+const { useState, useRef, useEffect } = React;
+
+/* ---------- Données simulées ---------- */
+const PROJECTS = [
+  { id: "a1", user_id: "alice-uuid", title: "Nuit Blanche — Master V2", share_token: "9f2c41ab77e0d3c58e1a6b20", price_cents: 15000, currency: "eur", is_paid: false, payment_reference: null },
+  { id: "b2", user_id: "bob-uuid", title: "Horizon — Mix Final", share_token: "4be81d09c3aa5f7712de90c4", price_cents: 9000, currency: "eur", is_paid: false, payment_reference: null },
+  { id: "c3", user_id: "chloe-uuid", title: "Podcast EP12 — Mastering", share_token: "e07a3f5c9d12b84466c0aa1f", price_cents: 6000, currency: "eur", is_paid: true, payment_reference: "ls_88412" },
+];
+const COMMENTS = [
+  { project_id: "a1", author_name: "Lucas (Artiste)", timestamp_sec: 3.2, content: "Léger delay sur la voix ?" },
+  { project_id: "b2", author_name: "Sarah (Label)", timestamp_sec: 41, content: "Kick validé." },
+];
+const SECRET = "whsec_trackpin_demo";
+const json = (o) => JSON.stringify(o, null, 2);
+
+async function hmac(body, key) {
+  try {
+    const enc = new TextEncoder();
+    const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const sig = await crypto.subtle.sign("HMAC", k, enc.encode(body));
+    return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch { // repli si WebCrypto est indisponible
+    let h = 2166136261; const s = key + body;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(16).padStart(8, "0").repeat(8);
+  }
+}
+
+/* ---------- Composants communs ---------- */
+function Seg({ value, onChange }) {
+  return (
+    <div className="seg" role="group" aria-label="Version du code">
+      <button className={value === "before" ? "on before" : ""} onClick={() => onChange("before")}>Avant</button>
+      <button className={value === "after" ? "on after" : ""} onClick={() => onChange("after")}>Après</button>
+    </div>
+  );
+}
+function Toggle({ on, onClick, children }) {
+  return <button className={"tg" + (on ? " on" : "")} onClick={onClick} aria-pressed={on}><i />{children}</button>;
+}
+function Result({ res }) {
+  if (!res) return (
+    <div className="out idle"><div className="bar">Lance une attaque pour voir la réponse du serveur</div></div>
+  );
+  return (
+    <div className={"out " + (res.breach ? "bad" : "good")}>
+      <div className="bar"><span>{res.breach ? "✕ Faille exploitée" : res.okLabel || "✓ Attaque bloquée"}</span><span className="mono">{res.status}</span></div>
+      <pre>{res.text}</pre>
+    </div>
+  );
+}
+function Card({ n, title, desc, mode, setMode, children }) {
+  return (
+    <section className="card">
+      <div className="top">
+        <div><div className="num">Faille {n}</div><h2>{title}</h2></div>
+        <Seg value={mode} onChange={setMode} />
+      </div>
+      <p className="desc">{desc}</p>
+      {children}
+    </section>
+  );
+}
+
+/* ---------- Faille 1 : /api/checkout ---------- */
+function Checkout({ report }) {
+  const [mode, setMode] = useState("before");
+  const [env, setEnv] = useState({ db: true, ls: false, test: false, prod: true });
+  const [res, setRes] = useState(null);
+  const flip = (k) => setEnv((e) => ({ ...e, [k]: !e[k] }));
+
+  const attack = () => {
+    const p = { ...PROJECTS[0] };
+    let status, body;
+    if (mode === "before") {
+      if (env.ls) { status = 200; body = { checkoutUrl: "https://trackpin.lemonsqueezy.com/checkout/…" }; }
+      else { if (env.db) p.is_paid = true; status = 200; body = { unlocked: true, projectId: p.id }; }
+    } else {
+      if (!env.db) { status = 200; body = { unlocked: true, demo: true }; }
+      else if (env.ls) { status = 200; body = { checkoutUrl: "https://trackpin.lemonsqueezy.com/checkout/…" }; }
+      else if (env.test && !env.prod) { p.is_paid = true; status = 200; body = { unlocked: true, test: true }; }
+      else { status = 503; body = { error: "Le paiement en ligne n'est pas encore configuré pour ce studio." }; }
+    }
+    const breach = p.is_paid && env.db && !(mode === "after" && env.test && !env.prod);
+    const r = { status: "HTTP " + status, breach, text: "POST /api/checkout  { shareToken: \"" + p.share_token + "\" }\n\n→ " + json(body) + "\n\nBase : is_paid = " + p.is_paid + (p.is_paid ? "  (Master téléchargeable sans avoir payé)" : "") };
+    setRes(r); report(1, mode, breach);
+  };
+  return (
+    <Card n={1} title="Déblocage du master sans payer" mode={mode} setMode={(m) => { setMode(m); setRes(null); }}
+      desc="Sans URL Lemon Squeezy, l'ancienne route /api/checkout passait directement is_paid à true pour quiconque l'appelait.">
+      <div className="label">Configuration du serveur</div>
+      <div className="toggles">
+        <Toggle on={env.db} onClick={() => flip("db")}>Supabase connecté</Toggle>
+        <Toggle on={env.ls} onClick={() => flip("ls")}>URL Lemon Squeezy</Toggle>
+        <Toggle on={env.test} onClick={() => flip("test")}>PAYMENT_TEST_MODE</Toggle>
+        <Toggle on={env.prod} onClick={() => flip("prod")}>Vercel Production</Toggle>
+      </div>
+      <div className="label">Attaque</div>
+      <div className="acts"><button className="btn red" onClick={attack}>Appeler /api/checkout sans payer</button></div>
+      <Result res={res} />
+    </Card>
+  );
+}
+
+/* ---------- Faille 2 : webhook ---------- */
+function Webhook({ report }) {
+  const [mode, setMode] = useState("before");
+  const [hasSecret, setHasSecret] = useState(false);
+  const [res, setRes] = useState(null);
+
+  const send = async (kind) => {
+    const total = kind === "cheap" ? 100 : 15000;
+    const payload = { meta: { event_name: "order_created", custom_data: { share_token: PROJECTS[0].share_token } }, data: { id: 9921, attributes: { status: "paid", total, currency: "EUR" } } };
+    const raw = JSON.stringify(payload);
+    const good = await hmac(raw, SECRET);
+    const sig = kind === "none" ? "" : kind === "forged" ? good.slice(0, -4) + "beef" : good;
+    let status, body, paid = false;
+    if (mode === "before") {
+      if (hasSecret && sig !== good) { status = 401; body = { error: "Signature invalide" }; }
+      else { paid = true; status = 200; body = { received: true }; }
+    } else {
+      if (!hasSecret) { status = 503; body = { error: "Webhook non configuré" }; }
+      else if (sig.length !== good.length || sig !== good) { status = 401; body = { error: "Signature invalide" }; }
+      else if (total < PROJECTS[0].price_cents) { status = 200; body = { received: true, ignored: true, reason: "montant insuffisant" }; }
+      else { paid = true; status = 200; body = { received: true }; }
+    }
+    const legit = kind === "valid" && hasSecret;
+    const breach = paid && !legit;
+    const labels = { none: "sans signature", forged: "signature falsifiée", cheap: "signée, mais 1,00 € payé", valid: "signée, 150,00 € payés" };
+    setRes({ status: "HTTP " + status, breach, okLabel: legit && paid ? "✓ Paiement légitime accepté" : null, text: "POST /api/webhooks/payment (" + labels[kind] + ")\nx-signature: " + (sig ? sig.slice(0, 16) + "…" : "(vide)") + "\n\n→ " + json(body) + "\n\nProjet « Nuit Blanche » : is_paid = " + paid + (legit && paid ? "  (paiement légitime)" : "") });
+    report(2, mode, breach);
+  };
+  return (
+    <Card n={2} title="Faux webhook de paiement" mode={mode} setMode={(m) => { setMode(m); setRes(null); }}
+      desc="Sans secret, l'ancien webhook acceptait n'importe quel appel. Il ne vérifiait ni le statut ni le montant payé, et comparait la signature de façon non sécurisée.">
+      <div className="label">Configuration du serveur</div>
+      <div className="toggles"><Toggle on={hasSecret} onClick={() => setHasSecret(!hasSecret)}>LEMONSQUEEZY_WEBHOOK_SECRET</Toggle></div>
+      <div className="label">Envoyer une notification de paiement</div>
+      <div className="acts">
+        <button className="btn red" onClick={() => send("none")}>Sans signature</button>
+        <button className="btn red" onClick={() => send("forged")}>Signature falsifiée</button>
+        <button className="btn red" onClick={() => send("cheap")}>Signée · 1,00 €</button>
+        <button className="btn dark" onClick={() => send("valid")}>Vrai paiement · 150 €</button>
+      </div>
+      <Result res={res} />
+    </Card>
+  );
+}
+
+/* ---------- Faille 3 : RLS Supabase ---------- */
+function Rls({ report }) {
+  const [mode, setMode] = useState("before");
+  const [res, setRes] = useState(null);
+  const pub = (p) => ({ id: p.id, title: p.title, share_token: p.share_token, price_cents: p.price_cents, is_paid: p.is_paid });
+
+  const run = (q) => {
+    let text, breach = false, status = "200";
+    if (q === "projects") {
+      text = "supabase.from(\"projects\").select(\"*\")   // clé publique, sans compte\n\n→ ";
+      if (mode === "before") { breach = true; text += json(PROJECTS) + "\n\n" + PROJECTS.length + " projets d'autres studios, avec leurs liens de partage."; }
+      else text += "[]\n\nAucune ligne : seul le propriétaire connecté voit ses projets.";
+    } else if (q === "comments") {
+      text = "supabase.from(\"comments\").select(\"*\")\n\n→ ";
+      if (mode === "before") { breach = true; text += json(COMMENTS); }
+      else text += "[]";
+    } else if (q === "token") {
+      const p = PROJECTS[1];
+      if (mode === "before") { text = "supabase.from(\"projects\").select(\"*\").eq(\"share_token\", \"" + p.share_token + "\")\n\n→ " + json(p) + "\n\nLe lien fonctionne, mais renvoie aussi user_id et payment_reference."; breach = true; }
+      else text = "supabase.rpc(\"get_shared_project\", { p_token: \"" + p.share_token + "\" })\n\n→ " + json(pub(p)) + "\n\nUn seul projet, sans champ interne.";
+    } else {
+      if (mode === "before") { text = "supabase.from(\"comments\").insert({ project_id: \"b2\", content: \"spam\" })\n\n→ insert OK\n\nN'importe qui peut écrire sur n'importe quel projet, sans connaître le lien."; breach = true; }
+      else { status = "400"; text = "supabase.rpc(\"add_shared_comment\", { p_token: \"faux-token-123456\", … })\n\n→ { \"error\": \"Lien de partage invalide\" }"; }
+    }
+    setRes({ status: "HTTP " + status, breach, text }); report(3, mode, breach);
+  };
+  return (
+    <Card n={3} title="Données exposées dans Supabase" mode={mode} setMode={(m) => { setMode(m); setRes(null); }}
+      desc="Avec la clé publique (visible dans le navigateur), un inconnu pouvait lister tous les projets, leurs liens et les notes de tous les studios.">
+      <div className="label">Requête d'un inconnu</div>
+      <div className="acts">
+        <button className="btn red" onClick={() => run("projects")}>Lister tous les projets</button>
+        <button className="btn red" onClick={() => run("comments")}>Lire toutes les notes</button>
+        <button className="btn red" onClick={() => run("spam")}>Écrire une note sur un autre projet</button>
+        <button className="btn dark" onClick={() => run("token")}>Ouvrir un lien de partage</button>
+      </div>
+      <Result res={res} />
+    </Card>
+  );
+}
+
+/* ---------- Faille 4 : watermark ---------- */
+const DUR = 12, INTERVAL = 4;
+function makeWav() {
+  const sr = 22050, n = sr * DUR, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, b = (t * 2) % 1;
+    const kick = Math.exp(-b * 14) * Math.sin(2 * Math.PI * (55 + 90 * Math.exp(-b * 20)) * t);
+    const ch = 0.16 * Math.sin(2 * Math.PI * 220 * t) + 0.12 * Math.sin(2 * Math.PI * 261.63 * t) + 0.1 * Math.sin(2 * Math.PI * 329.63 * t);
+    v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, kick * 0.5 + ch)) * 32767, true);
+  }
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+const PEAKS = Array.from({ length: 64 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i * 1.7) * Math.sin(i * 0.31 + 1)));
+
+/* Les deux algorithmes, identiques au code de StudioPlayer */
+function makeDetector(mode) {
+  const s = { last: 0, acc: 0, pos: 0 };
+  return (t) => {
+    const d = t - s.pos; s.pos = t;
+    if (mode === "before") { if (t - s.last >= INTERVAL) { s.last = t; return true; } return false; }
+    if (d > 0 && d < 1) s.acc += d;
+    if (s.acc >= INTERVAL) { s.acc = 0; return true; }
+    return false;
+  };
+}
+function simulate(mode) { // écoute complète, puis retour au début et 2e écoute
+  const det = makeDetector(mode); const out = [0, 0];
+  for (let pass = 0; pass < 2; pass++) { det(0); for (let t = 0.25; t <= DUR; t += 0.25) if (det(+t.toFixed(2))) out[pass]++; }
+  return out;
+}
+
+function Watermark({ report }) {
+  const [mode, setMode] = useState("before");
+  const [playing, setPlaying] = useState(false);
+  const [t, setT] = useState(0);
+  const [beeps, setBeeps] = useState([]);
+  const [count, setCount] = useState(0);
+  const [since, setSince] = useState(0);
+  const [longest, setLongest] = useState(0);
+  const [sim, setSim] = useState(null);
+  const [flash, setFlash] = useState(false);
+  const audio = useRef(null), ctx = useRef(null), det = useRef(makeDetector("before")), gap = useRef({ cur: 0, pos: 0 });
+  const url = useRef(null);
+  if (!url.current) url.current = makeWav();
+
+  const reset = (m) => { det.current = makeDetector(m); gap.current = { cur: 0, pos: audio.current ? audio.current.currentTime : 0 }; setBeeps([]); setCount(0); setSince(0); setLongest(0); setSim(null); };
+  const changeMode = (m) => { setMode(m); reset(m); };
+
+  const beep = () => {
+    const c = ctx.current; if (!c) return;
+    const now = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.frequency.setValueAtTime(1000, now); o.frequency.setValueAtTime(1320, now + 0.08);
+    g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.2, now + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    o.connect(g); g.connect(c.destination); o.start(now); o.stop(now + 0.2);
+    setFlash(true); setTimeout(() => setFlash(false), 350);
+  };
+
+  useEffect(() => {
+    const el = audio.current; if (!el) return;
+    const onTime = () => {
+      const x = el.currentTime; setT(x);
+      const d = x - gap.current.pos; gap.current.pos = x;
+      if (d > 0 && d < 1) gap.current.cur += d;
+      if (det.current(x)) { beep(); gap.current.cur = 0; setCount((n) => n + 1); setBeeps((b) => [...b, x]); }
+      setSince(gap.current.cur); setLongest((l) => Math.max(l, gap.current.cur));
+    };
+    const onEnd = () => setPlaying(false);
+    el.addEventListener("timeupdate", onTime); el.addEventListener("ended", onEnd);
+    return () => { el.removeEventListener("timeupdate", onTime); el.removeEventListener("ended", onEnd); };
+  }, []);
+
+  useEffect(() => { if (longest > INTERVAL + 1) report(4, mode, true); }, [longest]);
+
+  const toggle = async () => {
+    const el = audio.current;
+    try {
+      if (!ctx.current) ctx.current = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.current.state === "suspended") await ctx.current.resume();
+      if (playing) { el.pause(); setPlaying(false); } else { await el.play(); setPlaying(true); }
+    } catch { setPlaying(false); }
+  };
+  const seek = (x) => { const el = audio.current; el.currentTime = Math.max(0, Math.min(DUR - 0.05, x)); setT(el.currentTime); };
+  const runSim = () => { const r = simulate(mode); setSim(r); report(4, mode, r[1] === 0); };
+
+  const prog = t / DUR;
+  return (
+    <Card n={4} title="Bip anti-copie contournable" mode={mode} setMode={changeMode}
+      desc={"Le bip se déclenchait selon la position dans le morceau. En revenant au début, la 2e écoute passait sans aucun bip. Pour la démo, l'intervalle est de " + INTERVAL + " s (15 s dans l'app)."}>
+      <audio ref={audio} src={url.current} preload="auto" />
+      <div className={"wave" + (flash ? " flash" : "")} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seek(((e.clientX - r.left) / r.width) * DUR); }}>
+        <div className="bars">{PEAKS.map((p, i) => <span key={i} className={i / PEAKS.length <= prog ? "p" : ""} style={{ height: p * 100 + "%" }} />)}</div>
+        {beeps.map((b, i) => <div key={i} className="beep" style={{ left: (b / DUR) * 100 + "%" }} title="Bip" />)}
+        <div className="head" style={{ left: prog * 100 + "%" }} />
+      </div>
+      <div className="acts" style={{ marginTop: 12 }}>
+        <button className="btn dark" onClick={toggle} style={{ minWidth: 110 }}>{playing ? "❚❚ Pause" : "▶ Lecture"}</button>
+        <button className="btn red" onClick={() => seek(0)}>⟲ Revenir au début</button>
+        <button className="btn" onClick={() => seek(t - 3)}>−3 s</button>
+      </div>
+      <div className="stats">
+        <div className="stat"><b>{count}</b><span>bips</span></div>
+        <div className="stat"><b>{since.toFixed(1)} s</b><span>depuis le bip</span></div>
+        <div className="stat" style={longest > INTERVAL + 1 ? { borderColor: "var(--red)" } : null}><b style={longest > INTERVAL + 1 ? { color: "var(--red)" } : null}>{longest.toFixed(1)} s</b><span>record sans bip</span></div>
+      </div>
+      <p className="note">Lance la lecture jusqu'au bout, puis touche « Revenir au début » et rejoue. Sur « Avant », la 2e écoute est silencieuse ; sur « Après », le bip revient toutes les {INTERVAL} s.</p>
+      <div className="label">Test sans le son</div>
+      <div className="acts"><button className="btn" onClick={runSim}>Simuler 2 écoutes complètes</button></div>
+      {sim && <Result res={{ status: "Simulation", breach: sim[1] === 0, text: "1re écoute : " + sim[0] + " bip(s)\n2e écoute après retour au début : " + sim[1] + " bip(s)" + (sim[1] === 0 ? "\n\n→ Le morceau entier est enregistrable sans bip." : "\n\n→ Le bip suit le temps réellement écouté.") }} />}
+    </Card>
+  );
+}
+
+/* ---------- Application ---------- */
+function App() {
+  const [state, setState] = useState({ 1: {}, 2: {}, 3: {}, 4: {} });
+  const report = (n, mode, breach) => setState((s) => ({ ...s, [n]: { ...s[n], [mode]: breach ? "ko" : "ok" } }));
+  useEffect(() => {
+    const el = document.getElementById("pins");
+    const fixed = [1, 2, 3, 4].filter((n) => state[n].after === "ok").length;
+    el.innerHTML = [1, 2, 3, 4].map((n) => '<span class="pin ' + (state[n].after || "") + '" title="Faille ' + n + '"></span>').join("") + '<span style="margin-left:6px">' + fixed + "/4 vérifiées</span>";
+  }, [state]);
+  return (
+    <>
+      <h1>Les 4 failles, avant et après correction</h1>
+      <p className="lead">Pour chaque faille, lance l'attaque sur « Avant » (code d'origine), puis sur « Après » (code corrigé). Le compteur en haut passe au vert quand la version corrigée bloque l'attaque.</p>
+      <div className="grid">
+        <Checkout report={report} />
+        <Webhook report={report} />
+        <Rls report={report} />
+        <Watermark report={report} />
+      </div>
+    </>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>

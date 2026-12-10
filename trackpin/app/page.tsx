@@ -13,9 +13,14 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
-import { TrackComment, TrackProject } from "@/lib/types";
+import { PreviewStatus, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import { extractPeaksFromFile, generateDeterministicPeaks } from "@/lib/audioUtils";
+import {
+  BrowserAudio,
+  createWatermarkedWavBlob,
+  extractPeaksFromFile,
+  generateDeterministicPeaks,
+} from "@/lib/audioUtils";
 
 const INITIAL_DEMO_PROJECT: TrackProject = {
   id: "demo-project-1",
@@ -91,6 +96,8 @@ export default function DashboardPage() {
   const [newPriceEur, setNewPriceEur] = useState(150);
   const [newFile, setNewFile] = useState<File | null>(null);
   const [creating, setCreating] = useState(false);
+  const [createStep, setCreateStep] = useState("");
+  const [createError, setCreateError] = useState("");
 
   const activeProject =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
@@ -106,6 +113,47 @@ export default function DashboardPage() {
     });
   }, []);
 
+  // Version vue par le créateur : original sans bip (lien signé, bucket privé) + écoute protégée
+  const mapOwnerVersion = async (v: Record<string, unknown>): Promise<ProjectVersion> => {
+    const filePath = String(v.file_path);
+    const previewPath = v.preview_path ? String(v.preview_path) : null;
+    const { data: signed } = await supabase!.storage
+      .from("audio-originals")
+      .createSignedUrl(filePath, 60 * 60);
+    return {
+      id: String(v.id),
+      project_id: String(v.project_id),
+      label: String(v.label),
+      file_path: filePath,
+      master_file_path: v.master_file_path ? String(v.master_file_path) : null,
+      preview_path: previewPath,
+      preview_status: (v.preview_status as PreviewStatus) || "pending",
+      preview_url: previewPath
+        ? supabase!.storage.from("audio-previews").getPublicUrl(previewPath).data.publicUrl
+        : undefined,
+      audio_url: signed?.signedUrl,
+      duration_seconds: Number(v.duration_seconds || 0),
+      lufs_integrated: Number(v.lufs_integrated || -14),
+      peaks: Array.isArray(v.peaks) ? (v.peaks as number[]) : [],
+    };
+  };
+
+  // Demande au serveur de (re)générer l'écoute protégée d'une version
+  const requestPreview = async (versionId: string): Promise<string | null> => {
+    const { data: session } = await supabase!.auth.getSession();
+    const res = await fetch("/api/previews", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.session?.access_token || ""}`,
+      },
+      body: JSON.stringify({ versionId }),
+    });
+    if (res.ok) return null;
+    const body = await res.json().catch(() => ({}));
+    return String(body.error || `erreur ${res.status}`);
+  };
+
   const loadUserProjects = async (userId: string) => {
     if (!supabase) return;
     const { data: rows } = await supabase
@@ -115,7 +163,7 @@ export default function DashboardPage() {
       .order("created_at", { ascending: false });
 
     if (rows && rows.length > 0) {
-      const mapped: TrackProject[] = rows.map((r) => ({
+      const mapped: TrackProject[] = await Promise.all(rows.map(async (r) => ({
         id: r.id,
         user_id: r.user_id,
         title: r.title,
@@ -126,26 +174,14 @@ export default function DashboardPage() {
         is_paid: r.is_paid,
         watermark_enabled: r.watermark_enabled,
         watermark_interval_sec: r.watermark_interval_sec,
-        versions: (r.project_versions || []).map((v: Record<string, unknown>) => {
-          const publicUrl = supabase!.storage
-            .from("audio-files")
-            .getPublicUrl(String(v.file_path)).data.publicUrl;
-          return {
-            id: String(v.id),
-            project_id: String(v.project_id),
-            label: String(v.label),
-            file_path: String(v.file_path),
-            master_file_path: v.master_file_path ? String(v.master_file_path) : null,
-            audio_url: publicUrl,
-            duration_seconds: Number(v.duration_seconds || 0),
-            lufs_integrated: Number(v.lufs_integrated || -14),
-            peaks: Array.isArray(v.peaks) ? (v.peaks as number[]) : [],
-          };
-        }),
+        versions: await Promise.all(
+          ((r.project_versions || []) as Record<string, unknown>[]).map(mapOwnerVersion)
+        ),
         comments: (r.comments || []) as TrackComment[],
-      }));
+      })));
       setProjects(mapped);
-      setSelectedProjectId(mapped[0].id);
+      // On garde le projet affiché s'il existe toujours
+      setSelectedProjectId((prev) => (mapped.some((p) => p.id === prev) ? prev : mapped[0].id));
     }
   };
 
@@ -178,17 +214,24 @@ export default function DashboardPage() {
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
+    setCreateError("");
     setCreating(true);
 
     try {
       let peaks = generateDeterministicPeaks(newTitle, 130);
       let duration = 12;
       let localUrl: string | undefined = undefined;
+      let decoded: BrowserAudio | null = null;
 
       if (newFile) {
+        if (!/\.(wav|mp3)$/i.test(newFile.name)) {
+          setCreateError("Format non pris en charge : importez un fichier WAV ou MP3.");
+          return;
+        }
         const extracted = await extractPeaksFromFile(newFile, 130);
         peaks = extracted.peaks;
         duration = extracted.duration;
+        decoded = extracted.audio;
         localUrl = URL.createObjectURL(newFile);
       }
 
@@ -209,21 +252,54 @@ export default function DashboardPage() {
             .single();
 
           if (!error && created) {
-            let filePath = "demo.wav";
-            if (newFile) {
-              filePath = `${userId}/${created.id}/${Date.now()}_${newFile.name}`;
-              await supabase.storage.from("audio-files").upload(filePath, newFile);
+            if (!newFile) {
+              setCreateError("Ajoutez un fichier audio pour créer le projet en ligne.");
+              await supabase.from("projects").delete().eq("id", created.id);
+              return;
             }
 
-            await supabase.from("project_versions").insert({
-              project_id: created.id,
-              label: "V1 · Mix",
-              file_path: filePath,
-              duration_seconds: duration,
-              peaks,
-            });
+            // 1. L'original part dans le bucket PRIVÉ (jamais accessible directement au client)
+            const safeName = newFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+            const filePath = `${userId}/${created.id}/${Date.now()}_${safeName}`;
+            setCreateStep("Envoi du fichier original…");
+            const { error: uploadError } = await supabase.storage
+              .from("audio-originals")
+              .upload(filePath, newFile, { contentType: newFile.type || undefined });
+            if (uploadError) {
+              setCreateError(`Échec de l'envoi : ${uploadError.message}`);
+              await supabase.from("projects").delete().eq("id", created.id);
+              return;
+            }
+
+            const watermark = newPriceEur > 0;
+            const { data: version } = await supabase
+              .from("project_versions")
+              .insert({
+                project_id: created.id,
+                label: "V1 · Mix",
+                file_path: filePath,
+                duration_seconds: duration,
+                peaks,
+                preview_status: watermark ? "pending" : "none",
+              })
+              .select("id")
+              .single();
+
+            // 2. Le serveur génère l'écoute protégée (bip incrusté dans un MP3)
+            let previewFailed = false;
+            if (version && watermark) {
+              setCreateStep("Création de l'écoute protégée (bip incrusté)…");
+              const previewError = await requestPreview(version.id);
+              if (previewError) {
+                previewFailed = true;
+                setCreateError(
+                  `Projet créé, mais l'écoute protégée a échoué : ${previewError}. Utilisez « Régénérer l'écoute protégée » dans le coffret.`
+                );
+              }
+            }
 
             await loadUserProjects(userId);
+            if (previewFailed) return; // la modale reste ouverte pour afficher l'erreur
             setShowNewModal(false);
             setNewTitle("");
             setNewFile(null);
@@ -250,6 +326,10 @@ export default function DashboardPage() {
             label: "V1 · Mix",
             file_path: newFile?.name || "mix.wav",
             audio_url: localUrl,
+            preview_url:
+              decoded && newPriceEur > 0
+                ? URL.createObjectURL(createWatermarkedWavBlob(decoded, 15))
+                : undefined,
             duration_seconds: duration,
             lufs_integrated: -14,
             peaks,
@@ -265,6 +345,7 @@ export default function DashboardPage() {
       setNewFile(null);
     } finally {
       setCreating(false);
+      setCreateStep("");
     }
   };
 
@@ -318,6 +399,72 @@ export default function DashboardPage() {
     );
   };
 
+  const handleRegeneratePreview = async (intervalSec: number) => {
+    const project = activeProject;
+    const isReal =
+      isSupabaseConfigured && supabase && !project.id.startsWith("demo") && !project.id.startsWith("local");
+
+    if (!isReal) {
+      // Mode Démo : le bip est regravé dans le navigateur avec le même algorithme que le serveur
+      const versions = await Promise.all(
+        project.versions.map(async (v) => {
+          if (!v.audio_url) return v; // morceau de démo : le lecteur le régénère lui-même
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          const ctx = new AudioCtx();
+          try {
+            const decoded = await ctx.decodeAudioData(await (await fetch(v.audio_url)).arrayBuffer());
+            const channels = Array.from({ length: Math.min(2, decoded.numberOfChannels) }, (_, c) =>
+              Float32Array.from(decoded.getChannelData(c))
+            );
+            if (v.preview_url) URL.revokeObjectURL(v.preview_url);
+            const blob = createWatermarkedWavBlob({ channels, sampleRate: decoded.sampleRate }, intervalSec);
+            return { ...v, preview_url: URL.createObjectURL(blob) };
+          } finally {
+            await ctx.close();
+          }
+        })
+      );
+      setProjects((prev) =>
+        prev.map((p) => (p.id === project.id ? { ...p, watermark_interval_sec: intervalSec, versions } : p))
+      );
+      return;
+    }
+
+    // 1. Nouvel intervalle enregistré (le créateur est propriétaire du projet)
+    const { error } = await supabase!
+      .from("projects")
+      .update({ watermark_interval_sec: intervalSec })
+      .eq("id", project.id);
+    if (error) throw new Error(`Impossible d'enregistrer l'intervalle : ${error.message}`);
+
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === project.id
+          ? {
+              ...p,
+              watermark_interval_sec: intervalSec,
+              versions: p.versions.map((v) => ({ ...v, preview_status: "processing" as const })),
+            }
+          : p
+      )
+    );
+
+    // 2. Une nouvelle copie avec bip par version, l'une après l'autre
+    const failures: string[] = [];
+    for (const v of project.versions) {
+      const err = await requestPreview(v.id);
+      if (err) failures.push(`${v.label} : ${err}`);
+    }
+
+    // 3. Rechargement pour récupérer les nouvelles URLs (nouveau nom de fichier = pas de cache)
+    const { data: userData } = await supabase!.auth.getUser();
+    if (userData.user) await loadUserProjects(userData.user.id);
+
+    if (failures.length) throw new Error(`Échec pour ${failures.join(" · ")}`);
+  };
+
   const handleUnlockPayment = async () => {
     const res = await fetch("/api/checkout", {
       method: "POST",
@@ -327,15 +474,24 @@ export default function DashboardPage() {
         shareToken: activeProject.share_token,
       }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (data.checkoutUrl) {
       window.location.href = data.checkoutUrl;
       return;
     }
-    // Déblocage instantané en mode simulation/test
-    setProjects((prev) =>
-      prev.map((p) => (p.id === activeProject.id ? { ...p, is_paid: true } : p))
-    );
+    if (!res.ok || !data.unlocked) {
+      alert(data.error || "Le paiement n'a pas pu démarrer.");
+      return;
+    }
+    if (data.demo || activeProject.id.startsWith("demo") || activeProject.id.startsWith("local")) {
+      setProjects((prev) =>
+        prev.map((p) => (p.id === activeProject.id ? { ...p, is_paid: true } : p))
+      );
+      return;
+    }
+    // Projet réel : on recharge depuis Supabase pour afficher le vrai statut de paiement.
+    const { data: userData } = await supabase!.auth.getUser();
+    if (userData.user) await loadUserProjects(userData.user.id);
   };
 
   const copyShareUrl = () => {
@@ -490,6 +646,7 @@ export default function DashboardPage() {
           onAddComment={handleAddComment}
           onToggleResolve={handleToggleResolve}
           onUnlockPayment={handleUnlockPayment}
+          onRegeneratePreview={handleRegeneratePreview}
         />
 
         {userEmail && supabase && (
@@ -564,24 +721,30 @@ export default function DashboardPage() {
 
               <div>
                 <label className="block text-xs font-medium text-ink mb-1">
-                  Fichier audio (MP3 / WAV)
+                  Fichier audio (WAV ou MP3)
                 </label>
                 <label className="flex items-center justify-center gap-2 p-4 rounded-xl bg-alabaster border border-dashed border-stone cursor-pointer hover:border-ink/40 text-xs text-muted">
                   <Upload className="w-4 h-4 text-vermilion" />
                   <span>{newFile ? newFile.name : "Sélectionner un fichier audio"}</span>
                   <input
                     type="file"
-                    accept="audio/*"
+                    accept=".wav,.mp3,audio/wav,audio/mpeg"
                     className="hidden"
                     onChange={(e) => setNewFile(e.target.files?.[0] || null)}
                   />
                 </label>
               </div>
 
+              {createError && (
+                <p className="text-xs text-vermilion bg-orange-50 border border-orange-200 rounded-xl px-3 py-2">
+                  {createError}
+                </p>
+              )}
+
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowNewModal(false)}
+                  onClick={() => { setShowNewModal(false); setCreateError(""); }}
                   className="px-4 py-2 rounded-xl border border-stone text-xs font-medium text-muted hover:text-ink"
                 >
                   Annuler
@@ -591,7 +754,7 @@ export default function DashboardPage() {
                   disabled={creating}
                   className="px-4 py-2 rounded-xl bg-vermilion text-white text-xs font-semibold hover:opacity-95"
                 >
-                  {creating ? "Création..." : "Créer le studio"}
+                  {creating ? createStep || "Création..." : "Créer le studio"}
                 </button>
               </div>
             </form>

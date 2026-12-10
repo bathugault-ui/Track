@@ -23,26 +23,32 @@ export async function GET(
     });
   }
 
-  const { data: project } = await supabase
-    .from("projects")
-    .select("id, title, bpm")
-    .eq("share_token", token)
-    .single();
+  // Lecture par token uniquement, via la fonction sécurisée (aucun accès direct aux tables)
+  const { data: project } = await supabase.rpc("get_shared_project", { p_token: token });
 
   if (!project) {
     return NextResponse.json({ error: "Token invalide" }, { status: 404 });
   }
 
-  const { data: comments } = await supabase
-    .from("comments")
-    .select("timestamp_sec, author_name, category, content, resolved")
-    .eq("project_id", project.id)
-    .eq("resolved", false)
-    .order("timestamp_sec", { ascending: true });
+  const markers = ((project.comments || []) as Array<{
+    timestamp_sec: number;
+    author_name: string;
+    category: string;
+    content: string;
+    resolved: boolean;
+  }>)
+    .filter((c) => !c.resolved)
+    .map(({ timestamp_sec, author_name, category, content, resolved }) => ({
+      timestamp_sec,
+      author_name,
+      category,
+      content,
+      resolved,
+    }));
 
   return NextResponse.json({
     title: project.title,
     bpm: project.bpm,
-    markers: comments || [],
+    markers,
   });
 }

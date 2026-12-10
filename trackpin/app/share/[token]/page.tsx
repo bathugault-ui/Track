@@ -4,9 +4,50 @@ import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Disc3 } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
-import { TrackComment, TrackProject } from "@/lib/types";
+import { ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { generateDeterministicPeaks } from "@/lib/audioUtils";
+
+type SharedVersionRow = Omit<ProjectVersion, "audio_url" | "preview_url" | "file_path">;
+type SharedProjectRow = Omit<TrackProject, "versions" | "comments"> & {
+  versions: SharedVersionRow[];
+  comments: TrackComment[];
+};
+
+/**
+ * Le client reçoit toujours l'écoute protégée (bip incrusté, URL publique).
+ * L'original sans bip n'est demandé à /api/stream que si le serveur l'autorise
+ * (coffret réglé, gratuit ou watermark désactivé) ; sinon il n'est jamais chargé.
+ */
+async function mapSharedProject(data: SharedProjectRow): Promise<TrackProject> {
+  const cleanAllowed = !(data.price_cents > 0 && !data.is_paid && data.watermark_enabled);
+
+  const versions = await Promise.all(
+    (data.versions || []).map(async (v): Promise<ProjectVersion> => {
+      let audioUrl: string | undefined;
+      if (cleanAllowed) {
+        const res = await fetch(
+          `/api/stream/${encodeURIComponent(data.share_token)}?version=${encodeURIComponent(v.id)}`
+        );
+        if (res.ok) audioUrl = (await res.json()).url;
+      }
+      return {
+        ...v,
+        file_path: "",
+        preview_status: v.preview_status || "pending",
+        preview_url: v.preview_path
+          ? supabase!.storage.from("audio-previews").getPublicUrl(v.preview_path).data.publicUrl
+          : undefined,
+        audio_url: audioUrl,
+        duration_seconds: Number(v.duration_seconds || 0),
+        lufs_integrated: Number(v.lufs_integrated || -14),
+        peaks: Array.isArray(v.peaks) ? v.peaks : [],
+      };
+    })
+  );
+
+  return { ...data, bpm: Number(data.bpm), versions, comments: data.comments || [] };
+}
 
 export default function ShareClientPage() {
   const params = useParams<{ token: string }>();
@@ -18,38 +59,10 @@ export default function ShareClientPage() {
   useEffect(() => {
     const loadProject = async () => {
       if (isSupabaseConfigured && supabase) {
-        const { data } = await supabase
-          .from("projects")
-          .select("*, project_versions(*), comments(*)")
-          .eq("share_token", token)
-          .single();
-
+        // Accès par token uniquement (fonction sécurisée côté Supabase)
+        const { data } = await supabase.rpc("get_shared_project", { p_token: token });
         if (data) {
-          setProject({
-            id: data.id,
-            title: data.title,
-            bpm: Number(data.bpm),
-            share_token: data.share_token,
-            price_cents: data.price_cents,
-            currency: data.currency,
-            is_paid: data.is_paid,
-            watermark_enabled: data.watermark_enabled,
-            watermark_interval_sec: data.watermark_interval_sec,
-            versions: (data.project_versions || []).map((v: Record<string, unknown>) => ({
-              id: String(v.id),
-              project_id: String(v.project_id),
-              label: String(v.label),
-              file_path: String(v.file_path),
-              master_file_path: v.master_file_path ? String(v.master_file_path) : null,
-              audio_url: supabase!.storage
-                .from("audio-files")
-                .getPublicUrl(String(v.file_path)).data.publicUrl,
-              duration_seconds: Number(v.duration_seconds || 0),
-              lufs_integrated: Number(v.lufs_integrated || -14),
-              peaks: Array.isArray(v.peaks) ? (v.peaks as number[]) : [],
-            })),
-            comments: (data.comments || []) as TrackComment[],
-          });
+          setProject(await mapSharedProject(data));
           setLoading(false);
           return;
         }
@@ -88,18 +101,20 @@ export default function ShareClientPage() {
   const handleAddComment = async (newComment: Omit<TrackComment, "id">) => {
     if (!project) return;
     if (isSupabaseConfigured && supabase && project.id !== "shared-demo") {
-      const { data } = await supabase
-        .from("comments")
-        .insert(newComment)
-        .select()
-        .single();
-      if (data) {
-        setProject({
-          ...project,
-          comments: [...project.comments, data as TrackComment],
-        });
+      const { data, error } = await supabase.rpc("add_shared_comment", {
+        p_token: token,
+        p_version_label: newComment.version_label,
+        p_author_name: newComment.author_name,
+        p_timestamp_sec: newComment.timestamp_sec,
+        p_category: newComment.category,
+        p_content: newComment.content,
+      });
+      if (error || !data) {
+        alert("La note n'a pas pu être enregistrée. Vérifiez votre nom et votre message.");
         return;
       }
+      setProject({ ...project, comments: [...project.comments, data as TrackComment] });
+      return;
     }
     setProject({
       ...project,
@@ -117,12 +132,22 @@ export default function ShareClientPage() {
         shareToken: project.share_token,
       }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (data.checkoutUrl) {
       window.location.href = data.checkoutUrl;
       return;
     }
-    setProject({ ...project, is_paid: true });
+    if (!res.ok || !data.unlocked) {
+      alert(data.error || "Le paiement n'a pas pu démarrer.");
+      return;
+    }
+    if (data.demo) {
+      setProject({ ...project, is_paid: true });
+      return;
+    }
+    // Projet réel : on relit l'état de paiement depuis le serveur au lieu de le supposer.
+    const { data: fresh } = await supabase!.rpc("get_shared_project", { p_token: token });
+    if (fresh) setProject(await mapSharedProject(fresh));
   };
 
   if (loading || !project) {
