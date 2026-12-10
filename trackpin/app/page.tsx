@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 
 /* Liens d'action : un seul endroit à modifier */
 const SIGNUP_HREF = "/studio";
-const LOGIN_HREF = "/studio";
+const LOGIN_HREF = "/studio?connexion";
 const DEMO_CLIENT_HREF = "/share/demo";
 
 const WAVE = [

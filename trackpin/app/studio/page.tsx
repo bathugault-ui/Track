@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Disc3,
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
 import CreatorDashboard from "@/components/CreatorDashboard";
+import AuthScreen from "@/components/AuthScreen";
 import StudioSettings, { type StudioSavePayload } from "@/components/StudioSettings";
 import { StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
@@ -222,11 +223,15 @@ const OTHER_DEMO_PROJECTS: TrackProject[] = [
 
 export default function DashboardPage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [authEmail, setAuthEmail] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
-  const [authMessage, setAuthMessage] = useState("");
+  // Connexion : en démo (pas de base), le formulaire ouvre le studio d'essai
+  const [authChecked, setAuthChecked] = useState(!isSupabaseConfigured);
+  const [demoEntered, setDemoEntered] = useState(false);
+  const [recovery, setRecovery] = useState(false);
+  const signedInUserRef = useRef<string | null>(null);
 
-  const [projects, setProjects] = useState<TrackProject[]>([INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS]);
+  const [projects, setProjects] = useState<TrackProject[]>(
+    isSupabaseConfigured ? [] : [INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS]
+  );
   const [view, setView] = useState<"dashboard" | "project">("dashboard");
   const [studio, setStudio] = useState<StudioBrand>({
     name: "Studio Lumen",
@@ -275,16 +280,47 @@ export default function DashboardPage() {
     window.scrollTo({ top: 0 });
   };
 
+  const handleSignedIn = (user: { id: string; email: string | null }) => {
+    if (signedInUserRef.current === user.id) return;
+    signedInUserRef.current = user.id;
+    setUserEmail(user.email || "");
+    setView("dashboard");
+    loadUserProjects(user.id);
+    loadStudio(user.id, user.email);
+  };
+
+  const handleSignOut = async () => {
+    await supabase?.auth.signOut();
+    signedInUserRef.current = null;
+    setUserEmail(null);
+    setProjects([]);
+    setView("dashboard");
+  };
+
+  const handleDemoEnter = (studioName: string) => {
+    if (studioName) setStudio((prev) => ({ ...prev, name: studioName, tagline: null, logo_url: null }));
+    setDemoEntered(true);
+    window.scrollTo({ top: 0 });
+  };
+
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
 
-    supabase.auth.getUser().then(({ data }) => {
-      if (data.user?.email) {
-        setUserEmail(data.user.email);
-        loadUserProjects(data.user.id);
-        loadStudio(data.user.id, data.user.email);
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user) handleSignedIn({ id: data.session.user.id, email: data.session.user.email ?? null });
+      setAuthChecked(true);
+    });
+    // Lien de confirmation, de connexion ou « mot de passe oublié » ouvert depuis l'e-mail
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") setRecovery(true);
+      else if (event === "SIGNED_IN" && session?.user) handleSignedIn({ id: session.user.id, email: session.user.email ?? null });
+      else if (event === "SIGNED_OUT") {
+        signedInUserRef.current = null;
+        setUserEmail(null);
       }
     });
+    return () => sub.subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Version vue par le créateur : original sans bip (lien signé, bucket privé) + écoute protégée
@@ -434,51 +470,6 @@ export default function DashboardPage() {
     }
     await loadStudio(userId, userEmail);
     setStatusMessage("Page client mise à jour.");
-  };
-
-  const handleAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!supabase) return;
-    setAuthMessage("");
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: authEmail,
-      password: authPassword,
-    });
-    if (error) {
-      if (/not confirmed/i.test(error.message)) {
-        setAuthMessage("Confirmez d'abord votre adresse : ouvrez le lien reçu par e-mail, puis reconnectez-vous.");
-        return;
-      }
-      const signUp = await supabase.auth.signUp({
-        email: authEmail,
-        password: authPassword,
-        options: { emailRedirectTo: `${window.location.origin}/studio` },
-      });
-      if (signUp.error) {
-        setAuthMessage(
-          /password/i.test(signUp.error.message)
-            ? "Mot de passe trop court : 6 caractères minimum."
-            : signUp.error.message
-        );
-      } else if (signUp.data.user && signUp.data.user.identities?.length === 0) {
-        // Supabase répond ainsi quand l'adresse a déjà un compte : c'est donc le mot de passe qui est faux
-        setAuthMessage("Mot de passe incorrect pour ce compte.");
-      } else if (signUp.data.session) {
-        setUserEmail(signUp.data.user?.email || null);
-        if (signUp.data.user) {
-          loadUserProjects(signUp.data.user.id);
-          loadStudio(signUp.data.user.id, signUp.data.user.email);
-        }
-      } else {
-        setAuthMessage("Compte créé ! Ouvrez le lien de confirmation reçu par e-mail, puis connectez-vous.");
-      }
-      return;
-    }
-    if (data.user) {
-      setUserEmail(data.user.email || null);
-      loadUserProjects(data.user.id);
-      loadStudio(data.user.id, data.user.email);
-    }
   };
 
   const handleCreateProject = async (e: React.FormEvent) => {
@@ -945,6 +936,26 @@ export default function DashboardPage() {
       ? "Gratuit"
       : new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(cents / 100);
 
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen grid place-items-center" role="status">
+        <p className="text-base text-muted">Chargement de votre studio…</p>
+      </div>
+    );
+  }
+
+  if (recovery || (isSupabaseConfigured ? !userEmail : !demoEntered)) {
+    return (
+      <AuthScreen
+        demo={!isSupabaseConfigured}
+        recovery={recovery}
+        onSignedIn={handleSignedIn}
+        onDemoEnter={handleDemoEnter}
+        onRecoveryDone={() => setRecovery(false)}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
       <a
@@ -1033,56 +1044,6 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      {isSupabaseConfigured && !userEmail && (
-        <div className="bg-white border-b border-stone">
-          <form
-            onSubmit={handleAuth}
-            className="max-w-6xl mx-auto px-4 sm:px-6 py-4 grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
-          >
-            <p className="flex items-center gap-2 text-sm text-ink sm:pb-3">
-              <ShieldCheck className="w-5 h-5 text-vermilionDeep shrink-0" aria-hidden="true" />
-              Connectez-vous pour sauvegarder vos projets.
-            </p>
-            <div>
-              <label htmlFor="auth-email" className="block text-sm font-semibold text-ink mb-1">
-                Email
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                required
-                autoComplete="email"
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong"
-              />
-            </div>
-            <div>
-              <label htmlFor="auth-password" className="block text-sm font-semibold text-ink mb-1">
-                Mot de passe
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong"
-              />
-            </div>
-            <button type="submit" className="min-h-[48px] px-5 rounded-xl bg-vermilionDeep text-white text-sm font-bold hover:bg-vermilionInk transition">
-              Connexion / Inscription
-            </button>
-            {authMessage && (
-              <p role="alert" className="sm:col-span-4 text-sm text-vermilionInk">
-                {authMessage}
-              </p>
-            )}
-          </form>
-        </div>
-      )}
-
       <main id="contenu" className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
         {view === "dashboard" || !activeProject ? (
           <CreatorDashboard
@@ -1143,10 +1104,7 @@ export default function DashboardPage() {
           <div className="mt-8 flex justify-end">
             <button
               type="button"
-              onClick={async () => {
-                await supabase!.auth.signOut();
-                setUserEmail(null);
-              }}
+              onClick={handleSignOut}
               className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-sm text-muted hover:text-ink"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" /> Se déconnecter ({userEmail})

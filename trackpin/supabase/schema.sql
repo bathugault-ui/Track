@@ -41,8 +41,14 @@ create policy "Mise à jour profil par propriétaire"
 create or replace function public.handle_new_user()
 returns trigger as $$
 begin
-  insert into public.profiles (id, email, full_name)
-  values (new.id, new.email, split_part(new.email, '@', 1))
+  insert into public.profiles (id, email, full_name, studio_name)
+  values (
+    new.id,
+    new.email,
+    split_part(new.email, '@', 1),
+    -- Nom du studio saisi à l'inscription (facultatif)
+    nullif(left(trim(coalesce(new.raw_user_meta_data->>'studio_name', '')), 60), '')
+  )
   on conflict (id) do nothing;
   return new;
 end;
