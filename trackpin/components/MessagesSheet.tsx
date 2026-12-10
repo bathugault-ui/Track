@@ -206,7 +206,7 @@ export default function MessagesSheet({
             type="button"
             onClick={onClose}
             aria-label="Fermer la conversation"
-            className="w-11 h-11 -mr-2 shrink-0 grid place-items-center rounded-xl text-muted hover:text-ink hover:bg-alabaster"
+            className="w-11 h-11 -mr-2 shrink-0 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-alabaster"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Disc3, Eye, EyeOff, Info, MailCheck } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Info, MailCheck } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import { supabase } from "@/lib/supabase";
 import { ROUTES } from "@/lib/routes";
@@ -152,17 +152,14 @@ export default function AuthScreen({ demo, initialMode = "signup", recovery, onS
     <div className="min-h-screen flex flex-col">
       <header className="max-w-md w-full mx-auto px-4 pt-6 flex items-center justify-between">
         <Link href="/" className="inline-flex items-center gap-2.5 min-h-[44px]" aria-label="TrackPin, retour à l’accueil">
-          <span className="w-10 h-10 rounded-2xl bg-vermilion text-white grid place-items-center" aria-hidden="true">
-            <Disc3 className="w-5 h-5" />
-          </span>
-          <span className="font-bold text-lg text-ink">TrackPin</span>
+          <span className="font-display uppercase text-[1.7rem] leading-none text-ink">TrackPin</span>
         </Link>
         <ThemeToggle />
       </header>
 
       <main id="contenu" className="flex-1 max-w-md w-full mx-auto px-4 py-6">
         {(mode === "signup" || mode === "login") && (
-          <div role="group" aria-label="Choisir" className="flex bg-surface p-1 rounded-xl border border-stone mb-5">
+          <div role="group" aria-label="Choisir" className="flex bg-surface p-1 rounded-full border border-stone mb-5">
             {(
               [
                 ["signup", "Créer un compte"],
@@ -174,7 +171,7 @@ export default function AuthScreen({ demo, initialMode = "signup", recovery, onS
                 type="button"
                 aria-pressed={mode === m}
                 onClick={() => switchMode(m)}
-                className={`flex-1 min-h-[44px] px-3 rounded-lg text-sm font-semibold transition ${mode === m ? "bg-ink text-onInk" : "text-muted hover:text-ink"}`}
+                className={`flex-1 min-h-[44px] px-3 rounded-full text-sm font-semibold transition ${mode === m ? "bg-ink text-onInk" : "text-muted hover:text-ink"}`}
               >
                 {label}
               </button>
@@ -183,7 +180,7 @@ export default function AuthScreen({ demo, initialMode = "signup", recovery, onS
         )}
 
         <section aria-labelledby="auth-title" className="bg-surface border border-stone rounded-2xl p-5 sm:p-7">
-          <h1 id="auth-title" className="text-2xl font-extrabold text-ink tracking-tight">
+          <h1 id="auth-title" className="font-display uppercase text-4xl leading-[0.95] text-ink tracking-tight">
             {title}
           </h1>
           <p className="mt-1 text-sm text-muted">{subtitle}</p>
@@ -206,7 +203,7 @@ export default function AuthScreen({ demo, initialMode = "signup", recovery, onS
                   ? `Si un compte existe pour ${email}, un lien pour changer de mot de passe vient d’être envoyé.`
                   : `Un lien de confirmation a été envoyé à ${email}. Ouvrez-le pour activer votre studio (pensez aux indésirables).`}
               </p>
-              <button type="button" onClick={() => switchMode("login")} className="mt-3 min-h-[44px] px-4 rounded-xl bg-surface border border-emerald-300 text-sm font-semibold text-emerald-900">
+              <button type="button" onClick={() => switchMode("login")} className="mt-3 min-h-[44px] px-4 rounded-full bg-surface border border-emerald-300 text-sm font-semibold text-emerald-900">
                 Aller à la connexion
               </button>
             </div>
@@ -281,7 +278,7 @@ export default function AuthScreen({ demo, initialMode = "signup", recovery, onS
                 </div>
               )}
 
-              <button type="submit" disabled={busy} className="min-h-[52px] px-6 rounded-xl bg-vermilionDeep text-white text-base font-bold hover:bg-vermilionInk disabled:opacity-60">
+              <button type="submit" disabled={busy} className="min-h-[52px] px-6 rounded-full bg-pop text-jet text-base font-bold hover:bg-popSoft disabled:opacity-60">
                 {busy
                   ? "Un instant…"
                   : mode === "signup"

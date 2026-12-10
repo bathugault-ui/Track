@@ -113,7 +113,7 @@ export default function AlertSettings({ open, onClose, prefs, accountEmail, onSa
                     onClick={() => setPreviewKind(previewKind === k ? null : k)}
                     aria-pressed={previewKind === k}
                     aria-label={`Voir l’e-mail « ${STUDIO_ALERT_LABELS[k].label} »`}
-                    className={`w-11 h-11 shrink-0 grid place-items-center rounded-xl hover:bg-alabaster ${previewKind === k ? "text-ink bg-alabaster" : "text-muted"}`}
+                    className={`w-11 h-11 shrink-0 grid place-items-center rounded-full hover:bg-alabaster ${previewKind === k ? "text-ink bg-alabaster" : "text-muted"}`}
                   >
                     <Eye className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -189,13 +189,13 @@ export default function AlertSettings({ open, onClose, prefs, accountEmail, onSa
         )}
 
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="min-h-[44px] px-4 rounded-xl text-sm font-semibold text-muted hover:text-ink">
+          <button type="button" onClick={onClose} className="min-h-[44px] px-4 rounded-full text-sm font-semibold text-muted hover:text-ink">
             Annuler
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[44px] px-5 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-60"
+            className="min-h-[44px] px-5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-60"
           >
             {saving ? "Enregistrement…" : "Enregistrer"}
           </button>

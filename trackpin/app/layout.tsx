@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Anton, Instrument_Serif, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 
@@ -15,6 +15,10 @@ const jetbrainsMono = JetBrains_Mono({
   weight: ["400", "500", "600"],
 });
 
+// Titres condensés en capitales et texte d'accompagnement à empattements (style « planche éditoriale »)
+const anton = Anton({ subsets: ["latin"], weight: "400", variable: "--font-display" });
+const instrumentSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif" });
+
 export const metadata: Metadata = {
   title: "TrackPin — Studio de Review Audio & Livraison Pay-to-Unlock",
   description:
@@ -27,7 +31,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fr" data-theme="dark" suppressHydrationWarning className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}>
+    <html lang="fr" data-theme="dark" suppressHydrationWarning className={`${plusJakarta.variable} ${jetbrainsMono.variable} ${anton.variable} ${instrumentSerif.variable}`}>
       <head>
         {/* Applique le thème choisi avant l'affichage (pas de flash clair/sombre) */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

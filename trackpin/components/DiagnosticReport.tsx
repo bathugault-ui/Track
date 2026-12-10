@@ -50,7 +50,7 @@ export default function DiagnosticReport({
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          className="mt-4 inline-flex items-center gap-2 min-h-[48px] px-5 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-60"
+          className="mt-4 inline-flex items-center gap-2 min-h-[48px] px-5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-60"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           {loading ? "Vérification…" : "Relancer la vérification"}

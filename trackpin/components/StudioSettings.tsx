@@ -184,7 +184,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
               );
             })}
             <label
-              className={`relative min-h-[48px] px-3 rounded-xl cursor-pointer flex items-center gap-2 border-2 text-sm font-semibold text-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink ${
+              className={`relative min-h-[48px] px-3 rounded-full cursor-pointer flex items-center gap-2 border-2 text-sm font-semibold text-ink has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink ${
                 !isPreset ? "border-ink" : "border-stone"
               }`}
             >
@@ -202,7 +202,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
             Logo <span className="font-normal text-muted">(facultatif)</span>
           </span>
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl border border-stoneStrong bg-surface text-sm font-semibold text-ink cursor-pointer hover:bg-alabaster has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
+            <label className="inline-flex items-center gap-2 min-h-[48px] px-4 rounded-full border border-stoneStrong bg-surface text-sm font-semibold text-ink cursor-pointer hover:bg-alabaster has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
               <ImagePlus className="w-4 h-4" aria-hidden="true" />
               {logoPreview ? "Changer le logo" : "Choisir une image"}
               <input
@@ -223,7 +223,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
                   setLogo("remove");
                   setLogoPreview(null);
                 }}
-                className="inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl text-sm font-semibold text-muted hover:text-ink"
+                className="inline-flex items-center gap-2 min-h-[48px] px-4 rounded-full text-sm font-semibold text-muted hover:text-ink"
               >
                 <Trash2 className="w-4 h-4" aria-hidden="true" /> Retirer
               </button>
@@ -239,10 +239,10 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
         )}
 
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-          <button type="button" onClick={onClose} className="min-h-[48px] px-5 rounded-xl border border-stone text-sm font-semibold text-ink">
+          <button type="button" onClick={onClose} className="min-h-[48px] px-5 rounded-full border border-stone text-sm font-semibold text-ink">
             Annuler
           </button>
-          <button type="submit" disabled={saving} className="min-h-[48px] px-6 rounded-xl bg-ink text-onInk text-sm font-bold hover:bg-ink/90 disabled:opacity-60">
+          <button type="submit" disabled={saving} className="min-h-[48px] px-6 rounded-full bg-ink text-onInk text-sm font-bold hover:bg-ink/90 disabled:opacity-60">
             {saving ? "Enregistrement…" : "Enregistrer"}
           </button>
         </div>

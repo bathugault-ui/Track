@@ -105,7 +105,7 @@ function Switch({ checked, onChange, label, hint }: { checked: boolean; onChange
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex items-center justify-between gap-3 w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stone text-left hover:border-stoneStrong transition"
+      className="flex items-center justify-between gap-3 w-full min-h-[48px] px-3.5 rounded-full bg-surface border border-stone text-left hover:border-stoneStrong transition"
     >
       <span>
         <span className="block text-sm font-semibold text-ink">{label}</span>
@@ -854,7 +854,7 @@ export default function StudioPlayer({
             <button
               type="button"
               onClick={() => handleSwitchVersion(project.versions.length - 1)}
-              className="min-h-[44px] px-3 rounded-xl border border-stone text-sm font-semibold text-ink hover:border-stoneStrong"
+              className="min-h-[44px] px-3 rounded-full border border-stone text-sm font-semibold text-ink hover:border-stoneStrong"
             >
               Écouter cette version
             </button>
@@ -864,7 +864,7 @@ export default function StudioPlayer({
 
       {/* Lecteur */}
       <section aria-labelledby="track-title" className="bg-surface border border-stone rounded-2xl p-4 sm:p-6">
-        <h1 id="track-title" className="text-xl sm:text-[28px] leading-tight font-bold tracking-tight text-ink text-balance">
+        <h1 id="track-title" className="font-display uppercase text-4xl sm:text-6xl leading-[0.95] tracking-tight text-ink text-balance">
           {project.title}
         </h1>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
@@ -973,7 +973,7 @@ export default function StudioPlayer({
           aria-expanded={toolsOpen}
           aria-controls="studio-tools"
           onClick={() => setToolsOpen(!toolsOpen)}
-          className="mt-2 -ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-muted hover:text-ink transition"
+          className="mt-2 -ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink transition"
         >
           <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
           Outils d’écoute
@@ -1003,7 +1003,7 @@ export default function StudioPlayer({
                     type="button"
                     aria-pressed={bandFilter === band.id}
                     onClick={() => setBandFilter(band.id)}
-                    className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold border transition ${
+                    className={`min-h-[44px] px-4 rounded-full text-sm font-semibold border transition ${
                       bandFilter === band.id ? "bg-ink text-onInk border-ink" : "bg-surface border-stone text-ink hover:border-stoneStrong"
                     }`}
                   >
@@ -1024,14 +1024,14 @@ export default function StudioPlayer({
                   <button
                     type="button"
                     onClick={() => setLoopA(Math.min(currentTime, loopB - 1))}
-                    className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-surface border border-stone text-sm font-semibold text-ink"
+                    className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full bg-surface border border-stone text-sm font-semibold text-ink"
                   >
                     <Repeat className="w-4 h-4" aria-hidden="true" /> Début ici
                   </button>
                   <button
                     type="button"
                     onClick={() => setLoopB(Math.max(currentTime, loopA + 1))}
-                    className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-surface border border-stone text-sm font-semibold text-ink"
+                    className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full bg-surface border border-stone text-sm font-semibold text-ink"
                   >
                     <Repeat className="w-4 h-4" aria-hidden="true" /> Fin ici
                   </button>
@@ -1042,7 +1042,7 @@ export default function StudioPlayer({
               <button
                 type="button"
                 onClick={() => downloadMidiMarkers(project.title, project.bpm, project.comments)}
-                className="sm:col-span-2 justify-self-start inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-surface border border-stone text-sm font-semibold text-ink hover:border-stoneStrong transition"
+                className="sm:col-span-2 justify-self-start inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full bg-surface border border-stone text-sm font-semibold text-ink hover:border-stoneStrong transition"
               >
                 <Download className="w-4 h-4" aria-hidden="true" />
                 Exporter les notes (.MID)
@@ -1054,14 +1054,14 @@ export default function StudioPlayer({
       {/* Ajouter une note (dans la même carte que le lecteur) */}
       <div role="region" aria-labelledby="note-form-title" className="mt-4 pt-4 border-t border-stone">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="note-form-title" className="text-base font-bold text-ink">
+          <h2 id="note-form-title" className="font-display uppercase text-2xl leading-none text-ink">
             Note à <span className="font-mono text-brandText tabular-nums">{formatTimecode(noteTime)}</span>
           </h2>
           {draftTime !== null && (
             <button
               type="button"
               onClick={() => setDraftTime(null)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-medium text-muted hover:text-ink"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-medium text-muted hover:text-ink"
             >
               <Crosshair className="w-4 h-4" aria-hidden="true" /> Suivre la lecture
             </button>
@@ -1134,7 +1134,7 @@ export default function StudioPlayer({
             <button
               type="submit"
               disabled={submitting || !content.trim()}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-40 transition"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-40 transition"
             >
               {submitting ? "Envoi…" : "Épingler la note"}
             </button>
@@ -1152,7 +1152,7 @@ export default function StudioPlayer({
         {/* Notes */}
         <section aria-labelledby="notes-title" className="lg:col-span-2 h-fit bg-surface border border-stone rounded-2xl p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="notes-title" className="text-base font-bold text-ink">Notes</h2>
+            <h2 id="notes-title" className="font-display uppercase text-2xl leading-none text-ink">Notes</h2>
             <div role="group" aria-label="Filtrer les notes" className="flex gap-1">
               {(
                 [
@@ -1228,7 +1228,7 @@ export default function StudioPlayer({
                               <button
                                 type="button"
                                 onClick={() => listenAt(item.fixed_in_version!, item.timestamp_sec)}
-                                className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-emerald-900 underline underline-offset-2 hover:bg-emerald-50"
+                                className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-emerald-900 underline underline-offset-2 hover:bg-emerald-50"
                               >
                                 <Play className="w-4 h-4" aria-hidden="true" />
                                 Écouter la correction
@@ -1266,7 +1266,7 @@ export default function StudioPlayer({
                         type="button"
                         aria-expanded={replyOpenId === item.id}
                         onClick={() => openReply(item.id)}
-                        className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-muted hover:text-ink"
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink"
                       >
                         <Reply className="w-4 h-4" aria-hidden="true" /> Répondre
                         {replies.length > 0 && <span className="text-muted font-normal">({replies.length})</span>}
@@ -1279,7 +1279,7 @@ export default function StudioPlayer({
                               onToggleResolve(item.id, false, null);
                               setAnnounce("Note rouverte.");
                             }}
-                            className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-muted hover:text-ink"
+                            className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink"
                           >
                             <RotateCcw className="w-4 h-4" aria-hidden="true" /> Rouvrir
                           </button>
@@ -1307,7 +1307,7 @@ export default function StudioPlayer({
                                 onToggleResolve(item.id, true, fixValue || null);
                                 setAnnounce(fixValue ? `Note corrigée en ${fixValue}.` : "Note marquée comme corrigée.");
                               }}
-                              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-sm font-semibold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full text-sm font-semibold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
                             >
                               <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Corrigée
                             </button>
@@ -1351,13 +1351,13 @@ export default function StudioPlayer({
                           </p>
                         )}
                         <div className="flex justify-end gap-2">
-                          <button type="button" onClick={() => setReplyOpenId(null)} className="min-h-[44px] px-4 rounded-xl text-sm font-semibold text-muted hover:text-ink">
+                          <button type="button" onClick={() => setReplyOpenId(null)} className="min-h-[44px] px-4 rounded-full text-sm font-semibold text-muted hover:text-ink">
                             Annuler
                           </button>
                           <button
                             type="submit"
                             disabled={replySending || !replyText.trim()}
-                            className="min-h-[44px] px-5 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-40"
+                            className="min-h-[44px] px-5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-40"
                           >
                             {replySending ? "Envoi…" : "Envoyer"}
                           </button>
@@ -1378,7 +1378,7 @@ export default function StudioPlayer({
           aria-labelledby="approval-title"
           className={`p-4 sm:p-6 ${isApproved && !newerSinceApproval ? "bg-emerald-50" : ""}`}
         >
-          <h2 id="approval-title" className="flex items-center gap-2 text-base font-bold text-ink">
+          <h2 id="approval-title" className="flex items-center gap-2 font-display uppercase text-2xl leading-none text-ink">
             <BadgeCheck className={`w-5 h-5 ${isApproved ? "text-emeraldDeep" : "text-muted"}`} aria-hidden="true" />
             Validation
           </h2>
@@ -1411,7 +1411,7 @@ export default function StudioPlayer({
                     await onReopenApproval();
                     setAnnounce("Validation rouverte.");
                   }}
-                  className="mt-2 -ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-muted hover:text-ink"
+                  className="mt-2 -ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink"
                 >
                   <RotateCcw className="w-4 h-4" aria-hidden="true" /> Rouvrir la validation
                 </button>
@@ -1461,7 +1461,7 @@ export default function StudioPlayer({
               <button
                 type="submit"
                 disabled={!approveConfirm || approving || !authorName.trim()}
-                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-800 disabled:opacity-40"
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-800 disabled:opacity-40"
               >
                 <BadgeCheck className="w-5 h-5" aria-hidden="true" />
                 {approving ? "Validation…" : `Valider ${currentVersion?.label ?? "ce mix"}`}
@@ -1474,7 +1474,7 @@ export default function StudioPlayer({
         <section aria-labelledby="delivery-title" className={`p-4 sm:p-6 ${isLocked ? "" : "bg-emerald-50"}`}>
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 id="delivery-title" className="flex items-center gap-2 text-base font-bold text-ink">
+              <h2 id="delivery-title" className="flex items-center gap-2 font-display uppercase text-2xl leading-none text-ink">
                 {isLocked ? <Lock className="w-5 h-5 text-muted" aria-hidden="true" /> : <Unlock className="w-5 h-5 text-emeraldDeep" aria-hidden="true" />}
                 Master
               </h2>
@@ -1526,13 +1526,13 @@ export default function StudioPlayer({
                 </p>
               )}
               <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setEditingPrice(false)} className="min-h-[44px] px-4 rounded-xl text-sm font-semibold text-muted hover:text-ink">
+                <button type="button" onClick={() => setEditingPrice(false)} className="min-h-[44px] px-4 rounded-full text-sm font-semibold text-muted hover:text-ink">
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={savingPrice}
-                  className="min-h-[44px] px-5 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-60"
+                  className="min-h-[44px] px-5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-60"
                 >
                   {savingPrice ? "Enregistrement…" : "Enregistrer"}
                 </button>
@@ -1558,7 +1558,7 @@ export default function StudioPlayer({
               type="button"
               onClick={handlePayNow}
               disabled={processingPay}
-              className="mt-4 w-full min-h-[52px] px-4 rounded-xl bg-brandStrong text-white text-base font-bold hover:bg-brandStrong/90 active:scale-[0.99] disabled:opacity-60 transition flex items-center justify-center gap-2"
+              className="mt-4 w-full min-h-[52px] px-4 rounded-full bg-brandStrong text-white text-base font-bold hover:bg-brandStrong/90 active:scale-[0.99] disabled:opacity-60 transition flex items-center justify-center gap-2"
             >
               <Lock className="w-5 h-5" aria-hidden="true" />
               {processingPay ? "Paiement sécurisé…" : `Régler ${formatPrice(project.price_cents)}`}
@@ -1568,7 +1568,7 @@ export default function StudioPlayer({
               type="button"
               onClick={handleDownloadMaster}
               disabled={downloadingMaster || !hasMaster}
-              className="mt-4 w-full min-h-[52px] px-4 rounded-xl bg-emerald-700 text-white text-base font-bold hover:bg-emerald-800 disabled:opacity-60 transition flex items-center justify-center gap-2"
+              className="mt-4 w-full min-h-[52px] px-4 rounded-full bg-emerald-700 text-white text-base font-bold hover:bg-emerald-800 disabled:opacity-60 transition flex items-center justify-center gap-2"
             >
               <Download className="w-5 h-5" aria-hidden="true" />
               {!hasMaster ? "Master pas encore déposé" : downloadingMaster ? "Préparation du fichier…" : "Télécharger le master"}
@@ -1619,7 +1619,7 @@ export default function StudioPlayer({
                 </p>
               )}
               <label
-                className={`mt-3 w-full min-h-[44px] px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
+                className={`mt-3 w-full min-h-[44px] px-4 rounded-full text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
                   hasMaster ? "bg-surface border border-stone text-ink hover:border-stoneStrong" : "bg-ink text-onInk hover:bg-ink/90"
                 } ${uploadingMaster ? "opacity-50 pointer-events-none" : ""}`}
               >
@@ -1682,7 +1682,7 @@ export default function StudioPlayer({
                 type="button"
                 onClick={handleRegenerate}
                 disabled={regenerating}
-                className="mt-3 w-full min-h-[44px] px-4 rounded-xl border border-stone bg-surface text-ink text-sm font-semibold hover:border-stoneStrong disabled:opacity-50 transition flex items-center justify-center gap-2"
+                className="mt-3 w-full min-h-[44px] px-4 rounded-full border border-stone bg-surface text-ink text-sm font-semibold hover:border-stoneStrong disabled:opacity-50 transition flex items-center justify-center gap-2"
               >
                 <RefreshCw className={`w-4 h-4 ${regenerating ? "animate-spin" : ""}`} aria-hidden="true" />
                 {regenerating
@@ -1758,13 +1758,13 @@ export default function StudioPlayer({
               </p>
             )}
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-              <button type="button" onClick={closeVersionDialog} className="min-h-[48px] px-5 rounded-xl border border-stone text-sm font-semibold text-ink">
+              <button type="button" onClick={closeVersionDialog} className="min-h-[48px] px-5 rounded-full border border-stone text-sm font-semibold text-ink">
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={addingVersion}
-                className="min-h-[48px] px-6 rounded-xl bg-brandStrong text-white text-sm font-bold hover:bg-brandStrong/90 disabled:opacity-60"
+                className="min-h-[48px] px-6 rounded-full bg-brandStrong text-white text-sm font-bold hover:bg-brandStrong/90 disabled:opacity-60"
               >
                 {addingVersion ? "Ajout en cours…" : "Ajouter la version"}
               </button>

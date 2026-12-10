@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, Disc3 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { LEGAL, LEGAL_ROUTES, type LegalField } from "@/lib/legal";
 
 /** Valeur légale, ou repère « à compléter » bien visible tant qu'elle manque. */
@@ -28,13 +28,10 @@ export default function LegalPage({ title, intro, children }: { title: string; i
   ] as const;
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="border-b border-stone bg-surface">
+      <header className="border-b border-stone bg-canvas">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link href="/" className="inline-flex items-center gap-2.5 min-h-[44px]" aria-label="TrackPin, retour à l’accueil">
-            <span className="w-9 h-9 rounded-xl bg-vermilion text-white grid place-items-center" aria-hidden="true">
-              <Disc3 className="w-[18px] h-[18px]" />
-            </span>
-            <span className="font-bold text-ink">TrackPin</span>
+            <span className="font-display uppercase text-[1.7rem] leading-none text-ink">TrackPin</span>
           </Link>
           <Link href="/" className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-sm font-semibold text-muted hover:text-ink">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Accueil
@@ -42,7 +39,7 @@ export default function LegalPage({ title, intro, children }: { title: string; i
         </div>
       </header>
       <main id="contenu" className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        <h1 className="text-3xl font-extrabold tracking-tight text-ink">{title}</h1>
+        <h1 className="font-display uppercase text-5xl leading-[0.95] tracking-tight text-ink">{title}</h1>
         <p className="mt-2 text-sm text-muted">Dernière mise à jour : {LEGAL.updatedAt}</p>
         {intro && <p className="mt-4 text-base text-ink/90 leading-relaxed">{intro}</p>}
         {children}

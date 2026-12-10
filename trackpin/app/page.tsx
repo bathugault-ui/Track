@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Anton, Instrument_Serif } from "next/font/google";
 import ThemeToggle from "@/components/ThemeToggle";
 import { ROUTES } from "@/lib/routes";
 import { LEGAL_ROUTES } from "@/lib/legal";
@@ -17,10 +16,6 @@ export const metadata: Metadata = {
     locale: "fr_FR",
   },
 };
-
-/* Polices de la page d'accueil : capitales condensées pour les titres, empattements pour l'accompagnement */
-const display = Anton({ subsets: ["latin"], weight: "400", variable: "--font-display" });
-const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-serif" });
 
 /* Liens d'action : un seul endroit à modifier */
 const SIGNUP_HREF = ROUTES.signup;
@@ -174,7 +169,7 @@ function PrimaryCta({ children }: { children: React.ReactNode }) {
 
 export default function LandingPage() {
   return (
-    <div className={`${display.variable} ${serif.variable} min-h-screen flex flex-col`}>
+    <div className="min-h-screen flex flex-col">
       <a
         href="#contenu"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:rounded-xl focus:bg-ink focus:text-onInk"

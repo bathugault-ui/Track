@@ -64,8 +64,8 @@ const TASK_META: Record<TaskKind, { Icon: typeof AlertTriangle; tone: string }> 
   nudge: { Icon: EyeOff, tone: "text-amber-700" },
 };
 
-const STAGE_DOT: Record<Stage, string> = { review: "bg-vermilion", approved: "bg-amber-500", paid: "bg-emerald-500" };
-const STAGE_TEXT: Record<Stage, string> = { review: "text-muted", approved: "text-amber-800", paid: "text-emerald-800" };
+// Pastille d'état : aplat vif, texte noir (lisible dans les deux thèmes)
+const STAGE_CHIP: Record<Stage, string> = { review: "bg-pop", approved: "bg-sun", paid: "bg-lime" };
 
 type Filter = "all" | Stage;
 
@@ -102,12 +102,12 @@ export default function CreatorDashboard({
   if (projects.length === 0) {
     return (
       <section className="max-w-xl mx-auto text-center bg-surface border border-stone rounded-2xl p-8">
-        <h1 className="text-2xl font-extrabold text-ink">Bienvenue sur TrackPin</h1>
+        <h1 className="font-display uppercase text-5xl leading-[0.95] text-ink">Bienvenue sur TrackPin</h1>
         <p className="mt-2 text-base text-muted">Déposez un premier mix pour le faire écouter à votre client.</p>
         <button
           type="button"
           onClick={onNew}
-          className="mt-6 inline-flex items-center gap-2 min-h-[52px] px-6 rounded-xl bg-vermilionDeep text-white text-base font-bold hover:bg-vermilionInk"
+          className="mt-6 inline-flex items-center gap-2 min-h-[52px] px-6 rounded-full bg-pop text-jet text-base font-bold hover:bg-popSoft"
         >
           <Plus className="w-5 h-5" aria-hidden="true" /> Créer mon premier projet
         </button>
@@ -116,10 +116,10 @@ export default function CreatorDashboard({
   }
 
   const kpis = [
-    { label: "Encaissé", value: euros(t.paidCents) },
-    { label: "À encaisser", value: euros(t.pendingCents) },
-    { label: "Notes à traiter", value: String(t.openNotes) },
-    { label: "Validés", value: `${t.approved}/${t.total}` },
+    { label: "Encaissé", value: euros(t.paidCents), bg: "bg-lime" },
+    { label: "À encaisser", value: euros(t.pendingCents), bg: "bg-sun" },
+    { label: "Notes à traiter", value: String(t.openNotes), bg: "bg-pop" },
+    { label: "Validés", value: `${t.approved}/${t.total}`, bg: "bg-tang" },
   ];
   const shownTasks = showAllTasks ? tasks : tasks.slice(0, 3);
   // Bandeau « paiements » : seulement s'il y a quelque chose à encaisser ou une inscription en cours
@@ -141,8 +141,8 @@ export default function CreatorDashboard({
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight whitespace-nowrap">Tableau de bord</h1>
-          <p className="mt-1 text-sm text-muted">
+          <h1 className="font-display uppercase text-5xl sm:text-6xl leading-[0.95] text-ink tracking-tight">Tableau de bord</h1>
+          <p className="mt-2 font-serif text-xl text-muted">
             {tasks.length === 0 ? "Tout est à jour." : `${tasks.length} chose${tasks.length > 1 ? "s" : ""} à faire`}
           </p>
         </div>
@@ -152,7 +152,7 @@ export default function CreatorDashboard({
             type="button"
             onClick={onEditPayouts}
             aria-label={`Recevoir les paiements (${PAYOUT_STATE_LABELS[payoutState || "none"].toLowerCase()})`}
-            className="relative inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-sm font-semibold text-ink hover:bg-surface transition"
+            className="relative inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-full text-sm font-semibold text-ink hover:bg-surface transition"
           >
             <CreditCard className="w-5 h-5" aria-hidden="true" />
             <span>Paiements</span>
@@ -166,7 +166,7 @@ export default function CreatorDashboard({
             type="button"
             onClick={onEditAlerts}
             aria-label={alertsOn ? "Mes alertes e-mail (activées)" : "Mes alertes e-mail (désactivées)"}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-sm font-semibold text-ink hover:bg-surface transition"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-full text-sm font-semibold text-ink hover:bg-surface transition"
           >
             {alertsOn ? <Bell className="w-5 h-5" aria-hidden="true" /> : <BellOff className="w-5 h-5 text-muted" aria-hidden="true" />}
             <span>Alertes</span>
@@ -177,7 +177,7 @@ export default function CreatorDashboard({
             type="button"
             onClick={onEditStudio}
             style={brandStyle(studio.accent)}
-            className="shrink-0 inline-flex items-center gap-2 min-h-[44px] pl-1.5 pr-3 rounded-xl text-sm font-semibold text-ink hover:bg-surface transition"
+            className="shrink-0 inline-flex items-center gap-2 min-h-[44px] pl-1.5 pr-3 rounded-full text-sm font-semibold text-ink hover:bg-surface transition"
           >
             <StudioLogo studio={studio} size="sm" />
             <span>Ma page client</span>
@@ -201,7 +201,7 @@ export default function CreatorDashboard({
           <button
             type="button"
             onClick={onEditPayouts}
-            className="shrink-0 min-h-[44px] px-4 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90"
+            className="shrink-0 min-h-[44px] px-4 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90"
           >
             {payoutBanner.action}
           </button>
@@ -209,15 +209,12 @@ export default function CreatorDashboard({
       )}
 
       {/* Chiffres clés */}
-      <section aria-label="Chiffres clés" className="bg-surface border border-stone rounded-2xl">
-        <dl className="grid grid-cols-2 lg:grid-cols-4">
-          {kpis.map(({ label, value }, i) => (
-            <div
-              key={label}
-              className={`px-4 py-4 sm:px-5 ${i % 2 === 1 ? "border-l border-stone" : ""} ${i >= 2 ? "border-t lg:border-t-0 border-stone" : ""} ${i === 2 ? "lg:border-l" : ""}`}
-            >
-              <dt className="text-xs font-medium text-muted">{label}</dt>
-              <dd className="mt-1 font-mono text-xl sm:text-2xl font-bold text-ink tabular-nums">{value}</dd>
+      <section aria-label="Chiffres clés">
+        <dl className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+          {kpis.map(({ label, value, bg }) => (
+            <div key={label} className={`${bg} rounded-2xl px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between min-h-[112px]`}>
+              <dt className="text-sm font-semibold text-jet/80">{label}</dt>
+              <dd className="mt-3 font-display text-4xl sm:text-5xl leading-none text-jet tabular-nums whitespace-nowrap">{value}</dd>
             </div>
           ))}
         </dl>
@@ -226,7 +223,7 @@ export default function CreatorDashboard({
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
         {/* À faire */}
         <section aria-labelledby="todo-title" className="min-w-0 lg:col-span-2 h-fit">
-          <h2 id="todo-title" className="text-base font-bold text-ink">
+          <h2 id="todo-title" className="font-display uppercase text-3xl leading-none text-ink">
             À faire {tasks.length > 0 && <span className="text-muted font-semibold">{tasks.length}</span>}
           </h2>
           {tasks.length === 0 ? (
@@ -249,7 +246,7 @@ export default function CreatorDashboard({
                       <button
                         type="button"
                         onClick={() => runTask(task)}
-                        className="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-stone text-sm font-semibold text-ink hover:border-stoneStrong hover:bg-alabaster"
+                        className="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full border border-stone text-sm font-semibold text-ink hover:border-stoneStrong hover:bg-alabaster"
                       >
                         {(task.kind === "collect" || task.kind === "reapprove") && <Link2 className="w-4 h-4" aria-hidden="true" />}
                         {task.action}
@@ -276,7 +273,7 @@ export default function CreatorDashboard({
         {/* Projets */}
         <section aria-labelledby="projects-title" className="min-w-0 lg:col-span-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="projects-title" className="text-base font-bold text-ink">Projets</h2>
+            <h2 id="projects-title" className="font-display uppercase text-3xl leading-none text-ink">Projets</h2>
             <div role="group" aria-label="Filtrer les projets" className="flex max-w-full overflow-x-auto gap-1">
               {(
                 [
@@ -306,7 +303,7 @@ export default function CreatorDashboard({
               Aucun projet dans cette catégorie.
             </p>
           ) : (
-            <ul className="mt-3 bg-surface border border-stone rounded-2xl divide-y divide-stone overflow-hidden">
+            <ul className="mt-3 grid grid-cols-1 gap-2 sm:gap-3 sm:grid-cols-2">
               {visible.map((s) => {
                 const p = s.project;
                 const flags = [
@@ -316,16 +313,15 @@ export default function CreatorDashboard({
                   p.price_cents > 0 && p.has_master === false ? "master manquant" : "",
                 ].filter(Boolean);
                 return (
-                  <li key={p.id}>
+                  <li key={p.id} className="min-w-0">
                     <button
                       type="button"
                       onClick={() => onOpen(p.id)}
-                      className="w-full text-left flex items-center gap-3 px-4 py-3.5 hover:bg-alabaster transition"
+                      className="w-full h-full text-left flex flex-col gap-3 p-4 sm:p-5 rounded-2xl bg-surface border border-stone hover:border-stoneStrong transition"
                     >
-                      <span className={`w-2 h-2 shrink-0 rounded-full ${STAGE_DOT[s.stage]}`} aria-hidden="true" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] font-semibold text-ink truncate">{p.title}</span>
-                        <span className="block text-sm text-muted truncate">
+                      <span className="min-w-0 w-full">
+                        <span className="block font-display uppercase text-[1.7rem] leading-[1.05] text-ink truncate">{p.title}</span>
+                        <span className="mt-1 block text-sm text-muted">
                           {p.price_cents === 0 ? "Gratuit" : euros(p.price_cents)}
                           {s.lastActivity && ` · ${relativeDay(s.lastActivity)}`}
                           {p.activity && (() => {
@@ -335,8 +331,10 @@ export default function CreatorDashboard({
                           {flags.length > 0 && <span className="text-vermilionInk"> · {flags.join(" · ")}</span>}
                         </span>
                       </span>
-                      <span className={`shrink-0 text-xs font-semibold ${STAGE_TEXT[s.stage]}`}>{s.stageLabel}</span>
-                      <ChevronRight className="w-4 h-4 shrink-0 text-muted" aria-hidden="true" />
+                      <span className="order-first w-full flex items-center justify-between gap-3">
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-bold text-jet ${STAGE_CHIP[s.stage]}`}>{s.stageLabel}</span>
+                        <ChevronRight className="w-5 h-5 shrink-0 text-muted" aria-hidden="true" />
+                      </span>
                     </button>
                   </li>
                 );

@@ -67,11 +67,11 @@ export default function EmailPreferenceBanner({
                   type="button"
                   onClick={() => apply(false)}
                   disabled={busy}
-                  className="min-h-[44px] px-4 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-50"
+                  className="min-h-[44px] px-4 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-50"
                 >
                   {busy ? "…" : "Me désabonner"}
                 </button>
-                <button type="button" onClick={onClose} className="min-h-[44px] px-3 rounded-xl text-sm font-semibold text-muted hover:text-ink">
+                <button type="button" onClick={onClose} className="min-h-[44px] px-3 rounded-full text-sm font-semibold text-muted hover:text-ink">
                   Annuler
                 </button>
               </>
@@ -81,13 +81,13 @@ export default function EmailPreferenceBanner({
                 type="button"
                 onClick={() => apply(true)}
                 disabled={busy}
-                className="min-h-[44px] px-4 rounded-xl border border-stone text-sm font-semibold text-ink hover:border-stoneStrong disabled:opacity-50"
+                className="min-h-[44px] px-4 rounded-full border border-stone text-sm font-semibold text-ink hover:border-stoneStrong disabled:opacity-50"
               >
                 {busy ? "…" : "Réactiver les e-mails"}
               </button>
             )}
             {state !== "ask" && (
-              <button type="button" onClick={onClose} className="min-h-[44px] px-3 rounded-xl text-sm font-semibold text-muted hover:text-ink">
+              <button type="button" onClick={onClose} className="min-h-[44px] px-3 rounded-full text-sm font-semibold text-muted hover:text-ink">
                 Fermer
               </button>
             )}

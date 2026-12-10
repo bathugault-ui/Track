@@ -29,6 +29,14 @@ const config: Config = {
         vermilionDeep: "#D63A0E",
         vermilionInk: "#B8320A",
         emeraldDeep: "#047857",
+        // Palette « planche éditoriale » : aplats vifs avec texte noir (jet) dessus
+        pop: "#7DD3FC",
+        popSoft: "#A5E1FD",
+        lime: "#C6F36B",
+        sun: "#F2C94C",
+        tang: "#FF7A45",
+        grape: "#4B2582",
+        jet: "#0B0B0C",
         // Couleur du studio (page client), réglée par variables CSS : voir lib/brand.ts
         brand: "rgb(var(--brand) / <alpha-value>)",
         brandStrong: "rgb(var(--brand-strong) / <alpha-value>)",

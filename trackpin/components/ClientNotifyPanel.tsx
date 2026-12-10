@@ -156,7 +156,7 @@ export default function ClientNotifyPanel({ project, studio, history, onSaveEmai
             <button
               type="submit"
               disabled={busy === "save"}
-              className="shrink-0 min-h-[44px] px-4 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-50"
+              className="shrink-0 min-h-[44px] px-4 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-50"
             >
               {busy === "save" ? "…" : "Enregistrer"}
             </button>
@@ -203,7 +203,7 @@ export default function ClientNotifyPanel({ project, studio, history, onSaveEmai
             type="button"
             onClick={invite}
             disabled={!notify || busy === "invite"}
-            className="w-full min-h-[44px] px-4 rounded-xl border border-stone bg-surface text-sm font-semibold text-ink hover:border-stoneStrong disabled:opacity-50 flex items-center justify-center gap-2"
+            className="w-full min-h-[44px] px-4 rounded-full border border-stone bg-surface text-sm font-semibold text-ink hover:border-stoneStrong disabled:opacity-50 flex items-center justify-center gap-2"
           >
             <Send className="w-4 h-4" aria-hidden="true" />
             {busy === "invite" ? "Envoi…" : "Envoyer le lien par e-mail"}

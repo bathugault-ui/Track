@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DEMO_STUDIO_KEY, ROUTES, loginUrl } from "@/lib/routes";
 import {
-  Disc3,
   Plus,
   Share2,
   Check,
@@ -1496,14 +1495,11 @@ export default function DashboardPage() {
         Aller au contenu
       </a>
 
-      <header className="bg-surface/90 backdrop-blur border-b border-stone md:sticky md:top-0 z-30">
+      <header className="bg-canvas/90 backdrop-blur border-b border-stone md:sticky md:top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-vermilion text-white grid place-items-center" aria-hidden="true">
-              <Disc3 className="w-[18px] h-[18px]" />
-            </div>
             <div className="leading-tight">
-              <span className="block font-bold text-base tracking-tight text-ink">TrackPin</span>
+              <span className="block font-display uppercase text-[1.7rem] leading-none text-ink">TrackPin</span>
               <span className="block text-xs text-muted">
                 {isSupabaseConfigured ? (userEmail ? "Synchronisé" : "Non connecté") : "Mode démo"}
               </span>
@@ -1518,7 +1514,7 @@ export default function DashboardPage() {
               type="button"
               onClick={() => copyShareUrl()}
               aria-label={copiedLink ? "Lien copié" : "Partager le lien client"}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3 rounded-xl text-sm font-semibold text-ink hover:bg-alabaster transition"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3 rounded-full text-sm font-semibold text-ink hover:bg-alabaster transition"
             >
               {copiedLink ? (
                 <>
@@ -1533,7 +1529,7 @@ export default function DashboardPage() {
             <Link
               href={`/share/${activeProject.share_token}`}
               target="_blank"
-              className="hidden sm:inline-flex items-center justify-center w-11 h-11 rounded-xl text-muted hover:text-ink hover:bg-alabaster transition"
+              className="hidden sm:inline-flex items-center justify-center w-11 h-11 rounded-full text-muted hover:text-ink hover:bg-alabaster transition"
               aria-label="Ouvrir la page client dans un nouvel onglet"
             >
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
@@ -1543,7 +1539,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setShowNewModal(true)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 transition"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-pop text-jet text-sm font-bold hover:bg-popSoft transition"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               Nouveau<span className="hidden sm:inline">projet</span>
@@ -1573,11 +1569,11 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={backToDashboard}
-            className="-ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-muted hover:text-ink"
+            className="-ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Projets
           </button>
-          <div role="group" aria-label="Choisir la vue" className="flex bg-surface p-1 rounded-xl border border-stone">
+          <div role="group" aria-label="Choisir la vue" className="flex bg-surface p-1 rounded-full border border-stone">
             {(
               [
                 ["creator", "Studio"],
@@ -1589,7 +1585,7 @@ export default function DashboardPage() {
                 type="button"
                 aria-pressed={previewRole === role}
                 onClick={() => setPreviewRole(role)}
-                className={`min-h-[40px] px-3.5 rounded-lg text-sm font-semibold transition ${
+                className={`min-h-[40px] px-3.5 rounded-full text-sm font-semibold transition ${
                   previewRole === role ? "bg-ink text-onInk" : "text-muted hover:text-ink"
                 }`}
               >
@@ -1653,7 +1649,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-sm text-muted hover:text-ink"
+              className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-full text-sm text-muted hover:text-ink"
             >
               <LogOut className="w-4 h-4" aria-hidden="true" /> Se déconnecter ({userEmail})
             </button>
@@ -1854,14 +1850,14 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={closeNewModal}
-              className="min-h-[48px] px-5 rounded-xl border border-stone text-sm font-semibold text-ink hover:border-stoneStrong"
+              className="min-h-[48px] px-5 rounded-full border border-stone text-sm font-semibold text-ink hover:border-stoneStrong"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={creating}
-              className="min-h-[48px] px-6 rounded-xl bg-vermilionDeep text-white text-sm font-bold hover:bg-vermilionInk disabled:opacity-60 transition"
+              className="min-h-[48px] px-6 rounded-full bg-pop text-jet text-sm font-bold hover:bg-popSoft disabled:opacity-60 transition"
             >
               {creating ? createStep || "Création…" : "Créer le projet"}
             </button>

@@ -87,7 +87,7 @@ export default function Dialog({ open, onClose, title, description, children }: 
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id={titleId} className="text-xl font-bold text-ink">
+            <h2 id={titleId} className="font-display uppercase text-3xl leading-none tracking-tight text-ink">
               {title}
             </h2>
             {description && (
@@ -100,7 +100,7 @@ export default function Dialog({ open, onClose, title, description, children }: 
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="w-11 h-11 -mr-2 -mt-1 shrink-0 grid place-items-center rounded-xl text-muted hover:text-ink hover:bg-alabaster"
+            className="w-11 h-11 -mr-2 -mt-1 shrink-0 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-alabaster"
           >
             <X className="w-5 h-5" />
           </button>

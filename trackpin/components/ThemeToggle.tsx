@@ -49,7 +49,7 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
       onClick={() => setTheme(next)}
       aria-label={theme === "dark" ? "Passer au thème clair" : "Passer au thème sombre"}
       title={theme === "dark" ? "Thème clair" : "Thème sombre"}
-      className={`inline-flex items-center justify-center w-11 h-11 rounded-xl text-muted hover:text-ink hover:bg-alabaster transition ${className}`}
+      className={`inline-flex items-center justify-center w-11 h-11 rounded-full text-muted hover:text-ink hover:bg-alabaster transition ${className}`}
     >
       {theme === "dark" ? <Sun className="w-[18px] h-[18px]" aria-hidden="true" /> : <Moon className="w-[18px] h-[18px]" aria-hidden="true" />}
     </button>
