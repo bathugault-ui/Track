@@ -42,7 +42,9 @@ export default function ShareDialog({
   if (!project) return null;
   // NEXT_PUBLIC_DEMO_ORIGIN : seulement pour l'aperçu de démonstration (hors du site)
   const origin = process.env.NEXT_PUBLIC_DEMO_ORIGIN || (typeof window !== "undefined" ? window.location.origin : "");
-  const url = `${origin}/share/${project.share_token}`;
+  // Dans l'aperçu, les projets n'existent que sur l'appareil : on partage la page client d'exemple, qui existe en ligne
+  const isPreview = Boolean(process.env.NEXT_PUBLIC_DEMO_ORIGIN);
+  const url = `${origin}/share/${isPreview ? "demo" : project.share_token}`;
   const message = shareMessage(project.title, url);
   const enc = encodeURIComponent;
   const email = project.client_email || "";
@@ -117,6 +119,11 @@ export default function ShareDialog({
         </div>
 
         <p className="text-xs text-muted break-all font-mono">{url}</p>
+        {isPreview && (
+          <p className="text-sm text-muted">
+            Aperçu de démonstration : ce lien ouvre la page client d’exemple. Sur votre studio en ligne, il ouvre votre vrai projet.
+          </p>
+        )}
         <p className="sr-only" aria-live="polite">
           {status}
         </p>
