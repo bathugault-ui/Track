@@ -1,0 +1,1292 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Disc3,
+  Plus,
+  Share2,
+  Check,
+  ExternalLink,
+  Upload,
+  LogOut,
+  ShieldCheck,
+  ArrowLeft,
+} from "lucide-react";
+import StudioPlayer from "@/components/StudioPlayer";
+import CreatorDashboard from "@/components/CreatorDashboard";
+import StudioSettings, { type StudioSavePayload } from "@/components/StudioSettings";
+import { StudioHeader } from "@/components/StudioBrand";
+import { brandStyle, type StudioBrand } from "@/lib/brand";
+import type { FocusTarget } from "@/lib/dashboard";
+import Dialog from "@/components/Dialog";
+import { PreviewStatus, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import {
+  BrowserAudio,
+  createWatermarkedWavBlob,
+  extractPeaksFromFile,
+  generateDeterministicPeaks,
+} from "@/lib/audioUtils";
+
+/** Nom de fichier sûr pour Supabase Storage. */
+const safeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
+
+const INITIAL_DEMO_PROJECT: TrackProject = {
+  id: "demo-project-1",
+  title: "Nuit Blanche — Mix Master V2 (Démo Studio)",
+  created_at: "2026-12-02T10:00:00Z",
+  bpm: 124,
+  share_token: "demo-studio-2026",
+  price_cents: 15000,
+  currency: "eur",
+  is_paid: false,
+  watermark_enabled: true,
+  watermark_interval_sec: 15,
+  has_master: true,
+  master_file_name: "Nuit_Blanche_MASTER_24bit.wav",
+  master_size_bytes: 61_865_984,
+  versions: [
+    {
+      id: "v1",
+      project_id: "demo-project-1",
+      label: "V1 · Mix Brut",
+      file_path: "demo_v1.wav",
+      created_at: "2026-12-02T10:00:00Z",
+      duration_seconds: 12,
+      lufs_integrated: -16.2,
+      peaks: generateDeterministicPeaks("nuit-blanche-v1", 130),
+    },
+    {
+      id: "v2",
+      project_id: "demo-project-1",
+      label: "V2 · Master Final",
+      file_path: "demo_v2.wav",
+      created_at: "2026-12-09T16:30:00Z",
+      duration_seconds: 12,
+      lufs_integrated: -13.8,
+      peaks: generateDeterministicPeaks("nuit-blanche-v2", 130),
+    },
+  ],
+  comments: [
+    {
+      id: "c1",
+      project_id: "demo-project-1",
+      version_label: "V1 · Mix Brut",
+      author_name: "Lucas (Artiste)",
+      author_role: "client",
+      timestamp_sec: 3.2,
+      category: "vocal",
+      content: "Top l'entrée de voix ici, est-ce qu'on peut ajouter un léger delay ?",
+      resolved: true,
+      fixed_in_version: "V2 · Master Final",
+      created_at: "2026-12-02T18:10:00Z",
+    },
+    {
+      id: "c1-r1",
+      project_id: "demo-project-1",
+      version_label: "V1 · Mix Brut",
+      author_name: "Ingé Son",
+      author_role: "creator",
+      timestamp_sec: 3.2,
+      category: "vocal",
+      content: "Delay 1/8 ajouté en V2, avec un peu de filtre pour qu'il reste discret.",
+      resolved: false,
+      parent_id: "c1",
+      created_at: "2026-12-09T16:35:00Z",
+    },
+    {
+      id: "c2",
+      project_id: "demo-project-1",
+      version_label: "V2 · Master Final",
+      author_name: "Sarah (Label)",
+      author_role: "client",
+      timestamp_sec: 7.8,
+      category: "mix",
+      content: "Le kick tape super propre sur ce passage, validé pour moi !",
+      resolved: true,
+    },
+    {
+      id: "c3",
+      project_id: "demo-project-1",
+      version_label: "V2 · Master Final",
+      author_name: "Lucas (Artiste)",
+      author_role: "client",
+      timestamp_sec: 9.5,
+      category: "arrangement",
+      content: "Sur la fin, on peut ouvrir un peu plus les guitares ?",
+      resolved: false,
+      created_at: "2026-12-09T20:05:00Z",
+    },
+  ],
+};
+
+const demoVersion = (projectId: string, label: string, seed: string, created_at: string) => ({
+  id: `${projectId}-${seed}`,
+  project_id: projectId,
+  label,
+  file_path: `${seed}.wav`,
+  duration_seconds: 12,
+  lufs_integrated: -14,
+  peaks: generateDeterministicPeaks(seed, 130),
+  created_at,
+});
+
+const demoNote = (
+  projectId: string,
+  id: string,
+  extra: Partial<TrackComment> & Pick<TrackComment, "content" | "author_name" | "created_at">
+): TrackComment => ({
+  id,
+  project_id: projectId,
+  version_label: "V1 · Mix",
+  author_role: "client",
+  timestamp_sec: 4,
+  category: "mix",
+  resolved: false,
+  ...extra,
+});
+
+// Projets de démonstration supplémentaires : un exemple par étape du tableau de bord
+const OTHER_DEMO_PROJECTS: TrackProject[] = [
+  {
+    id: "demo-project-2",
+    title: "Pluie d’été — Single",
+    created_at: "2026-12-08T09:00:00Z",
+    bpm: 96,
+    share_token: "demo-pluie-2026",
+    price_cents: 20000,
+    currency: "eur",
+    is_paid: false,
+    watermark_enabled: true,
+    watermark_interval_sec: 15,
+    has_master: false,
+    versions: [demoVersion("demo-project-2", "V1 · Mix", "pluie-v1", "2026-12-08T09:00:00Z")],
+    comments: [
+      demoNote("demo-project-2", "p2-c1", { author_name: "Inès", content: "La caisse claire est un peu forte au refrain.", timestamp_sec: 5.1, created_at: "2026-12-09T11:00:00Z" }),
+      demoNote("demo-project-2", "p2-c2", { author_name: "Inès", category: "vocal", content: "On peut ajouter de la reverb sur la voix lead ?", timestamp_sec: 8.4, created_at: "2026-12-09T11:04:00Z" }),
+      demoNote("demo-project-2", "p2-c3", { author_name: "Inès", category: "arrangement", content: "Couper la guitare sur le dernier temps.", timestamp_sec: 10.2, created_at: "2026-12-09T11:06:00Z" }),
+      demoNote("demo-project-2", "p2-c3-r1", { author_name: "Ingé Son", author_role: "creator", content: "Je teste les deux options dans la V2.", parent_id: "p2-c3", timestamp_sec: 10.2, created_at: "2026-12-09T15:00:00Z" }),
+    ],
+  },
+  {
+    id: "demo-project-3",
+    title: "Sable Rouge — Mix final",
+    created_at: "2026-11-20T09:00:00Z",
+    bpm: 110,
+    share_token: "demo-sable-2026",
+    price_cents: 9000,
+    currency: "eur",
+    is_paid: false,
+    watermark_enabled: true,
+    watermark_interval_sec: 15,
+    has_master: true,
+    master_file_name: "Sable_Rouge_MASTER.wav",
+    master_size_bytes: 41_200_000,
+    approved_at: "2026-12-05T18:20:00Z",
+    approved_by: "Karim",
+    approved_version: "V2 · Final",
+    versions: [
+      demoVersion("demo-project-3", "V1 · Mix", "sable-v1", "2026-11-20T09:00:00Z"),
+      demoVersion("demo-project-3", "V2 · Final", "sable-v2", "2026-12-03T09:00:00Z"),
+    ],
+    comments: [
+      demoNote("demo-project-3", "p3-c1", { author_name: "Karim", content: "Basse un peu plus présente stp.", resolved: true, fixed_in_version: "V2 · Final", created_at: "2026-11-22T10:00:00Z" }),
+    ],
+  },
+  {
+    id: "demo-project-4",
+    title: "Horizon — EP (4 titres)",
+    created_at: "2026-11-02T09:00:00Z",
+    bpm: 128,
+    share_token: "demo-horizon-2026",
+    price_cents: 32000,
+    currency: "eur",
+    is_paid: true,
+    watermark_enabled: true,
+    watermark_interval_sec: 15,
+    has_master: true,
+    master_file_name: "Horizon_EP_MASTER.wav",
+    master_size_bytes: 48_900_000,
+    approved_at: "2026-11-25T14:00:00Z",
+    approved_by: "Nora",
+    approved_version: "V3 · Master",
+    versions: [
+      demoVersion("demo-project-4", "V1 · Mix", "horizon-v1", "2026-11-02T09:00:00Z"),
+      demoVersion("demo-project-4", "V2 · Rev", "horizon-v2", "2026-11-12T09:00:00Z"),
+      demoVersion("demo-project-4", "V3 · Master", "horizon-v3", "2026-11-24T09:00:00Z"),
+    ],
+    comments: [],
+  },
+];
+
+export default function DashboardPage() {
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authMessage, setAuthMessage] = useState("");
+
+  const [projects, setProjects] = useState<TrackProject[]>([INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS]);
+  const [view, setView] = useState<"dashboard" | "project">("dashboard");
+  const [studio, setStudio] = useState<StudioBrand>({
+    name: "Studio Lumen",
+    tagline: "Mixage & mastering",
+    contact: "contact@studio-lumen.fr",
+    accent: "#4F46E5",
+  });
+  const [studioSettingsOpen, setStudioSettingsOpen] = useState(false);
+  const closeStudioSettings = useCallback(() => setStudioSettingsOpen(false), []);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_DEMO_PROJECT.id);
+  const [previewRole, setPreviewRole] = useState<"creator" | "client">("creator");
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  // Formulaire création projet
+  const [showNewModal, setShowNewModal] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newBpm, setNewBpm] = useState(120);
+  const [newPriceEur, setNewPriceEur] = useState(150);
+  const [newFile, setNewFile] = useState<File | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [createStep, setCreateStep] = useState("");
+  const [createError, setCreateError] = useState("");
+  const [dragOver, setDragOver] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
+
+  const activeProject: TrackProject | undefined =
+    projects.find((p) => p.id === selectedProjectId) || projects[0];
+
+  const openProject = (projectId: string, focus?: FocusTarget) => {
+    setSelectedProjectId(projectId);
+    setPreviewRole("creator");
+    setView("project");
+    const target = focus === "notes" ? "notes-title" : focus === "master" ? "delivery-title" : focus === "approval" ? "approval-title" : null;
+    window.setTimeout(() => {
+      const el = target ? document.getElementById(target) : null;
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      else window.scrollTo({ top: 0 });
+      (el || document.getElementById("track-title"))?.setAttribute("tabindex", "-1");
+      (el || document.getElementById("track-title"))?.focus({ preventScroll: true });
+    }, 80);
+  };
+
+  const backToDashboard = () => {
+    setView("dashboard");
+    setPreviewRole("creator");
+    window.scrollTo({ top: 0 });
+  };
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (data.user?.email) {
+        setUserEmail(data.user.email);
+        loadUserProjects(data.user.id);
+        loadStudio(data.user.id, data.user.email);
+      }
+    });
+  }, []);
+
+  // Version vue par le créateur : original sans bip (lien signé, bucket privé) + écoute protégée
+  const mapOwnerVersion = async (v: Record<string, unknown>): Promise<ProjectVersion> => {
+    const filePath = String(v.file_path);
+    const previewPath = v.preview_path ? String(v.preview_path) : null;
+    const { data: signed } = await supabase!.storage
+      .from("audio-originals")
+      .createSignedUrl(filePath, 60 * 60);
+    return {
+      id: String(v.id),
+      project_id: String(v.project_id),
+      label: String(v.label),
+      file_path: filePath,
+      master_file_path: v.master_file_path ? String(v.master_file_path) : null,
+      preview_path: previewPath,
+      preview_status: (v.preview_status as PreviewStatus) || "pending",
+      preview_url: previewPath
+        ? supabase!.storage.from("audio-previews").getPublicUrl(previewPath).data.publicUrl
+        : undefined,
+      audio_url: signed?.signedUrl,
+      duration_seconds: Number(v.duration_seconds || 0),
+      lufs_integrated: Number(v.lufs_integrated || -14),
+      peaks: Array.isArray(v.peaks) ? (v.peaks as number[]) : [],
+      created_at: v.created_at ? String(v.created_at) : undefined,
+    };
+  };
+
+  // Demande au serveur de (re)générer l'écoute protégée d'une version
+  const requestPreview = async (versionId: string): Promise<string | null> => {
+    const { data: session } = await supabase!.auth.getSession();
+    const res = await fetch("/api/previews", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.session?.access_token || ""}`,
+      },
+      body: JSON.stringify({ versionId }),
+    });
+    if (res.ok) return null;
+    const body = await res.json().catch(() => ({}));
+    return String(body.error || `erreur ${res.status}`);
+  };
+
+  const loadUserProjects = async (userId: string) => {
+    if (!supabase) return;
+    const { data: rows } = await supabase
+      .from("projects")
+      .select("*, project_versions(*), comments(*)")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (rows && rows.length > 0) {
+      const mapped: TrackProject[] = await Promise.all(rows.map(async (r) => ({
+        id: r.id,
+        user_id: r.user_id,
+        title: r.title,
+        bpm: Number(r.bpm),
+        share_token: r.share_token,
+        price_cents: r.price_cents,
+        currency: r.currency,
+        is_paid: r.is_paid,
+        watermark_enabled: r.watermark_enabled,
+        watermark_interval_sec: r.watermark_interval_sec,
+        has_master: Boolean(r.master_file_path),
+        master_file_name: r.master_file_name,
+        master_size_bytes: r.master_size_bytes,
+        created_at: r.created_at,
+        approved_at: r.approved_at,
+        approved_by: r.approved_by,
+        approved_version: r.approved_version,
+        // Versions dans l'ordre d'ajout : V1, V2, V3…
+        versions: (
+          await Promise.all(((r.project_versions || []) as Record<string, unknown>[]).map(mapOwnerVersion))
+        ).sort((a, b) => (a.created_at || "").localeCompare(b.created_at || "")),
+        comments: (r.comments || []) as TrackComment[],
+      })));
+      setProjects(mapped);
+      // On garde le projet affiché s'il existe toujours
+      setSelectedProjectId((prev) => (mapped.some((p) => p.id === prev) ? prev : mapped[0].id));
+    } else {
+      setProjects([]);
+      setView("dashboard");
+    }
+  };
+
+  const loadStudio = async (userId: string, email?: string | null) => {
+    if (!supabase) return;
+    const { data } = await supabase
+      .from("profiles")
+      .select("studio_name, studio_tagline, studio_contact, studio_accent, studio_logo_path")
+      .eq("id", userId)
+      .single();
+    setStudio({
+      name: data?.studio_name || (email ? email.split("@")[0] : "Mon studio"),
+      tagline: data?.studio_tagline,
+      contact: data?.studio_contact,
+      accent: data?.studio_accent,
+      logo_path: data?.studio_logo_path,
+      logo_url: data?.studio_logo_path
+        ? supabase.storage.from("studio-logos").getPublicUrl(data.studio_logo_path).data.publicUrl
+        : null,
+    });
+  };
+
+  const handleSaveStudio = async ({ logo, ...fields }: StudioSavePayload) => {
+    const isLoggedIn = Boolean(isSupabaseConfigured && supabase && userEmail);
+    if (!isLoggedIn) {
+      // Démo : tout reste dans le navigateur
+      setStudio((prev) => ({
+        ...prev,
+        ...fields,
+        logo_url: logo === "remove" ? null : logo instanceof File ? URL.createObjectURL(logo) : prev.logo_url,
+      }));
+      setStatusMessage("Page client mise à jour.");
+      return;
+    }
+    const userId = await currentUserId();
+    if (!userId) throw new Error("Session expirée : reconnectez-vous.");
+    let logoPath = studio.logo_path ?? null;
+    if (logo instanceof File) {
+      const ext = logo.type === "image/png" ? "png" : logo.type === "image/webp" ? "webp" : "jpg";
+      const path = `${userId}/logo-${Date.now()}.${ext}`;
+      const { error } = await supabase!.storage.from("studio-logos").upload(path, logo, { contentType: logo.type, upsert: false });
+      if (error) throw new Error("Le logo n'a pas pu être envoyé (PNG, JPEG ou WebP, 1 Mo maximum).");
+      logoPath = path;
+    } else if (logo === "remove") {
+      logoPath = null;
+    }
+    const { error } = await supabase!
+      .from("profiles")
+      .update({
+        studio_name: fields.name,
+        studio_tagline: fields.tagline || null,
+        studio_contact: fields.contact || null,
+        studio_accent: fields.accent,
+        studio_logo_path: logoPath,
+      })
+      .eq("id", userId);
+    if (error) {
+      if (logo instanceof File && logoPath) await supabase!.storage.from("studio-logos").remove([logoPath]);
+      throw new Error("L'enregistrement a échoué. Vérifiez les champs.");
+    }
+    // L'ancien logo n'est plus utilisé
+    if (studio.logo_path && studio.logo_path !== logoPath) {
+      await supabase!.storage.from("studio-logos").remove([studio.logo_path]);
+    }
+    await loadStudio(userId, userEmail);
+    setStatusMessage("Page client mise à jour.");
+  };
+
+  const handleAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase) return;
+    setAuthMessage("");
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: authEmail,
+      password: authPassword,
+    });
+    if (error) {
+      if (/not confirmed/i.test(error.message)) {
+        setAuthMessage("Confirmez d'abord votre adresse : ouvrez le lien reçu par e-mail, puis reconnectez-vous.");
+        return;
+      }
+      const signUp = await supabase.auth.signUp({
+        email: authEmail,
+        password: authPassword,
+        options: { emailRedirectTo: `${window.location.origin}/studio` },
+      });
+      if (signUp.error) {
+        setAuthMessage(
+          /password/i.test(signUp.error.message)
+            ? "Mot de passe trop court : 6 caractères minimum."
+            : signUp.error.message
+        );
+      } else if (signUp.data.user && signUp.data.user.identities?.length === 0) {
+        // Supabase répond ainsi quand l'adresse a déjà un compte : c'est donc le mot de passe qui est faux
+        setAuthMessage("Mot de passe incorrect pour ce compte.");
+      } else if (signUp.data.session) {
+        setUserEmail(signUp.data.user?.email || null);
+        if (signUp.data.user) {
+          loadUserProjects(signUp.data.user.id);
+          loadStudio(signUp.data.user.id, signUp.data.user.email);
+        }
+      } else {
+        setAuthMessage("Compte créé ! Ouvrez le lien de confirmation reçu par e-mail, puis connectez-vous.");
+      }
+      return;
+    }
+    if (data.user) {
+      setUserEmail(data.user.email || null);
+      loadUserProjects(data.user.id);
+      loadStudio(data.user.id, data.user.email);
+    }
+  };
+
+  const handleCreateProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+    setCreateError("");
+    setCreating(true);
+
+    try {
+      let peaks = generateDeterministicPeaks(newTitle, 130);
+      let duration = 12;
+      let localUrl: string | undefined = undefined;
+      let decoded: BrowserAudio | null = null;
+
+      if (newFile) {
+        if (!/\.(wav|mp3)$/i.test(newFile.name)) {
+          setCreateError("Format non pris en charge : importez un fichier WAV ou MP3.");
+          return;
+        }
+        const extracted = await extractPeaksFromFile(newFile, 130);
+        peaks = extracted.peaks;
+        duration = extracted.duration;
+        decoded = extracted.audio;
+        localUrl = URL.createObjectURL(newFile);
+      }
+
+      if (isSupabaseConfigured && supabase && userEmail) {
+        const { data: userData } = await supabase.auth.getUser();
+        const userId = userData.user?.id;
+        if (userId) {
+          const { data: created, error } = await supabase
+            .from("projects")
+            .insert({
+              user_id: userId,
+              title: newTitle.trim(),
+              bpm: newBpm,
+              price_cents: Math.round(newPriceEur * 100),
+              watermark_enabled: newPriceEur > 0,
+            })
+            .select()
+            .single();
+
+          if (!error && created) {
+            if (!newFile) {
+              setCreateError("Ajoutez un fichier audio pour créer le projet en ligne.");
+              await supabase.from("projects").delete().eq("id", created.id);
+              return;
+            }
+
+            // 1. L'original part dans le bucket PRIVÉ (jamais accessible directement au client)
+            const safeName = safeFileName(newFile.name);
+            const filePath = `${userId}/${created.id}/${Date.now()}_${safeName}`;
+            setCreateStep("Envoi du fichier original…");
+            const { error: uploadError } = await supabase.storage
+              .from("audio-originals")
+              .upload(filePath, newFile, { contentType: newFile.type || undefined });
+            if (uploadError) {
+              setCreateError(`Échec de l'envoi : ${uploadError.message}`);
+              await supabase.from("projects").delete().eq("id", created.id);
+              return;
+            }
+
+            const watermark = newPriceEur > 0;
+            const { data: version } = await supabase
+              .from("project_versions")
+              .insert({
+                project_id: created.id,
+                label: "V1 · Mix",
+                file_path: filePath,
+                duration_seconds: duration,
+                peaks,
+                preview_status: watermark ? "pending" : "none",
+              })
+              .select("id")
+              .single();
+
+            // 2. Le serveur génère l'écoute protégée (bip incrusté dans un MP3)
+            let previewFailed = false;
+            if (version && watermark) {
+              setCreateStep("Création de l'écoute protégée (bip incrusté)…");
+              const previewError = await requestPreview(version.id);
+              if (previewError) {
+                previewFailed = true;
+                setCreateError(
+                  `Projet créé, mais l'écoute protégée a échoué : ${previewError}. Utilisez « Régénérer l'écoute protégée » dans le coffret.`
+                );
+              }
+            }
+
+            await loadUserProjects(userId);
+            setSelectedProjectId(created.id);
+            setView("project");
+            if (previewFailed) return; // la modale reste ouverte pour afficher l'erreur
+            setShowNewModal(false);
+            setNewTitle("");
+            setNewFile(null);
+            return;
+          }
+        }
+      }
+
+      // Ajout local immédiat (Mode Démo)
+      const createdLocal: TrackProject = {
+        id: `local-${Date.now()}`,
+        title: newTitle.trim(),
+        bpm: newBpm,
+        share_token: `track-${Math.random().toString(36).slice(2, 9)}`,
+        price_cents: Math.round(newPriceEur * 100),
+        currency: "eur",
+        is_paid: false,
+        watermark_enabled: newPriceEur > 0,
+        watermark_interval_sec: 15,
+        has_master: false,
+        versions: [
+          {
+            id: `v-${Date.now()}`,
+            project_id: `local-${Date.now()}`,
+            label: "V1 · Mix",
+            file_path: newFile?.name || "mix.wav",
+            audio_url: localUrl,
+            preview_url:
+              decoded && newPriceEur > 0
+                ? URL.createObjectURL(createWatermarkedWavBlob(decoded, 15))
+                : undefined,
+            duration_seconds: duration,
+            lufs_integrated: -14,
+            peaks,
+          },
+        ],
+        comments: [],
+      };
+
+      setProjects((prev) => [createdLocal, ...prev]);
+      setSelectedProjectId(createdLocal.id);
+      setView("project");
+      setShowNewModal(false);
+      setNewTitle("");
+      setNewFile(null);
+    } finally {
+      setCreating(false);
+      setCreateStep("");
+    }
+  };
+
+  const handleAddComment = async (newComment: Omit<TrackComment, "id">) => {
+    if (isSupabaseConfigured && supabase && !activeProject.id.startsWith("demo") && !activeProject.id.startsWith("local")) {
+      const { data, error } = await supabase
+        .from("comments")
+        .insert(newComment)
+        .select()
+        .single();
+      if (error) throw new Error("La note n'a pas pu être enregistrée.");
+      if (data) {
+        setProjects((prev) =>
+          prev.map((p) =>
+            p.id === activeProject.id
+              ? { ...p, comments: [...p.comments, data as TrackComment] }
+              : p
+          )
+        );
+        return;
+      }
+    }
+
+    const localComment: TrackComment = {
+      ...newComment,
+      id: `c-${Date.now()}`,
+      created_at: new Date().toISOString(),
+    };
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === activeProject.id
+          ? { ...p, comments: [...p.comments, localComment] }
+          : p
+      )
+    );
+  };
+
+  const handleToggleResolve = async (commentId: string, resolved: boolean, fixedInVersion: string | null = null) => {
+    const changes = { resolved, fixed_in_version: resolved ? fixedInVersion : null };
+    if (isRealProject(activeProject)) {
+      const { error } = await supabase!.from("comments").update(changes).eq("id", commentId);
+      if (error) {
+        setStatusMessage("La note n'a pas pu être mise à jour.");
+        return;
+      }
+    }
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === activeProject.id
+          ? { ...p, comments: p.comments.map((c) => (c.id === commentId ? { ...c, ...changes } : c)) }
+          : p
+      )
+    );
+  };
+
+  // Validation : en vrai, seul le client peut valider (depuis son lien). L'aperçu du créateur ne fait que simuler.
+  const handleApprove = async (name: string, versionLabel: string) => {
+    if (isRealProject(activeProject)) {
+      throw new Error("Aperçu : la validation se fait par votre client, depuis son lien.");
+    }
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === activeProject.id
+          ? { ...p, approved_at: new Date().toISOString(), approved_by: name, approved_version: versionLabel }
+          : p
+      )
+    );
+  };
+
+  const handleReopenApproval = async () => {
+    if (isRealProject(activeProject)) {
+      const { error } = await supabase!
+        .from("projects")
+        .update({ approved_at: null, approved_by: null, approved_version: null })
+        .eq("id", activeProject.id);
+      if (error) {
+        setStatusMessage("La validation n'a pas pu être rouverte.");
+        return;
+      }
+    }
+    setProjects((prev) =>
+      prev.map((p) => (p.id === activeProject.id ? { ...p, approved_at: null, approved_by: null, approved_version: null } : p))
+    );
+    setStatusMessage("Validation rouverte.");
+  };
+
+
+  const isRealProject = (p: TrackProject) =>
+    Boolean(isSupabaseConfigured && supabase && !p.id.startsWith("demo") && !p.id.startsWith("local"));
+
+  const currentUserId = async () => {
+    const { data } = await supabase!.auth.getUser();
+    if (!data.user) throw new Error("Session expirée : reconnectez-vous.");
+    return data.user.id;
+  };
+
+  // Nouvelle version (V2, V3…) : original privé + écoute protégée générée par le serveur
+  const handleAddVersion = async (label: string, file: File) => {
+    const project = activeProject;
+    if (!/\.(wav|mp3)$/i.test(file.name)) {
+      throw new Error("Format non pris en charge : importez un fichier WAV ou MP3.");
+    }
+    const extracted = await extractPeaksFromFile(file, 130);
+    const watermark = project.watermark_enabled && project.price_cents > 0;
+
+    if (!isRealProject(project)) {
+      const version: ProjectVersion = {
+        id: `v-${Date.now()}`,
+        project_id: project.id,
+        label,
+        file_path: file.name,
+        audio_url: URL.createObjectURL(file),
+        preview_url: watermark
+          ? URL.createObjectURL(createWatermarkedWavBlob(extracted.audio, project.watermark_interval_sec))
+          : undefined,
+        duration_seconds: extracted.duration,
+        lufs_integrated: -14,
+        peaks: extracted.peaks,
+        created_at: new Date().toISOString(),
+      };
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, versions: [...p.versions, version] } : p)));
+      setStatusMessage(`Version « ${label} » ajoutée.`);
+      return;
+    }
+
+    const userId = await currentUserId();
+    const filePath = `${userId}/${project.id}/${Date.now()}_${safeFileName(file.name)}`;
+    const { error: uploadError } = await supabase!.storage
+      .from("audio-originals")
+      .upload(filePath, file, { contentType: file.type || undefined });
+    if (uploadError) throw new Error(`Échec de l'envoi : ${uploadError.message}`);
+
+    const { data: version, error } = await supabase!
+      .from("project_versions")
+      .insert({
+        project_id: project.id,
+        label,
+        file_path: filePath,
+        duration_seconds: extracted.duration,
+        peaks: extracted.peaks,
+        preview_status: watermark ? "pending" : "none",
+      })
+      .select("id")
+      .single();
+    if (error || !version) {
+      await supabase!.storage.from("audio-originals").remove([filePath]);
+      throw new Error("Impossible d'enregistrer la version.");
+    }
+
+    const previewError = watermark ? await requestPreview(version.id) : null;
+    await loadUserProjects(userId);
+    setStatusMessage(`Version « ${label} » ajoutée.`);
+    if (previewError) {
+      throw new Error(
+        `Version ajoutée, mais l'écoute protégée a échoué : ${previewError}. Utilisez « Régénérer l'écoute protégée ».`
+      );
+    }
+  };
+
+  // Master de livraison : un seul fichier par projet, remplacé si on en dépose un nouveau
+  const handleUploadMaster = async (file: File) => {
+    const project = activeProject;
+    if (!/\.(wav|aif|aiff|flac)$/i.test(file.name)) {
+      throw new Error("Le master doit être un fichier WAV, AIFF ou FLAC.");
+    }
+
+    if (!isRealProject(project)) {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === project.id ? { ...p, has_master: true, master_file_name: file.name, master_size_bytes: file.size } : p
+        )
+      );
+      setStatusMessage("Master déposé.");
+      return;
+    }
+
+    const userId = await currentUserId();
+    const masterPath = `${userId}/${project.id}/master_${Date.now()}_${safeFileName(file.name)}`;
+    const { error: uploadError } = await supabase!.storage
+      .from("locked-masters")
+      .upload(masterPath, file, { contentType: file.type || undefined });
+    if (uploadError) throw new Error(`Échec de l'envoi du master : ${uploadError.message}`);
+
+    const { data: previous } = await supabase!
+      .from("projects")
+      .select("master_file_path")
+      .eq("id", project.id)
+      .single();
+
+    const { error } = await supabase!
+      .from("projects")
+      .update({ master_file_path: masterPath, master_file_name: file.name, master_size_bytes: file.size })
+      .eq("id", project.id);
+    if (error) {
+      await supabase!.storage.from("locked-masters").remove([masterPath]);
+      throw new Error("Impossible d'enregistrer le master.");
+    }
+
+    // L'ancien master n'est plus utile
+    if (previous?.master_file_path && previous.master_file_path !== masterPath) {
+      await supabase!.storage.from("locked-masters").remove([previous.master_file_path]);
+    }
+
+    await loadUserProjects(userId);
+    setStatusMessage("Master déposé.");
+  };
+
+  const handleRegeneratePreview = async (intervalSec: number) => {
+    const project = activeProject;
+    const isReal =
+      isSupabaseConfigured && supabase && !project.id.startsWith("demo") && !project.id.startsWith("local");
+
+    if (!isReal) {
+      // Mode Démo : le bip est regravé dans le navigateur avec le même algorithme que le serveur
+      const versions = await Promise.all(
+        project.versions.map(async (v) => {
+          if (!v.audio_url) return v; // morceau de démo : le lecteur le régénère lui-même
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          const ctx = new AudioCtx();
+          try {
+            const decoded = await ctx.decodeAudioData(await (await fetch(v.audio_url)).arrayBuffer());
+            const channels = Array.from({ length: Math.min(2, decoded.numberOfChannels) }, (_, c) =>
+              Float32Array.from(decoded.getChannelData(c))
+            );
+            if (v.preview_url) URL.revokeObjectURL(v.preview_url);
+            const blob = createWatermarkedWavBlob({ channels, sampleRate: decoded.sampleRate }, intervalSec);
+            return { ...v, preview_url: URL.createObjectURL(blob) };
+          } finally {
+            await ctx.close();
+          }
+        })
+      );
+      setProjects((prev) =>
+        prev.map((p) => (p.id === project.id ? { ...p, watermark_interval_sec: intervalSec, versions } : p))
+      );
+      return;
+    }
+
+    // 1. Nouvel intervalle enregistré (le créateur est propriétaire du projet)
+    const { error } = await supabase!
+      .from("projects")
+      .update({ watermark_interval_sec: intervalSec })
+      .eq("id", project.id);
+    if (error) throw new Error(`Impossible d'enregistrer l'intervalle : ${error.message}`);
+
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === project.id
+          ? {
+              ...p,
+              watermark_interval_sec: intervalSec,
+              versions: p.versions.map((v) => ({ ...v, preview_status: "processing" as const })),
+            }
+          : p
+      )
+    );
+
+    // 2. Une nouvelle copie avec bip par version, l'une après l'autre
+    const failures: string[] = [];
+    for (const v of project.versions) {
+      const err = await requestPreview(v.id);
+      if (err) failures.push(`${v.label} : ${err}`);
+    }
+
+    // 3. Rechargement pour récupérer les nouvelles URLs (nouveau nom de fichier = pas de cache)
+    const { data: userData } = await supabase!.auth.getUser();
+    if (userData.user) await loadUserProjects(userData.user.id);
+
+    if (failures.length) throw new Error(`Échec pour ${failures.join(" · ")}`);
+  };
+
+  const handleUnlockPayment = async () => {
+    const res = await fetch("/api/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: activeProject.id,
+        shareToken: activeProject.share_token,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.checkoutUrl) {
+      window.location.href = data.checkoutUrl;
+      return;
+    }
+    if (!res.ok || !data.unlocked) {
+      alert(data.error || "Le paiement n'a pas pu démarrer.");
+      return;
+    }
+    if (data.demo || activeProject.id.startsWith("demo") || activeProject.id.startsWith("local")) {
+      setProjects((prev) =>
+        prev.map((p) => (p.id === activeProject.id ? { ...p, is_paid: true } : p))
+      );
+      return;
+    }
+    // Projet réel : on recharge depuis Supabase pour afficher le vrai statut de paiement.
+    const { data: userData } = await supabase!.auth.getUser();
+    if (userData.user) await loadUserProjects(userData.user.id);
+  };
+
+  const copyShareUrl = async (project: TrackProject | undefined = activeProject) => {
+    if (!project) return;
+    const url = `${window.location.origin}/share/${project.share_token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      setStatusMessage(`Lien client copié : ${project.title}.`);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      setStatusMessage(`Copiez ce lien : ${url}`);
+    }
+  };
+
+  const closeNewModal = useCallback(() => {
+    setShowNewModal(false);
+    setCreateError("");
+  }, []);
+
+  const formatPrice = (cents: number) =>
+    cents === 0
+      ? "Gratuit"
+      : new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(cents / 100);
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <a
+        href="#contenu"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:rounded-xl focus:bg-ink focus:text-white"
+      >
+        Aller au contenu
+      </a>
+
+      <header className="bg-white/95 backdrop-blur border-b border-stone md:sticky md:top-0 z-30">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-3 gap-y-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-vermilion text-white grid place-items-center shadow-sm" aria-hidden="true">
+              <Disc3 className="w-5 h-5" />
+            </div>
+            <div className="leading-tight">
+              <span className="block font-bold text-lg tracking-tight text-ink">TrackPin</span>
+              <span className="block text-xs text-muted">
+                {isSupabaseConfigured ? (userEmail ? "Synchronisé" : "Non connecté") : "Mode démo"}
+              </span>
+            </div>
+          </div>
+
+          <div className="ml-auto flex items-center gap-2">
+            {view === "project" && activeProject && (
+            <>
+            <button
+              type="button"
+              onClick={() => copyShareUrl()}
+              className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl bg-white border border-stone text-sm font-semibold text-ink hover:border-stoneStrong transition"
+            >
+              {copiedLink ? (
+                <>
+                  <Check className="w-4 h-4 text-emeraldDeep" aria-hidden="true" /> Copié
+                </>
+              ) : (
+                <>
+                  <Share2 className="w-4 h-4" aria-hidden="true" /> <span>Partager</span>
+                </>
+              )}
+            </button>
+            <Link
+              href={`/share/${activeProject.share_token}`}
+              target="_blank"
+              className="hidden sm:inline-flex items-center justify-center w-11 h-11 rounded-xl bg-white border border-stone text-muted hover:text-ink transition"
+              aria-label="Ouvrir la page client dans un nouvel onglet"
+            >
+              <ExternalLink className="w-4 h-4" aria-hidden="true" />
+            </Link>
+            </>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowNewModal(true)}
+              className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black transition shadow-sm"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span className="sm:hidden">Nouveau</span>
+              <span className="hidden sm:inline">Nouveau projet</span>
+            </button>
+          </div>
+
+          {/* Bascule de vue, visible aussi sur téléphone */}
+          {view === "project" && (
+          <div role="group" aria-label="Choisir la vue" className="w-full md:w-auto md:order-none order-last flex bg-alabaster p-1 rounded-xl border border-stone">
+            {(
+              [
+                ["creator", "Vue créateur"],
+                ["client", "Vue client"],
+              ] as const
+            ).map(([role, label]) => (
+              <button
+                key={role}
+                type="button"
+                aria-pressed={previewRole === role}
+                onClick={() => setPreviewRole(role)}
+                className={`flex-1 md:flex-none min-h-[40px] px-4 rounded-lg text-sm font-semibold transition ${
+                  previewRole === role ? "bg-white text-ink shadow-sm border border-stone" : "text-muted hover:text-ink"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          )}
+        </div>
+      </header>
+
+      {isSupabaseConfigured && !userEmail && (
+        <div className="bg-white border-b border-stone">
+          <form
+            onSubmit={handleAuth}
+            className="max-w-6xl mx-auto px-4 sm:px-6 py-4 grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+          >
+            <p className="flex items-center gap-2 text-sm text-ink sm:pb-3">
+              <ShieldCheck className="w-5 h-5 text-vermilionDeep shrink-0" aria-hidden="true" />
+              Connectez-vous pour sauvegarder vos projets.
+            </p>
+            <div>
+              <label htmlFor="auth-email" className="block text-sm font-semibold text-ink mb-1">
+                Email
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong"
+              />
+            </div>
+            <div>
+              <label htmlFor="auth-password" className="block text-sm font-semibold text-ink mb-1">
+                Mot de passe
+              </label>
+              <input
+                id="auth-password"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong"
+              />
+            </div>
+            <button type="submit" className="min-h-[48px] px-5 rounded-xl bg-vermilionDeep text-white text-sm font-bold hover:bg-vermilionInk transition">
+              Connexion / Inscription
+            </button>
+            {authMessage && (
+              <p role="alert" className="sm:col-span-4 text-sm text-vermilionInk">
+                {authMessage}
+              </p>
+            )}
+          </form>
+        </div>
+      )}
+
+      <main id="contenu" className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
+        {view === "dashboard" || !activeProject ? (
+          <CreatorDashboard
+            projects={projects}
+            onOpen={openProject}
+            onCopyLink={(p) => copyShareUrl(p)}
+            onNew={() => setShowNewModal(true)}
+            studio={studio}
+            onEditStudio={() => setStudioSettingsOpen(true)}
+          />
+        ) : (
+        <>
+        <button
+          type="button"
+          onClick={backToDashboard}
+          className="mb-4 -ml-1 inline-flex items-center gap-2 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-ink hover:bg-white"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Tableau de bord
+        </button>
+
+        {previewRole === "client" && (
+          <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 rounded-2xl bg-white border border-stone text-sm text-ink">
+            <ExternalLink className="w-4 h-4 text-vermilionDeep shrink-0" aria-hidden="true" />
+            <span className="flex-1 min-w-[12rem]">Aperçu : voici exactement ce que voit votre client avec le lien partagé.</span>
+            <button
+              type="button"
+              onClick={() => setStudioSettingsOpen(true)}
+              className="min-h-[44px] px-3 rounded-xl text-sm font-semibold text-ink underline underline-offset-2"
+            >
+              Personnaliser
+            </button>
+          </div>
+        )}
+
+        <div style={previewRole === "client" ? brandStyle(studio.accent) : undefined}>
+        {previewRole === "client" && (
+          <div className="mb-5 rounded-2xl overflow-hidden border border-stone shadow-card">
+            <StudioHeader studio={studio} />
+          </div>
+        )}
+        <StudioPlayer
+          project={previewRole === "client" ? { ...activeProject, studio } : activeProject}
+          mode={previewRole}
+          onAddComment={handleAddComment}
+          onToggleResolve={handleToggleResolve}
+          onUnlockPayment={handleUnlockPayment}
+          onRegeneratePreview={handleRegeneratePreview}
+          onAddVersion={handleAddVersion}
+          onUploadMaster={handleUploadMaster}
+          onApprove={handleApprove}
+          onReopenApproval={handleReopenApproval}
+        />
+        </div>
+        </>
+        )}
+
+        {userEmail && supabase && (
+          <div className="mt-8 flex justify-end">
+            <button
+              type="button"
+              onClick={async () => {
+                await supabase!.auth.signOut();
+                setUserEmail(null);
+              }}
+              className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-sm text-muted hover:text-ink"
+            >
+              <LogOut className="w-4 h-4" aria-hidden="true" /> Se déconnecter ({userEmail})
+            </button>
+          </div>
+        )}
+      </main>
+
+      <StudioSettings open={studioSettingsOpen} onClose={closeStudioSettings} studio={studio} onSave={handleSaveStudio} />
+
+      <p className="sr-only" aria-live="polite">
+        {statusMessage}
+      </p>
+
+      <Dialog
+        open={showNewModal}
+        onClose={closeNewModal}
+        title="Nouveau projet"
+        description="Importez votre mix, fixez le prix du master : le lien client est prêt en quelques secondes."
+      >
+        <form onSubmit={handleCreateProject} className="space-y-5">
+          <div>
+            <label htmlFor="new-title" className="block text-sm font-semibold text-ink mb-1.5">
+              Titre du morceau
+            </label>
+            <input
+              id="new-title"
+              type="text"
+              required
+              placeholder="Ex : Horizon — Mix final"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong placeholder:text-muted"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="new-bpm" className="block text-sm font-semibold text-ink mb-1.5">
+                Tempo (BPM)
+              </label>
+              <input
+                id="new-bpm"
+                type="number"
+                inputMode="numeric"
+                min={40}
+                max={260}
+                value={newBpm}
+                onChange={(e) => setNewBpm(Number(e.target.value))}
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong font-mono"
+              />
+            </div>
+            <div>
+              <label htmlFor="new-price" className="block text-sm font-semibold text-ink mb-1.5">
+                Prix du master (€)
+              </label>
+              <input
+                id="new-price"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step={5}
+                value={newPriceEur}
+                onChange={(e) => setNewPriceEur(Number(e.target.value))}
+                aria-describedby="new-price-hint"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong font-mono"
+              />
+            </div>
+            <p id="new-price-hint" className="col-span-2 -mt-1 text-sm text-muted">
+              {newPriceEur > 0
+                ? "Tant que ce montant n’est pas réglé, le client entend un bip régulier."
+                : "0 € : livraison gratuite, sans bip."}
+            </p>
+          </div>
+
+          <div>
+            <span id="new-file-label" className="block text-sm font-semibold text-ink mb-1.5">
+              Fichier audio
+            </span>
+            <label
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file) setNewFile(file);
+              }}
+              className={`flex flex-col items-center justify-center gap-1 p-6 rounded-2xl border-2 border-dashed cursor-pointer text-center transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
+                dragOver ? "border-vermilionDeep bg-orange-50" : newFile ? "border-emerald-300 bg-emerald-50" : "border-stoneStrong/60 bg-alabaster hover:border-stoneStrong"
+              }`}
+            >
+              {newFile ? (
+                <Check className="w-6 h-6 text-emeraldDeep" aria-hidden="true" />
+              ) : (
+                <Upload className="w-6 h-6 text-vermilionDeep" aria-hidden="true" />
+              )}
+              <span className="text-base font-semibold text-ink break-all">
+                {newFile ? newFile.name : "Choisir un fichier"}
+              </span>
+              <span className="text-sm text-muted">
+                {newFile ? `${(newFile.size / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo · touchez pour changer` : "WAV ou MP3 · ou glissez-le ici"}
+              </span>
+              <input
+                type="file"
+                accept=".wav,.mp3,audio/wav,audio/mpeg"
+                aria-labelledby="new-file-label"
+                className="sr-only"
+                onChange={(e) => setNewFile(e.target.files?.[0] || null)}
+              />
+            </label>
+          </div>
+
+          {createError && (
+            <p role="alert" className="text-sm text-vermilionInk bg-orange-50 border border-orange-200 rounded-xl px-3.5 py-3">
+              {createError}
+            </p>
+          )}
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={closeNewModal}
+              className="min-h-[48px] px-5 rounded-xl border border-stone text-sm font-semibold text-ink hover:border-stoneStrong"
+            >
+              Annuler
+            </button>
+            <button
+              type="submit"
+              disabled={creating}
+              className="min-h-[48px] px-6 rounded-xl bg-vermilionDeep text-white text-sm font-bold hover:bg-vermilionInk disabled:opacity-60 transition"
+            >
+              {creating ? createStep || "Création…" : "Créer le projet"}
+            </button>
+          </div>
+        </form>
+      </Dialog>
+    </div>
+  );
+}

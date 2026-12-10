@@ -28,7 +28,7 @@ export default function DiagnosticPage() {
 
   return (
     <main className="max-w-2xl mx-auto px-4 py-6 sm:py-10">
-      <Link href="/" className="inline-flex items-center gap-2 min-h-[44px] text-sm font-semibold text-ink">
+      <Link href="/studio" className="inline-flex items-center gap-2 min-h-[44px] text-sm font-semibold text-ink">
         <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Retour au studio
       </Link>
       <div className="mt-3">

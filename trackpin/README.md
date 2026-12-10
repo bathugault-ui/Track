@@ -35,7 +35,7 @@ npm install
 ```bash
 npm run dev
 ```
-Ouvrez [http://localhost:3000](http://localhost:3000).
+Ouvrez [http://localhost:3000](http://localhost:3000) (page d'accueil publique) ; l'application du créateur est sur `/studio`, la page client sur `/share/<lien>` et la démo client sur `/share/demo`.
 
 ### 4. Mettre en ligne (Supabase + Vercel + Lemon Squeezy)
 

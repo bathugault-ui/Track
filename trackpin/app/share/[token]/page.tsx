@@ -68,6 +68,7 @@ export default function ShareClientPage() {
 
   const [project, setProject] = useState<TrackProject | null>(null);
   const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
   // Retour de Lemon Squeezy (?paiement=ok) : le webhook peut arriver quelques secondes après le client
   const [paymentReturn, setPaymentReturn] = useState<"idle" | "waiting" | "done" | "late">("idle");
 
@@ -120,9 +121,15 @@ export default function ShareClientPage() {
           setLoading(false);
           return;
         }
+        // Lien inconnu ou révoqué : on ne montre jamais un faux projet (sauf le lien de démonstration)
+        if (token !== "demo") {
+          setNotFound(true);
+          setLoading(false);
+          return;
+        }
       }
 
-      // Fallback démo si lien test
+      // Démonstration : /share/demo, ou application sans base configurée
       setProject({
         id: "shared-demo",
         studio: { name: "Studio Lumen", tagline: "Mixage & mastering", contact: "contact@studio-lumen.fr", accent: "#4F46E5" },
@@ -224,6 +231,19 @@ export default function ShareClientPage() {
     const { data: fresh } = await supabase!.rpc("get_shared_project", { p_token: token });
     if (fresh) setProject(await mapSharedProject(fresh));
   };
+
+  if (notFound) {
+    return (
+      <main className="min-h-screen grid place-items-center px-6">
+        <div className="max-w-md text-center bg-white border border-stone rounded-3xl p-8 shadow-card">
+          <h1 className="text-2xl font-extrabold text-ink">Lien introuvable</h1>
+          <p className="mt-2 text-base text-muted">
+            Ce lien d’écoute n’existe pas ou n’est plus actif. Demandez au studio de vous renvoyer le lien.
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   if (loading || !project) {
     return (
