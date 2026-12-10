@@ -187,8 +187,11 @@ export async function GET(req: Request) {
     const pushOn = isPushConfigured();
     let table = true;
     if (isAdminConfigured && supabaseAdmin) {
-      const { error } = await supabaseAdmin.from("push_subscriptions").select("id").limit(1);
-      table = !error;
+      const [a, b] = await Promise.all([
+        supabaseAdmin.from("push_subscriptions").select("id").limit(1),
+        supabaseAdmin.from("client_push_subscriptions").select("id").limit(1),
+      ]);
+      table = !a.error && !b.error;
     }
     add({
       id: "push", group: "E-mails", label: "Notifications sur téléphone",
@@ -196,8 +199,8 @@ export async function GET(req: Request) {
       detail: !pushOn
         ? "Non configurées : les alertes partent seulement par e-mail."
         : table
-        ? "Configurées : le studio peut les activer dans « Mes alertes »."
-        : "Table push_subscriptions introuvable.",
+        ? "Configurées : le studio les active dans « Alertes », le client avec la cloche de sa page d’écoute."
+        : "Tables push_subscriptions / client_push_subscriptions introuvables.",
       fix: !pushOn
         ? "Ajoutez NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY et VAPID_SUBJECT (npx web-push generate-vapid-keys)."
         : table

@@ -31,10 +31,12 @@ export interface PushMessage {
   tag?: string;
 }
 
-/** Envoie à tous les appareils du studio. Les abonnements expirés sont supprimés. Renvoie le nombre d'envois réussis. */
-export async function sendPushToUser(admin: SupabaseClient, userId: string, msg: PushMessage): Promise<number> {
+type PushTarget = { table: "push_subscriptions"; column: "user_id"; value: string } | { table: "client_push_subscriptions"; column: "project_id"; value: string };
+
+/** Envoie à tous les appareils d'une cible. Les abonnements expirés sont supprimés. Renvoie le nombre d'envois réussis. */
+async function sendPush(admin: SupabaseClient, target: PushTarget, msg: PushMessage): Promise<number> {
   if (!setup()) return 0;
-  const { data: subs } = await admin.from("push_subscriptions").select("id, endpoint, p256dh, auth").eq("user_id", userId);
+  const { data: subs } = await admin.from(target.table).select("id, endpoint, p256dh, auth").eq(target.column, target.value);
   if (!subs?.length) return 0;
   const payload = JSON.stringify({
     title: msg.title.slice(0, 120),
@@ -51,14 +53,22 @@ export async function sendPushToUser(admin: SupabaseClient, userId: string, msg:
           urgency: "high",
         });
         sent++;
-        await admin.from("push_subscriptions").update({ last_used_at: new Date().toISOString() }).eq("id", s.id);
+        await admin.from(target.table).update({ last_used_at: new Date().toISOString() }).eq("id", s.id);
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
         // 404 / 410 : l'appareil s'est désabonné ou l'abonnement a expiré
-        if (code === 404 || code === 410) await admin.from("push_subscriptions").delete().eq("id", s.id);
+        if (code === 404 || code === 410) await admin.from(target.table).delete().eq("id", s.id);
         else console.error("Notification non envoyée", code, (e as Error).message);
       }
     })
   );
   return sent;
 }
+
+/** Tous les appareils (téléphone, ordinateur) du studio. */
+export const sendPushToUser = (admin: SupabaseClient, userId: string, msg: PushMessage) =>
+  sendPush(admin, { table: "push_subscriptions", column: "user_id", value: userId }, msg);
+
+/** Tous les appareils où le client a demandé à être prévenu pour ce projet. */
+export const sendPushToClient = (admin: SupabaseClient, projectId: string, msg: PushMessage) =>
+  sendPush(admin, { table: "client_push_subscriptions", column: "project_id", value: projectId }, msg);

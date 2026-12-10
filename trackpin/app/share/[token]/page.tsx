@@ -5,6 +5,7 @@ import { uploadVoiceNote } from "@/lib/voiceUpload";
 import { useParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
+import ClientNotifyButton from "@/components/ClientNotifyButton";
 import StudioPlayer from "@/components/StudioPlayer";
 import EmailPreferenceBanner from "@/components/EmailPreferenceBanner";
 import MessagesSheet, { MessagesButton } from "@/components/MessagesSheet";
@@ -493,7 +494,15 @@ export default function ShareClientPage() {
       >
         Aller au contenu
       </a>
-      <StudioHeader studio={studio} actions={<ThemeToggle />} />
+      <StudioHeader
+        studio={studio}
+        actions={
+          <span className="shrink-0 flex items-center gap-1">
+            <ClientNotifyButton token={token} studioName={studio.name} projectTitle={project.title} demo={!isLive} />
+            <ThemeToggle />
+          </span>
+        }
+      />
 
       <main id="contenu" className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-24">
         {emailPrefOpen && (

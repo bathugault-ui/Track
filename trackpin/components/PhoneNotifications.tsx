@@ -3,15 +3,39 @@
 import { useEffect, useState } from "react";
 import { BellRing, Download, Share, Smartphone } from "lucide-react";
 import { isSupabaseConfigured } from "@/lib/supabase";
-import { disablePush, enablePush, getPushState, isStandalone, testPush, type PushState } from "@/lib/pushClient";
+import { disablePush, enablePush, getPushState, isIOS, isStandalone, testPush, type PushState } from "@/lib/pushClient";
 import { BrandMark } from "@/components/BrandLogo";
 
+interface Props {
+  /** Page d'écoute d'un client : les notifications concernent ce projet. */
+  clientToken?: string;
+  /** Force la simulation (projet de démonstration). */
+  demo?: boolean;
+  /** Ce que la notification annonce, sous le titre. */
+  description?: string;
+  /** Notification simulée (aperçu). */
+  fake?: { title: string; body: string };
+  /** Message affiché après l'activation. */
+  enabledInfo?: string;
+}
+
+const isPhone = () =>
+  typeof navigator !== "undefined" && (isIOS() || /Android|Mobile/i.test(navigator.userAgent));
+
 /**
- * « Sur ce téléphone » : installer l'app et activer les notifications push.
+ * « Notifications sur cet appareil » (téléphone ou ordinateur) : installer l'app et activer les notifications push.
+ * Pour le studio (session) ou pour le client d'un projet (lien d'écoute).
  * Hors ligne de production (aperçu de démonstration), tout est simulé.
  */
-export default function PhoneNotifications() {
-  const demo = !isSupabaseConfigured;
+export default function PhoneNotifications({
+  clientToken,
+  demo: forceDemo,
+  description = "Notes, messages, retours envoyés, validation et paiement : vous êtes prévenu tout de suite, même app fermée.",
+  fake: fakeMsg = { title: ".wave · Nuit Blanche", body: "Lucas a envoyé ses retours · tour 1 sur 2" },
+  enabledInfo = "Notifications activées. Une notification d’essai arrive.",
+}: Props) {
+  const demo = forceDemo || !isSupabaseConfigured;
+  const [phone, setPhone] = useState(true);
   const [state, setState] = useState<PushState>("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -20,16 +44,17 @@ export default function PhoneNotifications() {
   const [fake, setFake] = useState(false);
 
   useEffect(() => {
+    setPhone(isPhone());
     if (demo) {
       setState("off");
       return;
     }
-    getPushState().then(setState).catch(() => setState("unsupported"));
+    getPushState(clientToken).then(setState).catch(() => setState("unsupported"));
     const sync = () => setCanInstall(Boolean(window.__waveInstall) && !isStandalone());
     sync();
     window.addEventListener("wave-install-ready", sync);
     return () => window.removeEventListener("wave-install-ready", sync);
-  }, [demo]);
+  }, [demo, clientToken]);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -56,19 +81,19 @@ export default function PhoneNotifications() {
         showFake();
         return;
       }
-      const next = await enablePush();
+      const next = await enablePush(clientToken);
       setState(next);
       if (next === "on") {
-        setInfo("Notifications activées. Une notification d’essai arrive.");
-        await testPush().catch(() => null);
+        setInfo(enabledInfo);
+        await testPush(clientToken).catch(() => null);
       }
     });
-  const disable = () => run(async () => setState(demo ? "off" : await disablePush()));
+  const disable = () => run(async () => setState(demo ? "off" : await disablePush(clientToken)));
   const test = () =>
     run(async () => {
       if (demo) return showFake();
-      await testPush();
-      setInfo("Notification envoyée : regardez votre téléphone.");
+      await testPush(clientToken);
+      setInfo(`Notification envoyée : regardez ${phone ? "votre téléphone" : "le coin de votre écran"}.`);
     });
   const install = () =>
     run(async () => {
@@ -90,11 +115,9 @@ export default function PhoneNotifications() {
         </span>
         <div className="min-w-0">
           <h3 id="phone-notif-title" className="text-sm font-semibold text-ink">
-            Notifications sur ce téléphone
+            Notifications sur {phone ? "ce téléphone" : "cet ordinateur"}
           </h3>
-          <p className="text-xs text-muted">
-            Notes, messages, retours envoyés, validation et paiement : vous êtes prévenu tout de suite, même app fermée.
-          </p>
+          <p className="text-xs text-muted">{description}</p>
         </div>
       </div>
 
@@ -103,20 +126,20 @@ export default function PhoneNotifications() {
 
         {state === "ios-install" && (
           <div className="text-sm text-ink space-y-2">
-            <p className="font-semibold">Sur iPhone, ajoutez d’abord .wave à l’écran d’accueil :</p>
+            <p className="font-semibold">Sur iPhone, ajoutez d’abord {clientToken ? "cette écoute" : ".wave"} à l’écran d’accueil :</p>
             <ol className="list-decimal pl-5 space-y-1 text-muted">
               <li>
                 Dans Safari, touchez <Share className="inline w-4 h-4 -mt-0.5 text-ink" aria-label="Partager" /> en bas de l’écran.
               </li>
               <li>Choisissez « Sur l’écran d’accueil », puis « Ajouter ».</li>
-              <li>Ouvrez .wave depuis la nouvelle icône, puis revenez ici pour activer les notifications.</li>
+              <li>Ouvrez {clientToken ? "l’écoute" : ".wave"} depuis la nouvelle icône, puis activez les notifications ici.</li>
             </ol>
           </div>
         )}
 
         {state === "unsupported" && (
           <p className="text-sm text-muted">
-            Ce navigateur ne gère pas les notifications. Sur Android, utilisez Chrome ; sur iPhone, Safari (iOS 16.4 ou plus).
+            Ce navigateur ne gère pas les notifications. Sur Android, utilisez Chrome ; sur iPhone, Safari (iOS 16.4 ou plus) ; sur ordinateur, Chrome, Edge, Firefox ou Safari.
           </p>
         )}
 
@@ -126,7 +149,9 @@ export default function PhoneNotifications() {
 
         {state === "denied" && (
           <p className="text-sm text-muted">
-            Les notifications sont bloquées pour .wave. Autorisez-les dans les réglages du téléphone (Notifications › .wave), puis revenez ici.
+            {phone
+              ? "Les notifications sont bloquées pour .wave. Autorisez-les dans les réglages du téléphone (Notifications › .wave), puis revenez ici."
+              : "Les notifications sont bloquées pour ce site. Cliquez sur le cadenas à gauche de l’adresse, autorisez « Notifications », puis rechargez la page."}
           </p>
         )}
 
@@ -155,7 +180,7 @@ export default function PhoneNotifications() {
 
         {canInstall && (
           <button type="button" onClick={install} disabled={busy} className={`${btn} mt-2 w-full border border-stone text-ink hover:border-stoneStrong`}>
-            <Download className="w-4 h-4" aria-hidden="true" /> Installer l’app sur ce téléphone
+            <Download className="w-4 h-4" aria-hidden="true" /> Installer l’app sur {phone ? "ce téléphone" : "cet ordinateur"}
           </button>
         )}
         {demo && (
@@ -178,9 +203,9 @@ export default function PhoneNotifications() {
         >
           <BrandMark size={38} />
           <span className="text-sm leading-snug">
-            <b>.wave · Nuit Blanche</b> <span className="text-[#5E5D58]">· maintenant</span>
+            <b>{fakeMsg.title}</b> <span className="text-[#5E5D58]">· maintenant</span>
             <br />
-            Lucas a envoyé ses retours · tour 1 sur 2
+            {fakeMsg.body}
           </span>
         </div>
       )}

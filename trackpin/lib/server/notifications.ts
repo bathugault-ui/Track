@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildClientEmail, clientLinks, isEmailAddress, type NotificationKind } from "@/lib/emailTemplates";
 import { sendEmail } from "@/lib/server/email";
+import { sendPushToClient } from "@/lib/server/push";
 
 /** Au-delà, plus aucun e-mail pour ce projet pendant 24 h (protection contre les envois en rafale). */
 export const DAILY_LIMIT_PER_PROJECT = 20;
@@ -44,8 +45,16 @@ export async function notifyClient(
   details: { versionLabel?: string | null; replyExcerpt?: string | null; noteExcerpt?: string | null; baseUrl: string }
 ): Promise<{ status: NotifyStatus; error?: string }> {
   const to = (project.client_email || "").trim();
-  if (!to || !isEmailAddress(to)) return { status: "no_email" };
-  if (!project.client_notify) return { status: "disabled" };
+  const validEmail = Boolean(to) && isEmailAddress(to);
+  // L'e-mail suit le choix du client (lien « ne plus recevoir ») ; la notification sur appareil, il l'a activée lui-même.
+  const emailAllowed = validEmail && project.client_notify;
+  const { count: devices } = await admin
+    .from("client_push_subscriptions")
+    .select("id", { count: "exact", head: true })
+    .eq("project_id", project.id);
+  const hasPush = (devices ?? 0) > 0;
+  if (!emailAllowed && !hasPush) return { status: validEmail ? "disabled" : "no_email" };
+  const recipient = emailAllowed ? to : "notification";
 
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const { count } = await admin
@@ -61,14 +70,14 @@ export async function notifyClient(
   let logRow: { id: string } | null = null;
   const inserted = await admin
     .from("client_notifications")
-    .insert({ project_id: project.id, kind, ref_id: ref, recipient: to })
+    .insert({ project_id: project.id, kind, ref_id: ref, recipient })
     .select("id")
     .single();
   if (inserted.data) logRow = inserted.data;
   else {
     const { data: retry } = await admin
       .from("client_notifications")
-      .update({ status: "pending", error: null, recipient: to })
+      .update({ status: "pending", error: null, recipient })
       .eq("project_id", project.id)
       .eq("kind", kind)
       .eq("ref_id", ref)
@@ -98,15 +107,28 @@ export async function notifyClient(
     priceLabel: project.price_cents > 0 ? formatPrice(project.price_cents, project.currency) : null,
   });
 
-  const result = await sendEmail({
-    to,
-    ...email,
-    studioName,
-    // Le client répond directement au studio (jamais l'adresse du compte, qui reste privée)
-    replyTo: contact && isEmailAddress(contact.trim()) ? contact.trim() : null,
-  });
+  const links = clientLinks(details.baseUrl, project.share_token);
+  const [result, pushed] = await Promise.all([
+    emailAllowed
+      ? sendEmail({
+          to,
+          ...email,
+          studioName,
+          // Le client répond directement au studio (jamais l'adresse du compte, qui reste privée)
+          replyTo: contact && isEmailAddress(contact.trim()) ? contact.trim() : null,
+        })
+      : Promise.resolve({ ok: false, notConfigured: true, error: undefined as string | undefined }),
+    hasPush
+      ? sendPushToClient(admin, project.id, {
+          title: `${studioName} · ${project.title}`,
+          body: email.subject,
+          url: links.shareUrl,
+          tag: `${project.id}-${kind}`,
+        }).catch(() => 0)
+      : Promise.resolve(0),
+  ]);
 
-  if (result.ok) {
+  if (result.ok || pushed > 0) {
     await admin.from("client_notifications").update({ status: "sent" }).eq("id", logRow.id);
     return { status: "sent" };
   }

@@ -24,7 +24,8 @@ const instrumentSerif = Instrument_Serif({ subsets: ["latin"], weight: "400", st
 export const metadata: Metadata = {
   title: ".wave · Faites valider vos mixs, encaissez avant de livrer",
   applicationName: ".wave",
-  appleWebApp: { title: ".wave" },
+  appleWebApp: { title: ".wave", capable: true },
+  manifest: "/api/manifest",
   description:
     "Faites valider vos mixages à la seconde près, exportez les marqueurs dans votre MAO en 1 clic et sécurisez le paiement de vos masters.",
 };
