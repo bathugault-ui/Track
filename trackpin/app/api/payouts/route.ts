@@ -124,7 +124,7 @@ export async function POST(req: Request) {
     const country = (typeof body.country === "string" ? body.country.toUpperCase() : "FR") as PayoutCountry;
     if (!PAYOUT_COUNTRIES.includes(country)) return NextResponse.json({ error: "Pays non pris en charge" }, { status: 400 });
     const { data: profile } = await admin.from("profiles").select("studio_name").eq("id", user.id).maybeSingle();
-    const token = await createAccountToken({ email: user.email, country, displayName: profile?.studio_name });
+    const token = await createAccountToken({ email: user.email, displayName: profile?.studio_name });
     if (!token.ok || !token.data.id) {
       if (token.error === ACCOUNT_TOKEN_KEY_MISSING) {
         console.error("[payouts] clé publiable Stripe absente ou d'un autre mode que la clé secrète");

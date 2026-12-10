@@ -182,10 +182,11 @@ function accountTokenKey(): string | null {
 export const ACCOUNT_TOKEN_KEY_MISSING = "missing_publishable_key";
 
 /**
- * Plateformes basées en France : l'identité du studio (pays, e-mail, nom) doit passer
- * par un jeton de compte (/v2/core/account_tokens), pas directement par /v2/core/accounts.
+ * Plateformes basées en France : l'e-mail et le nom du studio (et toute donnée d'identité détaillée)
+ * passent par un jeton de compte (/v2/core/account_tokens). Le pays, lui, n'existe pas dans le jeton :
+ * il est donné à la création du compte (identity.country).
  */
-export function createAccountToken(opts: { email?: string | null; country: PayoutCountry; displayName?: string | null }) {
+export function createAccountToken(opts: { email?: string | null; displayName?: string | null }) {
   const key = accountTokenKey();
   if (!key) return Promise.resolve<StripeResult<{ id?: string }>>({ ok: false, status: 0, data: {}, error: ACCOUNT_TOKEN_KEY_MISSING });
   return stripeV2<{ id?: string }>(
@@ -194,7 +195,6 @@ export function createAccountToken(opts: { email?: string | null; country: Payou
     {
       contact_email: opts.email || undefined,
       display_name: opts.displayName ? opts.displayName.slice(0, 100) : undefined,
-      identity: { country: opts.country },
     },
     undefined,
     key
@@ -207,6 +207,7 @@ export function createExpressAccount(opts: { userId: string; country: PayoutCoun
     "/core/accounts",
     {
       account_token: opts.accountToken,
+      identity: { country: opts.country.toLowerCase() },
       dashboard: "express",
       configuration: {
         // Le studio encaisse lui-même (charge destination avec on_behalf_of)
