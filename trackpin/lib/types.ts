@@ -19,6 +19,9 @@ export interface TrackComment {
   parent_id?: string | null;
   /** Version dans laquelle le créateur a corrigé la note, ex : « V3 · Voix remontée ». */
   fixed_in_version?: string | null;
+  /** Note vocale : chemin dans le bucket voice-notes (ou URL locale en démo) et durée en secondes. */
+  voice_path?: string | null;
+  voice_duration_sec?: number | null;
   created_at?: string;
 }
 

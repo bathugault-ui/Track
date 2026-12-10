@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { uploadVoiceNote } from "@/lib/voiceUpload";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DEMO_STUDIO_KEY, ROUTES, loginUrl } from "@/lib/routes";
@@ -863,9 +864,13 @@ export default function DashboardPage() {
     }
   };
 
+  /** Projet enregistré en base (et non un projet de démo ou local). */
+  const isLiveProject = (p: TrackProject) =>
+    Boolean(isSupabaseConfigured && supabase && !p.id.startsWith("demo") && !p.id.startsWith("local"));
+
   const handleAddComment = async (newComment: Omit<TrackComment, "id">) => {
-    if (isSupabaseConfigured && supabase && !activeProject.id.startsWith("demo") && !activeProject.id.startsWith("local")) {
-      const { data, error } = await supabase
+    if (isLiveProject(activeProject)) {
+      const { data, error } = await supabase!
         .from("comments")
         .insert(newComment)
         .select()
@@ -1641,6 +1646,10 @@ export default function DashboardPage() {
           project={previewRole === "client" ? { ...activeProject, studio } : activeProject}
           mode={previewRole}
           onAddComment={handleAddComment}
+          onUploadVoice={(blob, sec) =>
+            isLiveProject(activeProject) ? uploadVoiceNote(activeProject.share_token, blob, sec) : Promise.resolve(URL.createObjectURL(blob))
+          }
+          voiceDemo={!isLiveProject(activeProject)}
           onToggleResolve={handleToggleResolve}
           onUnlockPayment={handleUnlockPayment}
           onRegeneratePreview={handleRegeneratePreview}

@@ -4,6 +4,7 @@ export interface MidiMarkerInput {
   category: string;
   content: string;
   resolved?: boolean;
+  voice_path?: string | null;
 }
 
 function encodeVLQ(value: number): number[] {
@@ -50,7 +51,7 @@ export function downloadMidiMarkers(
     const deltaTick = Math.max(0, targetTick - lastTick);
     lastTick = targetTick;
 
-    const label = `[${item.category.toUpperCase()}] ${item.author_name}: ${item.content}`;
+    const label = `[${item.category.toUpperCase()}] ${item.author_name}: ${item.content || (item.voice_path ? "(note vocale)" : "")}`;
     const textBytes = Array.from(encoder.encode(label));
 
     trackEvents.push(

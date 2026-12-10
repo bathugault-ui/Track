@@ -91,18 +91,18 @@ export async function POST(req: Request) {
       if (typeof refId !== "string") return notFound();
       const { data: c } = await admin
         .from("comments")
-        .select("id, project_id, content, author_role, parent_id, created_at")
+        .select("id, project_id, content, voice_path, author_role, parent_id, created_at")
         .eq("id", refId)
         .single();
       if (!c || c.project_id !== project.id || c.author_role !== "creator" || !c.parent_id) return notFound();
       if (!isRecent(c.created_at)) return NextResponse.json({ status: "stale" });
-      const { data: parent } = await admin.from("comments").select("content, author_role").eq("id", c.parent_id).single();
+      const { data: parent } = await admin.from("comments").select("content, voice_path, author_role").eq("id", c.parent_id).single();
       // Le studio qui répond à sa propre note : rien à signaler au client
       if (parent?.author_role !== "client") return NextResponse.json({ status: "not_client_note" });
       result = await notifyClient(admin, project, "reply", c.id, {
         baseUrl,
-        replyExcerpt: c.content,
-        noteExcerpt: parent.content,
+        replyExcerpt: c.content || (c.voice_path ? "Le studio vous a répondu par une note vocale." : ""),
+        noteExcerpt: parent.content || (parent.voice_path ? "Votre note vocale" : ""),
       });
       break;
     }

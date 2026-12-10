@@ -26,6 +26,7 @@ import {
   BadgeCheck,
   CornerDownRight,
 } from "lucide-react";
+import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { CommentCategory, TrackComment, TrackProject } from "@/lib/types";
 import {
   createDemoAudio,
@@ -44,6 +45,10 @@ interface StudioPlayerProps {
   project: TrackProject;
   mode: "creator" | "client";
   onAddComment: (comment: Omit<TrackComment, "id">) => Promise<void>;
+  /** Envoie une note vocale et renvoie son chemin (ou une URL locale en démo). Absent : pas de vocal. */
+  onUploadVoice?: (blob: Blob, durationSec: number) => Promise<string>;
+  /** Démo : propose un enregistrement simulé si le micro est inaccessible (aperçu). */
+  voiceDemo?: boolean;
   /** Créateur : marque une note corrigée (dans une version précise) ou la rouvre. */
   onToggleResolve?: (commentId: string, resolved: boolean, fixedInVersion?: string | null) => Promise<void>;
   /** Client : valide la version finale (nom + version exacte). */
@@ -131,6 +136,8 @@ export default function StudioPlayer({
   project,
   mode,
   onAddComment,
+  onUploadVoice,
+  voiceDemo = false,
   onToggleResolve,
   onUnlockPayment,
   onRegeneratePreview,
@@ -344,6 +351,21 @@ export default function StudioPlayer({
   const pendingSeekRef = useRef<number | null>(null);
   // Avant / après d'une note corrigée : boucle autour du passage, bascule de version au même instant
   const [abId, setAbId] = useState<string | null>(null);
+  // Notes vocales
+  const [voiceDraft, setVoiceDraft] = useState<VoiceDraft | null>(null);
+  const [voiceRecording, setVoiceRecording] = useState(false);
+  const [replyVoice, setReplyVoice] = useState<VoiceDraft | null>(null);
+  const [replyRecording, setReplyRecording] = useState(false);
+  const pauseTrack = () => audioRef.current?.pause();
+  const voiceSrc = (path: string) =>
+    /^(blob:|data:|https?:)/.test(path)
+      ? path
+      : `/api/voice?token=${encodeURIComponent(project.share_token || "")}&path=${encodeURIComponent(path)}`;
+  const uploadVoice = async (draft: VoiceDraft | null) => {
+    if (!draft || !onUploadVoice) return {};
+    const path = await onUploadVoice(draft.blob, draft.duration);
+    return { voice_path: path, voice_duration_sec: draft.duration };
+  };
   const abRef = useRef<{ a: number; b: number } | null>(null);
   const stopAB = () => {
     abRef.current = null;
@@ -643,10 +665,11 @@ export default function StudioPlayer({
 
   const handleCreateComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!content.trim()) return;
+    if (!content.trim() && !voiceDraft) return;
     setSubmitting(true);
     setNoteError("");
     try {
+      const voice = await uploadVoice(voiceDraft);
       await onAddComment({
         project_id: project.id,
         version_label: currentVersion?.label || "V1",
@@ -656,8 +679,10 @@ export default function StudioPlayer({
         category,
         content: content.trim(),
         resolved: false,
+        ...voice,
       });
       setContent("");
+      setVoiceDraft(null);
       setDraftTime(null);
       if (mode === "client") setClientNoteSent(true);
       setAnnounce(`Note épinglée à ${formatTimecode(draftTime ?? currentTime)}.`);
@@ -822,6 +847,7 @@ export default function StudioPlayer({
   const openReply = (id: string) => {
     setReplyOpenId(replyOpenId === id ? null : id);
     setReplyText("");
+    setReplyVoice(null);
     setReplyError("");
   };
   const sendReply = async (e: React.FormEvent, parent: TrackComment) => {
@@ -831,10 +857,11 @@ export default function StudioPlayer({
       setReplyError("Indiquez votre nom.");
       return;
     }
-    if (!replyText.trim()) return;
+    if (!replyText.trim() && !replyVoice) return;
     setReplySending(true);
     setReplyError("");
     try {
+      const voice = await uploadVoice(replyVoice);
       await onAddComment({
         project_id: project.id,
         version_label: parent.version_label,
@@ -845,9 +872,11 @@ export default function StudioPlayer({
         content: replyText.trim(),
         resolved: false,
         parent_id: parent.id,
+        ...voice,
       });
       setReplyOpenId(null);
       setReplyText("");
+      setReplyVoice(null);
       setAnnounce("Réponse envoyée.");
     } catch (err) {
       setReplyError(err instanceof Error ? err.message : "La réponse n'a pas pu être envoyée.");
@@ -1236,12 +1265,24 @@ export default function StudioPlayer({
             <textarea
               id="note-content"
               rows={2}
-              placeholder="Votre retour, ex : remonter la voix sur le refrain"
+              placeholder={onUploadVoice ? "Écrivez votre retour, ou dites-le en vocal" : "Votre retour, ex : remonter la voix sur le refrain"}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               className="w-full px-3.5 py-3 rounded-xl bg-surface border border-stoneStrong text-ink placeholder:text-muted resize-y"
             />
           </div>
+          {onUploadVoice && (
+            <VoiceRecorder
+              value={voiceDraft}
+              onChange={setVoiceDraft}
+              onRecordingChange={setVoiceRecording}
+              onBeforeRecord={() => {
+                if (draftTime === null) setDraftTime(Number(currentTime.toFixed(1)));
+                pauseTrack();
+              }}
+              simulate={voiceDemo}
+            />
+          )}
           <fieldset>
             <legend className="sr-only">Sujet</legend>
             <div className="flex flex-wrap gap-1.5">
@@ -1293,7 +1334,7 @@ export default function StudioPlayer({
             )}
             <button
               type="submit"
-              disabled={submitting || !content.trim()}
+              disabled={submitting || voiceRecording || (!content.trim() && !voiceDraft)}
               className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-40 transition"
             >
               {submitting ? "Envoi…" : "Épingler la note"}
@@ -1376,9 +1417,16 @@ export default function StudioPlayer({
                             {meta.label} · {item.version_label}
                           </span>
                         </div>
-                        <p className={`mt-1 text-[15px] leading-relaxed break-words ${item.resolved ? "text-muted" : "text-ink"}`}>
-                          {item.content}
-                        </p>
+                        {item.content && (
+                          <p className={`mt-1 text-[15px] leading-relaxed break-words ${item.resolved ? "text-muted" : "text-ink"}`}>
+                            {item.content}
+                          </p>
+                        )}
+                        {item.voice_path && (
+                          <div className="mt-2">
+                            <VoiceClip src={voiceSrc(item.voice_path)} duration={item.voice_duration_sec} onPlay={pauseTrack} />
+                          </div>
+                        )}
                         {item.resolved && (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800">
@@ -1460,7 +1508,12 @@ export default function StudioPlayer({
                               )}
                               {r.created_at && <span className="text-xs text-muted">{formatStamp(r.created_at)}</span>}
                             </div>
-                            <p className="mt-0.5 text-[15px] leading-relaxed text-ink break-words">{r.content}</p>
+                            {r.content && <p className="mt-0.5 text-[15px] leading-relaxed text-ink break-words">{r.content}</p>}
+                            {r.voice_path && (
+                              <div className="mt-1.5">
+                                <VoiceClip src={voiceSrc(r.voice_path)} duration={r.voice_duration_sec} onPlay={pauseTrack} />
+                              </div>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -1534,6 +1587,16 @@ export default function StudioPlayer({
                           placeholder={mode === "creator" ? "Ex : c’est fait dans la V3, dis-moi si ça te va" : "Ex : parfait, merci !"}
                           className="w-full px-3.5 py-3 rounded-xl bg-surface border border-stoneStrong text-ink placeholder:text-muted resize-y"
                         />
+                        {onUploadVoice && (
+                          <VoiceRecorder
+                            compact
+                            value={replyVoice}
+                            onChange={setReplyVoice}
+                            onRecordingChange={setReplyRecording}
+                            onBeforeRecord={pauseTrack}
+                            simulate={voiceDemo}
+                          />
+                        )}
                         {replyError && (
                           <p role="alert" className="text-sm text-vermilionInk">
                             {replyError}
@@ -1545,7 +1608,7 @@ export default function StudioPlayer({
                           </button>
                           <button
                             type="submit"
-                            disabled={replySending || !replyText.trim()}
+                            disabled={replySending || replyRecording || (!replyText.trim() && !replyVoice)}
                             className="min-h-[44px] px-5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-40"
                           >
                             {replySending ? "Envoi…" : "Envoyer"}

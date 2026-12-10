@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { uploadVoiceNote } from "@/lib/voiceUpload";
 import { useParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
@@ -351,6 +352,8 @@ export default function ShareClientPage() {
         p_category: newComment.category,
         p_content: newComment.content,
         p_parent_id: newComment.parent_id ?? null,
+        p_voice_path: newComment.voice_path ?? null,
+        p_voice_duration_sec: newComment.voice_duration_sec ?? null,
       });
       if (error || !data) {
         throw new Error("La note n'a pas pu être enregistrée. Vérifiez votre nom et votre message.");
@@ -511,6 +514,8 @@ export default function ShareClientPage() {
           project={project}
           mode="client"
           onAddComment={handleAddComment}
+          onUploadVoice={(blob, sec) => (isLive ? uploadVoiceNote(token, blob, sec) : Promise.resolve(URL.createObjectURL(blob)))}
+          voiceDemo={!isLive}
           onUnlockPayment={handleUnlockPayment}
           onCheckPayment={isSupabaseConfigured ? () => confirmPayment(checkoutSessionRef.current) : undefined}
           onApprove={handleApprove}

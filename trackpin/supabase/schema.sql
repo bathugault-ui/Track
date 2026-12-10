@@ -286,6 +286,15 @@ create table if not exists public.comments (
 -- fixed_in_version : version dans laquelle le créateur a corrigé la note (ex : « V3 · Voix remontée »).
 alter table public.comments add column if not exists parent_id uuid references public.comments(id) on delete cascade;
 alter table public.comments add column if not exists fixed_in_version text;
+-- Note vocale : fichier du bucket privé voice-notes (« <project_id>/<uuid>.<ext> ») et sa durée.
+-- Une note vocale peut n'avoir aucun texte.
+alter table public.comments add column if not exists voice_path text;
+alter table public.comments add column if not exists voice_duration_sec numeric;
+alter table public.comments drop constraint if exists comments_voice_check;
+alter table public.comments add constraint comments_voice_check check (
+  (voice_path is null and voice_duration_sec is null)
+  or (voice_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.(webm|m4a|mp4|ogg|mp3|wav)$' and voice_duration_sec between 0.5 and 61)
+);
 create index if not exists comments_parent_id_idx on public.comments(parent_id);
 
 alter table public.comments enable row level security;
@@ -564,6 +573,8 @@ as $$
         'resolved', c.resolved,
         'parent_id', c.parent_id,
         'fixed_in_version', c.fixed_in_version,
+        'voice_path', c.voice_path,
+        'voice_duration_sec', c.voice_duration_sec,
         'created_at', c.created_at
       ) order by c.timestamp_sec, c.created_at)
       from public.comments c where c.project_id = p.id
@@ -578,6 +589,7 @@ $$;
 -- le rôle est forcé à 'client' et les longueurs sont bornées. Une réponse reprend le moment,
 -- la version et le sujet de la note d'origine, qui doit appartenir au même projet.
 drop function if exists public.add_shared_comment(text, text, text, numeric, text, text);
+drop function if exists public.add_shared_comment(text, text, text, numeric, text, text, uuid);
 create or replace function public.add_shared_comment(
   p_token text,
   p_version_label text,
@@ -585,7 +597,9 @@ create or replace function public.add_shared_comment(
   p_timestamp_sec numeric,
   p_category text,
   p_content text,
-  p_parent_id uuid default null
+  p_parent_id uuid default null,
+  p_voice_path text default null,
+  p_voice_duration_sec numeric default null
 )
 returns jsonb
 language plpgsql
@@ -617,7 +631,11 @@ begin
   end if;
 
   if coalesce(char_length(trim(p_author_name)), 0) not between 1 and 80
-     or coalesce(char_length(trim(p_content)), 0) not between 1 and 2000
+     or coalesce(char_length(trim(p_content)), 0) > 2000
+     or (coalesce(char_length(trim(p_content)), 0) = 0 and p_voice_path is null)
+     or (p_voice_path is not null and (
+          p_voice_path not like v_project_id::text || '/%'
+          or p_voice_duration_sec is null or p_voice_duration_sec not between 0.5 and 61))
      or coalesce(char_length(p_version_label), 0) not between 1 and 60
      or p_timestamp_sec is null or p_timestamp_sec < 0 or p_timestamp_sec > 36000
      or p_category not in ('mix', 'vocal', 'arrangement', 'approved') then
@@ -625,9 +643,11 @@ begin
   end if;
 
   insert into public.comments
-    (project_id, version_label, author_name, author_role, timestamp_sec, category, content, resolved, parent_id)
+    (project_id, version_label, author_name, author_role, timestamp_sec, category, content, resolved, parent_id,
+     voice_path, voice_duration_sec)
   values
-    (v_project_id, p_version_label, trim(p_author_name), 'client', p_timestamp_sec, p_category, trim(p_content), false, p_parent_id)
+    (v_project_id, p_version_label, trim(p_author_name), 'client', p_timestamp_sec, p_category, coalesce(trim(p_content), ''),
+     false, p_parent_id, p_voice_path, case when p_voice_path is null then null else round(p_voice_duration_sec, 1) end)
   returning * into v_row;
 
   return to_jsonb(v_row);
@@ -843,10 +863,10 @@ revoke all on function public.track_shared_activity(text, text, text) from publi
 grant execute on function public.track_shared_activity(text, text, text) to anon, authenticated;
 
 revoke all on function public.get_shared_project(text) from public;
-revoke all on function public.add_shared_comment(text, text, text, numeric, text, text, uuid) from public;
+revoke all on function public.add_shared_comment(text, text, text, numeric, text, text, uuid, text, numeric) from public;
 revoke all on function public.approve_shared_project(text, text, text) from public;
 grant execute on function public.get_shared_project(text) to anon, authenticated;
-grant execute on function public.add_shared_comment(text, text, text, numeric, text, text, uuid) to anon, authenticated;
+grant execute on function public.add_shared_comment(text, text, text, numeric, text, text, uuid, text, numeric) to anon, authenticated;
 grant execute on function public.approve_shared_project(text, text, text) to anon, authenticated;
 revoke all on function public.set_shared_email_notifications(text, boolean) from public;
 grant execute on function public.set_shared_email_notifications(text, boolean) to anon, authenticated;
@@ -874,6 +894,15 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('studio-logos', 'studio-logos', true, 1048576, array['image/png', 'image/jpeg', 'image/webp'])
 on conflict (id) do update
   set public = true, file_size_limit = 1048576, allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp'];
+
+-- voice-notes (PRIVÉ) : notes vocales du client et du studio, 60 s maximum. Écrites et lues
+-- uniquement par le serveur (/api/voice), qui vérifie le lien de partage du projet.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('voice-notes', 'voice-notes', false, 3145728,
+        array['audio/webm', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/mpeg', 'audio/wav'])
+on conflict (id) do update
+  set public = false, file_size_limit = 3145728,
+      allowed_mime_types = array['audio/webm', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/mpeg', 'audio/wav'];
 
 -- Anciennes règles de la version précédente (bucket audio-files, désormais inutilisé)
 drop policy if exists "Lecture publique audio-files" on storage.objects;

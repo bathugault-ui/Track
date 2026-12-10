@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     if (typeof refId !== "string") return notFound();
     const { data: c } = await admin
       .from("comments")
-      .select("id, project_id, author_name, author_role, content, timestamp_sec, version_label, parent_id, created_at")
+      .select("id, project_id, author_name, author_role, content, voice_path, voice_duration_sec, timestamp_sec, version_label, parent_id, created_at")
       .eq("id", refId)
       .maybeSingle();
     if (!c || c.project_id !== project.id || c.author_role !== "client") return notFound();
@@ -59,7 +59,7 @@ export async function POST(req: Request) {
     result = await notifyStudio(admin, project, "note", c.id, {
       baseUrl,
       clientName: c.author_name,
-      body: c.content,
+      body: c.content || (c.voice_path ? `Note vocale (${Math.round(Number(c.voice_duration_sec) || 0)} s) : écoutez-la sur TrackPin.` : ""),
       timecode: formatTimecode(Number(c.timestamp_sec)),
       versionLabel: c.version_label,
       isReply: Boolean(c.parent_id),
