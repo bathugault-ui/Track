@@ -7,6 +7,7 @@ import {
   Bell,
   BellOff,
   CheckCircle2,
+  CreditCard,
   ChevronRight,
   Euro,
   EyeOff,
@@ -21,6 +22,7 @@ import type { TrackProject } from "@/lib/types";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import { StudioLogo } from "@/components/StudioBrand";
 import { sinceLabel, summarizeActivity } from "@/lib/activity";
+import { PAYOUT_STATE_LABELS, type PayoutState } from "@/lib/payouts";
 import { buildTasks, summarize, totals, type DashboardTask, type FocusTarget, type Stage, type TaskKind } from "@/lib/dashboard";
 
 interface CreatorDashboardProps {
@@ -33,6 +35,9 @@ interface CreatorDashboardProps {
   /** « Mes alertes » : e-mails au studio quand un client agit. */
   onEditAlerts?: () => void;
   alertsOn?: boolean;
+  /** « Recevoir les paiements » : compte Stripe du studio. */
+  onEditPayouts?: () => void;
+  payoutState?: PayoutState;
 }
 
 const euros = (cents: number) =>
@@ -73,6 +78,8 @@ export default function CreatorDashboard({
   onEditStudio,
   onEditAlerts,
   alertsOn = true,
+  onEditPayouts,
+  payoutState,
 }: CreatorDashboardProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [showAllTasks, setShowAllTasks] = useState(false);
@@ -115,6 +122,20 @@ export default function CreatorDashboard({
     { label: "Validés", value: `${t.approved}/${t.total}` },
   ];
   const shownTasks = showAllTasks ? tasks : tasks.slice(0, 3);
+  // Bandeau « paiements » : seulement s'il y a quelque chose à encaisser ou une inscription en cours
+  const payoutBanner =
+    onEditPayouts && payoutState && payoutState !== "active" && (payoutState !== "none" || t.pendingCents > 0)
+      ? {
+          none: {
+            title: "Activez les paiements pour être payé",
+            text: `${euros(t.pendingCents)} en attente : reliez votre compte Stripe pour que vos clients puissent régler.`,
+            action: "Activer",
+          },
+          incomplete: { title: "Terminez votre inscription Stripe", text: "Vos clients ne peuvent pas encore payer.", action: "Reprendre" },
+          restricted: { title: "Stripe demande des informations", text: "Les paiements sont en pause en attendant.", action: "Compléter" },
+          review: { title: "Stripe vérifie votre compte", text: "En général quelques minutes. Rien à faire de votre côté.", action: "Voir" },
+        }[payoutState]
+      : null;
 
   return (
     <div className="space-y-8">
@@ -125,7 +146,21 @@ export default function CreatorDashboard({
             {tasks.length === 0 ? "Tout est à jour." : `${tasks.length} chose${tasks.length > 1 ? "s" : ""} à faire`}
           </p>
         </div>
-        <div className="shrink-0 flex items-center gap-1 -ml-2.5 sm:ml-0">
+        <div className="flex flex-wrap items-center gap-1 -ml-2.5 sm:ml-0">
+        {onEditPayouts && (
+          <button
+            type="button"
+            onClick={onEditPayouts}
+            aria-label={`Recevoir les paiements (${PAYOUT_STATE_LABELS[payoutState || "none"].toLowerCase()})`}
+            className="relative inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-sm font-semibold text-ink hover:bg-surface transition"
+          >
+            <CreditCard className="w-5 h-5" aria-hidden="true" />
+            <span>Paiements</span>
+            {payoutState && payoutState !== "active" && (
+              <span aria-hidden="true" className={`absolute top-2 left-6 w-2.5 h-2.5 rounded-full ring-2 ring-[rgb(var(--c-canvas))] ${payoutState === "review" ? "bg-amber-500" : "bg-vermilion"}`} />
+            )}
+          </button>
+        )}
         {onEditAlerts && (
           <button
             type="button"
@@ -150,6 +185,28 @@ export default function CreatorDashboard({
         )}
         </div>
       </div>
+
+      {payoutBanner && (
+        <section
+          aria-label="Paiements"
+          className={`flex flex-wrap items-center gap-3 px-4 py-3.5 rounded-2xl border ${
+            payoutState === "review" ? "bg-surface border-stone" : "bg-amber-50 border-amber-200"
+          }`}
+        >
+          <CreditCard className={`w-5 h-5 shrink-0 ${payoutState === "review" ? "text-muted" : "text-amber-700"}`} aria-hidden="true" />
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="text-sm font-semibold text-ink">{payoutBanner.title}</p>
+            <p className="text-sm text-muted">{payoutBanner.text}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onEditPayouts}
+            className="shrink-0 min-h-[44px] px-4 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90"
+          >
+            {payoutBanner.action}
+          </button>
+        </section>
+      )}
 
       {/* Chiffres clés */}
       <section aria-label="Chiffres clés" className="bg-surface border border-stone rounded-2xl">

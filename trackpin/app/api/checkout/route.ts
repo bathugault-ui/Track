@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
-import { createLemonCheckout, isLemonApiConfigured } from "@/lib/server/lemonsqueezy";
+import { createCheckoutSession, isStripeConfigured, MIN_CHARGE_CENTS } from "@/lib/server/stripe";
+import { appUrl } from "@/lib/server/notifications";
+
+export const runtime = "nodejs";
 
 /**
- * Démarre le paiement du coffret de livraison.
+ * Démarre le paiement du master par le client.
  *
+ * L'argent va au studio propriétaire du projet (son compte Stripe Connect), jamais ailleurs.
  * Sécurité : cette route ne débloque JAMAIS un projet réel par elle-même en production.
- * Le passage à is_paid = true se fait uniquement via le webhook signé Lemon Squeezy
- * (/api/webhooks/payment). Le déblocage direct n'existe que :
+ * Le passage à is_paid = true se fait uniquement via le webhook signé Stripe (/api/webhooks/payment).
+ * Le déblocage direct n'existe que :
  *  - en Mode Démo (aucune base Supabase configurée : il n'y a rien de réel à débloquer) ;
  *  - en mode test explicite (PAYMENT_TEST_MODE=true), jamais sur l'environnement production de Vercel.
  */
@@ -30,7 +34,7 @@ export async function POST(req: Request) {
 
   const { data: project } = await supabaseAdmin
     .from("projects")
-    .select("id, title, price_cents, is_paid, master_file_path")
+    .select("id, user_id, title, price_cents, currency, is_paid, master_file_path, client_email")
     .eq("share_token", shareToken)
     .single();
 
@@ -50,48 +54,60 @@ export async function POST(req: Request) {
     );
   }
 
-  // 2. Paiement réel : page Lemon Squeezy au prix exact du projet ; le webhook signé débloquera le projet.
-  if (isLemonApiConfigured) {
-    const origin = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
-    const checkoutUrl = await createLemonCheckout({
-      priceCents: project.price_cents,
-      title: project.title || "TrackPin",
-      shareToken,
-      redirectUrl: `${origin.replace(/\/$/, "")}/share/${shareToken}?paiement=ok`,
-    });
-    if (!checkoutUrl) {
-      return NextResponse.json({ error: "Le paiement n'a pas pu démarrer. Réessayez dans un instant." }, { status: 502 });
-    }
-    return NextResponse.json({ checkoutUrl });
+  // 2. Mode test explicite, interdit en production (utile avant d'avoir Stripe).
+  const testModeAllowed = process.env.PAYMENT_TEST_MODE === "true" && process.env.VERCEL_ENV !== "production";
+  if (!isStripeConfigured() && testModeAllowed) {
+    const { error } = await supabaseAdmin
+      .from("projects")
+      .update({ is_paid: true, payment_reference: `test_pay_${Date.now()}` })
+      .eq("id", project.id);
+    if (error) return NextResponse.json({ error: "Échec du déblocage test" }, { status: 500 });
+    return NextResponse.json({ unlocked: true, test: true });
   }
 
-  // 2 bis. Ancien mode : lien de paiement fixe (le prix du produit doit couvrir celui du projet).
-  const externalCheckout = process.env.NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL;
-  if (externalCheckout) {
-    const url = new URL(externalCheckout);
-    url.searchParams.set("checkout[custom][share_token]", shareToken);
-    return NextResponse.json({ checkoutUrl: url.toString() });
+  if (!isStripeConfigured()) {
+    return NextResponse.json({ error: "Le paiement en ligne n'est pas encore configuré sur TrackPin." }, { status: 503 });
   }
 
-  // 3. Mode test explicite, interdit en production.
-  const testModeAllowed =
-    process.env.PAYMENT_TEST_MODE === "true" && process.env.VERCEL_ENV !== "production";
+  // 3. Le studio doit avoir activé ses paiements : c'est lui qui encaisse.
+  const [{ data: account }, { data: profile }] = await Promise.all([
+    supabaseAdmin
+      .from("studio_payment_accounts")
+      .select("stripe_account_id, charges_enabled")
+      .eq("user_id", project.user_id)
+      .maybeSingle(),
+    supabaseAdmin.from("profiles").select("studio_name").eq("id", project.user_id).maybeSingle(),
+  ]);
+  const studioName = (profile?.studio_name || "").trim() || "votre studio";
 
-  if (!testModeAllowed) {
+  if (!account?.charges_enabled) {
     return NextResponse.json(
-      { error: "Le paiement en ligne n'est pas encore configuré pour ce studio." },
-      { status: 503 }
+      { error: `Le paiement en ligne n'est pas encore ouvert par ${studioName}. Prévenez-le : il l'active en quelques minutes.` },
+      { status: 409 }
     );
   }
 
-  const { error } = await supabaseAdmin
-    .from("projects")
-    .update({ is_paid: true, payment_reference: `test_pay_${Date.now()}` })
-    .eq("id", project.id);
-
-  if (error) {
-    return NextResponse.json({ error: "Échec du déblocage test" }, { status: 500 });
+  if (project.price_cents < MIN_CHARGE_CENTS) {
+    return NextResponse.json({ error: "Montant trop faible pour un paiement par carte." }, { status: 409 });
   }
 
-  return NextResponse.json({ unlocked: true, test: true });
+  const origin = appUrl(req).replace(/\/$/, "");
+  const page = `${origin}/share/${encodeURIComponent(shareToken)}`;
+  const session = await createCheckoutSession({
+    accountId: account.stripe_account_id,
+    projectId: project.id,
+    shareToken,
+    title: project.title || "TrackPin",
+    studioName,
+    amountCents: project.price_cents,
+    currency: project.currency || "eur",
+    customerEmail: project.client_email,
+    successUrl: `${page}?paiement=ok`,
+    cancelUrl: page,
+  });
+
+  if (!session.ok || !session.data.url) {
+    return NextResponse.json({ error: "Le paiement n'a pas pu démarrer. Réessayez dans un instant." }, { status: 502 });
+  }
+  return NextResponse.json({ checkoutUrl: session.data.url });
 }

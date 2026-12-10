@@ -1,0 +1,127 @@
+import { NextResponse } from "next/server";
+import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
+import {
+  accountSnapshot,
+  createDashboardLink,
+  createExpressAccount,
+  createOnboardingLink,
+  isStripeConfigured,
+  PAYOUT_COUNTRIES,
+  platformFeePercent,
+  retrieveAccount,
+  stripeMode,
+  type PayoutCountry,
+} from "@/lib/server/stripe";
+import { appUrl } from "@/lib/server/notifications";
+import { payoutStateOf, type PayoutRow, type PayoutStatus } from "@/lib/payouts";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const ROW_FIELDS = "user_id, stripe_account_id, country, details_submitted, charges_enabled, payouts_enabled, requirements_due, disabled_reason";
+type Row = PayoutRow & { user_id: string; stripe_account_id: string };
+
+async function authUser(req: Request) {
+  if (!isAdminConfigured || !supabaseAdmin) return { error: NextResponse.json({ error: "Base de données non configurée" }, { status: 503 }) };
+  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return { error: NextResponse.json({ error: "Connexion requise" }, { status: 401 }) };
+  const { data } = await supabaseAdmin.auth.getUser(token);
+  if (!data.user) return { error: NextResponse.json({ error: "Session invalide" }, { status: 401 }) };
+  return { user: data.user, admin: supabaseAdmin };
+}
+
+function statusOf(row: Row | null): PayoutStatus {
+  return {
+    state: payoutStateOf(row),
+    country: row?.country ?? null,
+    payoutsEnabled: Boolean(row?.payouts_enabled),
+    requirementsDue: row?.requirements_due ?? 0,
+    feePercent: platformFeePercent(),
+    testMode: stripeMode() === "test",
+    configured: isStripeConfigured(),
+  };
+}
+
+/** Relit le compte chez Stripe et met à jour la copie locale. En cas d'échec, garde la copie. */
+async function refresh(admin: NonNullable<typeof supabaseAdmin>, row: Row): Promise<Row> {
+  const res = await retrieveAccount(row.stripe_account_id);
+  if (!res.ok) return row;
+  const snap = accountSnapshot(res.data);
+  const { data } = await admin
+    .from("studio_payment_accounts")
+    .update(snap)
+    .eq("user_id", row.user_id)
+    .select(ROW_FIELDS)
+    .single();
+  return (data as Row) || { ...row, ...snap };
+}
+
+/** GET : état du compte de paiement du studio connecté (relu chez Stripe). */
+export async function GET(req: Request) {
+  const auth = await authUser(req);
+  if (auth.error) return auth.error;
+  const { user, admin } = auth;
+  const { data } = await admin.from("studio_payment_accounts").select(ROW_FIELDS).eq("user_id", user.id).maybeSingle();
+  let row = (data as Row) || null;
+  if (row && isStripeConfigured()) row = await refresh(admin, row);
+  return NextResponse.json(statusOf(row));
+}
+
+/**
+ * POST { action: "onboard", country? } → { url } : page Stripe pour ouvrir ou compléter le compte.
+ * POST { action: "dashboard" } → { url } : espace Stripe du studio (versements, remboursements).
+ */
+export async function POST(req: Request) {
+  const auth = await authUser(req);
+  if (auth.error) return auth.error;
+  const { user, admin } = auth;
+  if (!isStripeConfigured()) {
+    return NextResponse.json({ error: "Le paiement en ligne n'est pas encore configuré sur TrackPin." }, { status: 503 });
+  }
+
+  let body: { action?: unknown; country?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
+  }
+
+  const { data } = await admin.from("studio_payment_accounts").select(ROW_FIELDS).eq("user_id", user.id).maybeSingle();
+  let row = (data as Row) || null;
+  const base = appUrl(req).replace(/\/$/, "");
+
+  if (body.action === "dashboard") {
+    if (!row) return NextResponse.json({ error: "Activez d'abord les paiements." }, { status: 409 });
+    row = await refresh(admin, row);
+    if (!row.details_submitted) return NextResponse.json({ error: "Terminez d'abord votre inscription Stripe." }, { status: 409 });
+    const link = await createDashboardLink(row.stripe_account_id);
+    if (!link.ok || !link.data.url) return NextResponse.json({ error: "Stripe n'a pas répondu. Réessayez dans un instant." }, { status: 502 });
+    return NextResponse.json({ url: link.data.url });
+  }
+
+  if (body.action !== "onboard") return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
+
+  if (!row) {
+    const country = (typeof body.country === "string" ? body.country.toUpperCase() : "FR") as PayoutCountry;
+    if (!PAYOUT_COUNTRIES.includes(country)) return NextResponse.json({ error: "Pays non pris en charge" }, { status: 400 });
+    const created = await createExpressAccount({ userId: user.id, email: user.email, country });
+    if (!created.ok || !created.data.id) {
+      return NextResponse.json({ error: "Stripe n'a pas pu ouvrir le compte. Réessayez dans un instant." }, { status: 502 });
+    }
+    const { error } = await admin.from("studio_payment_accounts").insert({
+      user_id: user.id,
+      stripe_account_id: created.data.id,
+      country,
+      ...accountSnapshot(created.data),
+    });
+    // Deux onglets en même temps : on garde la ligne déjà enregistrée
+    const { data: saved } = await admin.from("studio_payment_accounts").select(ROW_FIELDS).eq("user_id", user.id).maybeSingle();
+    if (!saved) return NextResponse.json({ error: error ? "Enregistrement impossible" : "Compte introuvable" }, { status: 500 });
+    row = saved as Row;
+  }
+
+  const back = `${base}/dashboard?reglages=paiements`;
+  const link = await createOnboardingLink(row.stripe_account_id, `${back}&stripe=relancer`, `${back}&stripe=retour`);
+  if (!link.ok || !link.data.url) return NextResponse.json({ error: "Stripe n'a pas répondu. Réessayez dans un instant." }, { status: 502 });
+  return NextResponse.json({ url: link.data.url });
+}

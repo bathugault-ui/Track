@@ -47,6 +47,15 @@ export default function Confidentialite() {
                 <td className={cell}>Jusqu’à la suppression du projet ou du compte</td>
               </tr>
               <tr>
+                <td className={cell}>Studio</td>
+                <td className={cell}>
+                  Compte de paiement : identifiant Stripe, pays, état de vérification. Identité et IBAN sont saisis chez Stripe, jamais
+                  chez TrackPin
+                </td>
+                <td className={cell}>Verser au studio les paiements de ses clients (exécution du contrat)</td>
+                <td className={cell}>Jusqu’à la suppression du compte</td>
+              </tr>
+              <tr>
                 <td className={cell}>Client du studio</td>
                 <td className={cell}>Nom saisi, notes, messages, validation (nom, date, version)</td>
                 <td className={cell}>Échanger avec le studio et garder la preuve de validation</td>
@@ -67,7 +76,7 @@ export default function Confidentialite() {
               <tr>
                 <td className={cell}>Client du studio</td>
                 <td className={cell}>Paiement</td>
-                <td className={cell}>Régler le master : traité par Lemon Squeezy, TrackPin ne voit jamais la carte bancaire</td>
+                <td className={cell}>Régler le master : traité par Stripe, TrackPin ne voit jamais la carte bancaire</td>
                 <td className={cell}>Référence de commande, durée légale comptable</td>
               </tr>
             </tbody>

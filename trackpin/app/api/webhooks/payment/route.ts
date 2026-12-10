@@ -1,76 +1,92 @@
-import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { appUrl, notifyClient, PROJECT_FIELDS, type NotifyProject } from "@/lib/server/notifications";
 import { notifyStudio } from "@/lib/server/studioAlerts";
+import { accountSnapshot, stripeConfig, verifyStripeSignature, type StripeAccount } from "@/lib/server/stripe";
 
-/** Comparaison à temps constant : ne révèle pas, via le temps de réponse, combien de caractères sont corrects. */
-function isValidSignature(rawBody: string, signature: string, secret: string): boolean {
-  const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
-  const a = Buffer.from(expected, "utf8");
-  const b = Buffer.from(signature, "utf8");
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+export const runtime = "nodejs";
+
+interface CheckoutSession {
+  id?: string;
+  payment_status?: string;
+  amount_total?: number;
+  currency?: string;
+  metadata?: { project_id?: string; share_token?: string };
 }
 
+/**
+ * Webhook Stripe (signé). Deux sources possibles, chacune avec son secret :
+ *  - les paiements (checkout.session.completed / async_payment_succeeded) → débloque le master ;
+ *  - les comptes des studios (account.updated, webhook « comptes connectés ») → met à jour leur statut.
+ */
 export async function POST(req: Request) {
-  const secret = process.env.LEMONSQUEEZY_WEBHOOK_SECRET;
+  const secrets = [stripeConfig.webhookSecret, stripeConfig.connectWebhookSecret].filter(Boolean);
 
-  // Sans secret, impossible de prouver que l'appel vient de Lemon Squeezy : on refuse tout.
-  if (!secret) {
+  // Sans secret, impossible de prouver que l'appel vient de Stripe : on refuse tout.
+  if (secrets.length === 0) {
     return NextResponse.json({ error: "Webhook non configuré" }, { status: 503 });
   }
 
   const rawBody = await req.text();
-  const signature = req.headers.get("x-signature") || "";
-
-  if (!isValidSignature(rawBody, signature, secret)) {
+  const signature = req.headers.get("stripe-signature") || "";
+  if (!secrets.some((s) => verifyStripeSignature(rawBody, signature, s))) {
     return NextResponse.json({ error: "Signature invalide" }, { status: 401 });
   }
 
-  let payload: {
-    meta?: { event_name?: string; custom_data?: { share_token?: string } };
-    data?: { id?: string | number; attributes?: { status?: string; total?: number; currency?: string } };
-  };
+  let event: { id?: string; type?: string; data?: { object?: unknown } };
   try {
-    payload = JSON.parse(rawBody);
+    event = JSON.parse(rawBody);
   } catch {
     return NextResponse.json({ error: "Payload invalide" }, { status: 400 });
-  }
-
-  const eventName = payload.meta?.event_name;
-  const shareToken = payload.meta?.custom_data?.share_token;
-  const attributes = payload.data?.attributes || {};
-
-  if (eventName !== "order_created" || attributes.status !== "paid" || !shareToken) {
-    return NextResponse.json({ received: true, ignored: true });
   }
 
   if (!isAdminConfigured || !supabaseAdmin) {
     return NextResponse.json({ error: "Base de données non configurée" }, { status: 503 });
   }
+  const admin = supabaseAdmin;
 
-  const { data: project } = await supabaseAdmin
+  // --- Statut d'un compte studio
+  if (event.type === "account.updated") {
+    const account = event.data?.object as StripeAccount | undefined;
+    if (account?.id) {
+      await admin.from("studio_payment_accounts").update(accountSnapshot(account)).eq("stripe_account_id", account.id);
+    }
+    return NextResponse.json({ received: true });
+  }
+
+  // --- Paiement d'un master
+  if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") {
+    return NextResponse.json({ received: true, ignored: true });
+  }
+  const session = (event.data?.object || {}) as CheckoutSession;
+  const projectId = session.metadata?.project_id;
+  const shareToken = session.metadata?.share_token;
+  // Paiement différé pas encore arrivé : on attendra async_payment_succeeded
+  if (session.payment_status !== "paid" || !projectId || !shareToken) {
+    return NextResponse.json({ received: true, ignored: true });
+  }
+
+  const { data: project } = await admin
     .from("projects")
     .select("id, price_cents, currency, is_paid")
+    .eq("id", projectId)
     .eq("share_token", shareToken)
-    .single();
+    .maybeSingle();
 
   if (!project) {
     return NextResponse.json({ received: true, ignored: true });
   }
 
-  // Le montant payé doit couvrir le prix du coffret, dans la bonne devise.
-  const paidCents = Number(attributes.total ?? 0);
-  const sameCurrency =
-    !attributes.currency || attributes.currency.toLowerCase() === project.currency.toLowerCase();
-
+  // Le montant payé doit couvrir le prix du master, dans la bonne devise.
+  const paidCents = Number(session.amount_total ?? 0);
+  const sameCurrency = (session.currency || "").toLowerCase() === (project.currency || "eur").toLowerCase();
   if (!sameCurrency || paidCents < project.price_cents) {
     return NextResponse.json({ received: true, ignored: true, reason: "montant insuffisant" });
   }
 
   if (!project.is_paid) {
-    const orderId = String(payload.data?.id || "ls_order");
-    const { data: updated } = await supabaseAdmin
+    const orderId = String(session.id || event.id || "stripe");
+    const { data: updated } = await admin
       .from("projects")
       .update({ is_paid: true, payment_reference: orderId })
       .eq("id", project.id)
@@ -81,20 +97,18 @@ export async function POST(req: Request) {
     // Le client reçoit son lien de téléchargement par e-mail (une seule fois par commande).
     // Un échec d'e-mail ne doit jamais faire échouer le webhook : le paiement est déjà enregistré.
     if (updated) {
+      const u = updated as NotifyProject;
       try {
-        await notifyClient(supabaseAdmin, updated as NotifyProject, "paid", `order-${orderId}`, { baseUrl: appUrl(req) });
+        await notifyClient(admin, u, "paid", `order-${orderId}`, { baseUrl: appUrl(req) });
       } catch {
         /* journalisé dans client_notifications quand c'est possible */
       }
-    }
-    // Le studio est prévenu aussi (s'il a gardé l'alerte « Paiement reçu »)
-    if (updated) {
+      // Le studio est prévenu aussi (s'il a gardé l'alerte « Paiement reçu »)
       try {
-        const u = updated as NotifyProject;
         const amountLabel = new Intl.NumberFormat("fr-FR", { style: "currency", currency: (u.currency || "eur").toUpperCase() }).format(
           u.price_cents / 100
         );
-        await notifyStudio(supabaseAdmin, u, "paid", `order-${orderId}`, { baseUrl: appUrl(req), clientName: "Votre client", amountLabel });
+        await notifyStudio(admin, u, "paid", `order-${orderId}`, { baseUrl: appUrl(req), clientName: "Votre client", amountLabel });
       } catch {
         /* journalisé dans studio_notifications quand c'est possible */
       }

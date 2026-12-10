@@ -102,7 +102,7 @@ export default function ShareClientPage() {
   const [project, setProject] = useState<TrackProject | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
-  // Retour de Lemon Squeezy (?paiement=ok) : le webhook peut arriver quelques secondes après le client
+  // Retour de la page de paiement Stripe (?paiement=ok) : le webhook peut arriver quelques secondes après le client
   const [paymentReturn, setPaymentReturn] = useState<"idle" | "waiting" | "done" | "late">("idle");
   // Lien « Ne plus recevoir d'e-mails » (?emails=stop) reçu dans les notifications
   const [emailPrefOpen, setEmailPrefOpen] = useState(false);

@@ -1432,7 +1432,12 @@ export default function StudioPlayer({
             </p>
           </div>
 
-          {isLocked && !hasMaster ? null : isLocked ? (
+          {isLocked && !hasMaster ? null : isLocked && project.payments_ready === false ? (
+            <p className="mt-4 px-4 py-3 rounded-xl bg-alabaster border border-stone text-sm text-ink">
+              Le paiement en ligne n’est pas encore ouvert par le studio. Prévenez-le avec le bouton « Écrire » : il l’active en
+              quelques minutes.
+            </p>
+          ) : isLocked ? (
             <button
               type="button"
               onClick={handlePayNow}
@@ -1453,7 +1458,9 @@ export default function StudioPlayer({
               {!hasMaster ? "Master pas encore déposé" : downloadingMaster ? "Préparation du fichier…" : "Télécharger le master"}
             </button>
           )}
-          {isLocked && hasMaster && <p className="mt-2 text-xs text-muted text-center">Paiement sécurisé · aucun compte requis</p>}
+          {isLocked && hasMaster && project.payments_ready !== false && (
+            <p className="mt-2 text-xs text-muted text-center">Paiement sécurisé par Stripe · aucun compte requis</p>
+          )}
 
           {mode === "creator" && onUploadMaster && (
             <div className="mt-5 pt-4 border-t border-stone">

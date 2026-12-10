@@ -54,6 +54,8 @@ export interface TrackProject {
   watermark_interval_sec: number;
   /** Le master de livraison est déposé (seul champ connu du client). */
   has_master?: boolean;
+  /** Lien client : le studio a-t-il activé le paiement en ligne (Stripe) ? */
+  payments_ready?: boolean;
   /** Créateur uniquement : nom et taille du master déposé. */
   master_file_name?: string | null;
   master_size_bytes?: number | null;

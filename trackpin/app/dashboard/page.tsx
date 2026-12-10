@@ -24,6 +24,8 @@ import ThemeToggle from "@/components/ThemeToggle";
 import CreatorDashboard from "@/components/CreatorDashboard";
 import StudioSettings, { type StudioSavePayload } from "@/components/StudioSettings";
 import AlertSettings, { DEFAULT_ALERT_PREFS, type AlertPrefs } from "@/components/AlertSettings";
+import PayoutSettings from "@/components/PayoutSettings";
+import type { PayoutStatus } from "@/lib/payouts";
 import { STUDIO_ALERT_KINDS, type StudioAlertKind } from "@/lib/studioAlertTemplates";
 import { StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
@@ -333,7 +335,11 @@ export default function DashboardPage() {
   const [alertPrefs, setAlertPrefs] = useState<AlertPrefs>(DEFAULT_ALERT_PREFS);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const closeAlerts = useCallback(() => setAlertsOpen(false), []);
-  // Lien reçu par e-mail : /dashboard?projet=<id>&ouvrir=messages|notes|approval, ou ?reglages=alertes
+  // « Recevoir les paiements » : compte Stripe du studio (démo : simulé dans le navigateur)
+  const [payout, setPayout] = useState<PayoutStatus>({ state: "none", feePercent: 0, configured: true });
+  const [payoutsOpen, setPayoutsOpen] = useState(false);
+  const closePayouts = useCallback(() => setPayoutsOpen(false), []);
+  // Lien reçu par e-mail : /dashboard?projet=<id>&ouvrir=messages|notes|approval, ou ?reglages=alertes|paiements
   const deepLinkRef = useRef<{ projet?: string; ouvrir?: string; reglages?: string } | null>(null);
   const closeStudioSettings = useCallback(() => setStudioSettingsOpen(false), []);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_DEMO_PROJECT.id);
@@ -395,6 +401,7 @@ export default function DashboardPage() {
     setView("dashboard");
     loadUserProjects(user.id);
     loadStudio(user.id, user.email);
+    void loadPayouts().catch(() => undefined);
   };
 
   const signingOutRef = useRef(false);
@@ -555,6 +562,41 @@ export default function DashboardPage() {
     });
   };
 
+  // --- Paiements (Stripe Connect)
+  const payoutApi = async (init?: { action: "onboard" | "dashboard"; country?: string }) => {
+    const { data: session } = await supabase!.auth.getSession();
+    const res = await fetch("/api/payouts", {
+      method: init ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` },
+      body: init ? JSON.stringify(init) : undefined,
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || "Stripe n’a pas répondu. Réessayez dans un instant.");
+    return body;
+  };
+
+  const loadPayouts = async () => {
+    if (!isSupabaseConfigured || !supabase) return;
+    setPayout((await payoutApi()) as PayoutStatus);
+  };
+
+  const handleConnectPayouts = async (country: string) => {
+    if (!(isSupabaseConfigured && supabase && userEmail)) {
+      // Démo : pas de Stripe, on simule un compte prêt
+      setPayout((prev) => ({ ...prev, state: "active", country, payoutsEnabled: true }));
+      setStatusMessage("Paiements activés (simulation de la démo).");
+      return;
+    }
+    const { url } = await payoutApi({ action: "onboard", country });
+    window.location.href = url;
+  };
+
+  const handleOpenStripe = async () => {
+    if (!(isSupabaseConfigured && supabase && userEmail)) throw new Error("Dans la démo, l’espace Stripe ne s’ouvre pas.");
+    const { url } = await payoutApi({ action: "dashboard" });
+    window.location.href = url;
+  };
+
   const handleSaveAlerts = async (prefs: AlertPrefs) => {
     const isLoggedIn = Boolean(isSupabaseConfigured && supabase && userEmail);
     if (isLoggedIn) {
@@ -590,6 +632,13 @@ export default function DashboardPage() {
     if (link.reglages === "alertes") {
       deepLinkRef.current = null;
       setAlertsOpen(true);
+      return;
+    }
+    // Retour de Stripe (?reglages=paiements) : on montre l'état à jour du compte
+    if (link.reglages === "paiements") {
+      deepLinkRef.current = null;
+      setPayoutsOpen(true);
+      void loadPayouts().catch(() => undefined);
       return;
     }
     if (link.projet && projects.some((p) => p.id === link.projet)) {
@@ -1467,6 +1516,8 @@ export default function DashboardPage() {
             onEditStudio={() => setStudioSettingsOpen(true)}
             onEditAlerts={() => setAlertsOpen(true)}
             alertsOn={alertPrefs.kinds.length > 0}
+            onEditPayouts={() => setPayoutsOpen(true)}
+            payoutState={payout.configured === false ? undefined : payout.state}
           />
         ) : (
         <>
@@ -1598,6 +1649,16 @@ export default function DashboardPage() {
         prefs={alertPrefs}
         accountEmail={userEmail}
         onSave={handleSaveAlerts}
+      />
+
+      <PayoutSettings
+        open={payoutsOpen}
+        onClose={closePayouts}
+        status={payout}
+        onConnect={handleConnectPayouts}
+        onOpenStripe={handleOpenStripe}
+        onRefresh={loadPayouts}
+        demo={!isSupabaseConfigured}
       />
 
       <StudioSettings open={studioSettingsOpen} onClose={closeStudioSettings} studio={studio} onSave={handleSaveStudio} />

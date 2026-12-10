@@ -49,7 +49,7 @@ Le studio reçoit un e-mail (expéditeur « TrackPin ») quand un client :
 | Nouvelle note | Le client épingle une note ou répond à une note du studio |
 | Nouveau message | Le client écrit dans la messagerie |
 | Mix validé | Le client clique « Je valide ce mix » |
-| Paiement reçu | Le webhook Lemon Squeezy confirme le paiement |
+| Paiement reçu | Le webhook Stripe confirme le paiement |
 
 - Réglages : bouton « Alertes » du tableau de bord (types d'alertes + adresse de réception ; vide = adresse du compte, jamais montrée au client).
 - La page client appelle `/api/studio-alerts` après chaque action ; le serveur vérifie que la note / le message vient bien du client, appartient au projet du lien et date de moins de 10 minutes.
@@ -74,7 +74,7 @@ Le client est prévenu par e-mail, aux couleurs du studio :
 | Réponse du studio | Quand le studio répond à une note du client |
 | Nouveau message | Quand le studio écrit dans la messagerie (un seul e-mail par salve de 15 min) |
 | Master prêt | Quand le master est déposé (avec le montant à régler) |
-| Paiement reçu | Envoyé par le webhook Lemon Squeezy, avec le lien de téléchargement |
+| Paiement reçu | Envoyé par le webhook Stripe, avec le lien de téléchargement |
 
 - Envoi via [Resend](https://resend.com) : vérifiez votre domaine, puis ajoutez `RESEND_API_KEY` et `EMAIL_FROM` (voir `.env.example`). Sans elles, tout fonctionne mais aucun e-mail ne part (visible dans `/diagnostic`).
 - Le serveur (`/api/notifications`) vérifie que le projet appartient au créateur et que la version, la réponse ou le master vient bien d'être ajouté. Chaque e-mail est noté dans `client_notifications` : jamais deux fois le même, 20 au plus par projet et par jour.
@@ -97,7 +97,7 @@ Ouvrez [http://localhost:3000](http://localhost:3000). Les adresses :
 
 L'ancienne adresse `/studio` redirige vers `/dashboard`. Sans Supabase configuré (Mode Démo), `/dashboard` s'ouvre directement sur des projets d'exemple.
 
-### 4. Mettre en ligne (Supabase + Vercel + Lemon Squeezy)
+### 4. Mettre en ligne (Supabase + Vercel + Stripe)
 
 **Supabase**
 1. *SQL Editor* : collez `supabase/schema.sql` puis **Run** (relançable sans risque).
@@ -109,11 +109,14 @@ L'ancienne adresse `/studio` redirige vers `/dashboard`. Sans Supabase configur�
 3. *Environment Variables* : toutes celles de `.env.example` (la clé `SUPABASE_SERVICE_ROLE_KEY` reste sans `NEXT_PUBLIC_`).
 4. **Deploy**, puis renseignez `NEXT_PUBLIC_APP_URL` avec l'adresse obtenue et redéployez.
 
-**Lemon Squeezy** (en *Test mode* d'abord)
-1. Créez un produit « Master » (prix indicatif : TrackPin applique le prix de chaque projet) et notez le numéro de sa variante.
-2. *Settings › API* : créez une clé ; *Settings › Stores* : notez le numéro de la boutique (devise EUR).
-3. *Settings › Webhooks* : URL `https://VOTRE-DOMAINE/api/webhooks/payment`, événement `order_created`, un secret au choix.
-4. Copiez clé, boutique, variante et secret dans Vercel, redéployez.
+**Stripe Connect** (en *mode test* d'abord) : chaque studio est payé sur son propre compte
+1. *Connect › Commencer* : activez Connect avec des comptes **Express**, remplissez le profil de la plateforme.
+2. *Développeurs › Clés API* : copiez la clé secrète dans `STRIPE_SECRET_KEY`.
+3. *Développeurs › Webhooks* : URL `https://VOTRE-DOMAINE/api/webhooks/payment`, événements `checkout.session.completed` et `checkout.session.async_payment_succeeded` → secret dans `STRIPE_WEBHOOK_SECRET`.
+4. Facultatif : 2e webhook sur les **comptes connectés**, même URL, événement `account.updated` → `STRIPE_CONNECT_WEBHOOK_SECRET`.
+5. `PLATFORM_FEE_PERCENT` : votre commission (0 par défaut). Redéployez.
+
+Côté studio : bouton **Paiements** du tableau de bord → pays → inscription Stripe (identité, IBAN, ~5 min) → retour sur TrackPin. Tant que ce n'est pas fait, la page client affiche « paiement pas encore ouvert » au lieu du bouton Régler.
 
 **Vérifier** : ouvrez `https://VOTRE-DOMAINE/diagnostic`. Tout doit être vert avant d'envoyer un lien à un client.
 Paiement de test : carte `4242 4242 4242 4242`, date future, CVC quelconque.

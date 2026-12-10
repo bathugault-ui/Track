@@ -45,11 +45,11 @@ export const PROCESSORS = [
     url: "https://supabase.com",
   },
   {
-    name: "Lemon Squeezy",
-    role: "Paiement des masters (revendeur officiel : encaissement, TVA, factures)",
-    where: "États-Unis",
-    address: "",
-    url: "https://www.lemonsqueezy.com",
+    name: "Stripe Payments Europe, Ltd.",
+    role: "Paiement des masters et comptes de paiement des studios (vérification d'identité, versements)",
+    where: "Union européenne (Irlande)",
+    address: "1 Grand Canal Street Lower, Grand Canal Dock, Dublin, D02 H210, Irlande",
+    url: "https://stripe.com/fr",
   },
   {
     name: "Resend",

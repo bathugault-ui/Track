@@ -40,8 +40,18 @@ export default function CGU() {
 
       <Section title="5. Paiement des masters">
         <p>
-          Le règlement du master est traité par Lemon Squeezy, revendeur officiel, qui encaisse le paiement, applique la TVA et émet la
-          facture. Le prix est fixé par le studio. Le master est mis à disposition du client dès la confirmation du paiement.
+          Le vendeur du master est le studio : il fixe son prix et encaisse le paiement directement sur son propre compte Stripe. Il reste
+          seul responsable de sa TVA, de ses factures et des éventuels remboursements. TrackPin fournit l’outil et ne détient jamais
+          l’argent ; une commission éventuelle est indiquée au studio avant qu’il active ses paiements. Le master est mis à disposition du
+          client dès la confirmation du paiement.
+        </p>
+        <p>
+          Les services de paiement des studios sont fournis par Stripe et soumis à l’
+          <a href="https://stripe.com/fr/legal/connect-account" className="underline underline-offset-2" target="_blank" rel="noopener noreferrer">
+            Accord sur les comptes connectés Stripe
+          </a>
+          , qui inclut les Conditions d’utilisation de Stripe. En activant ses paiements, le studio accepte ces conditions et autorise
+          TrackPin à transmettre à Stripe les informations nécessaires à son compte.
         </p>
         <p>
           Le master étant un contenu numérique fourni immédiatement après paiement, le client accepte, en réglant, que sa livraison commence

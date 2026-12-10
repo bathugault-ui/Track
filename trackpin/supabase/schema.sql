@@ -65,7 +65,7 @@ begin
 end;
 $$ language plpgsql security definer;
 
--- Le plan et l'identifiant client Lemon Squeezy ne se modifient que côté serveur
+-- Le plan et l'identifiant client de facturation ne se modifient que côté serveur
 create or replace function public.protect_profile_billing()
 returns trigger as $$
 begin
@@ -472,6 +472,30 @@ revoke update on public.project_messages from anon, authenticated;
 grant update (read_at) on public.project_messages to authenticated;
 revoke insert, delete on public.project_messages from anon;
 
+-- 4 septies. Compte de paiement de chaque studio (Stripe Connect)
+-- Chaque studio relie SON compte Stripe : l'argent du client lui est versé directement.
+-- Écrit uniquement par le serveur (/api/payouts, webhook Stripe) : le navigateur peut seulement lire sa ligne.
+create table if not exists public.studio_payment_accounts (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  stripe_account_id text unique not null check (stripe_account_id ~ '^acct_[A-Za-z0-9]{6,64}$'),
+  country text not null check (country ~ '^[A-Z]{2}$'),
+  details_submitted boolean not null default false,
+  charges_enabled boolean not null default false,
+  payouts_enabled boolean not null default false,
+  requirements_due integer not null default 0 check (requirements_due >= 0),
+  disabled_reason text check (disabled_reason is null or char_length(disabled_reason) <= 120),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.studio_payment_accounts enable row level security;
+
+drop policy if exists "Lecture compte de paiement par propriétaire" on public.studio_payment_accounts;
+create policy "Lecture compte de paiement par propriétaire"
+  on public.studio_payment_accounts for select using (auth.uid() = user_id);
+
+revoke insert, update, delete on public.studio_payment_accounts from anon, authenticated;
+
 -- 4 bis. Accès client par lien de partage (sans compte)
 -- Renvoie UN seul projet, uniquement si le token exact est fourni, sans les
 -- champs internes (user_id, payment_reference, file_path, master_file_path).
@@ -494,6 +518,10 @@ as $$
     'watermark_enabled', p.watermark_enabled,
     'watermark_interval_sec', p.watermark_interval_sec,
     'has_master', p.master_file_path is not null,
+    -- Le studio a-t-il activé le paiement en ligne ? (jamais l'identifiant du compte)
+    'payments_ready', coalesce((
+      select a.charges_enabled from public.studio_payment_accounts a where a.user_id = p.user_id
+    ), false),
     'has_client_email', p.client_email is not null,
     'client_notify', p.client_notify,
     'studio', (

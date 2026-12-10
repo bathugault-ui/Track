@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
-import { getLemonStore, isLemonApiConfigured, lemonConfig } from "@/lib/server/lemonsqueezy";
+import { isStripeConfigured, listConnectedAccounts, platformFeePercent, stripeConfig, stripeMode } from "@/lib/server/stripe";
 import type { DiagnosticCheck, DiagnosticResult } from "@/lib/diagnostic";
 import { emailConfig, isEmailConfigured } from "@/lib/server/email";
 import { missingLegalFields } from "@/lib/legal";
@@ -17,6 +17,7 @@ export async function GET(req: Request) {
   const add = (c: DiagnosticCheck) => checks.push(c);
   const env = process.env.VERCEL_ENV || process.env.NODE_ENV || "inconnu";
   const isProd = process.env.VERCEL_ENV === "production";
+  const origin = (process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin).replace(/\/$/, "");
 
   // --- Supabase
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -84,47 +85,54 @@ export async function GET(req: Request) {
     });
   }
 
-  // --- Paiement
-  const webhookSecret = Boolean(process.env.LEMONSQUEEZY_WEBHOOK_SECRET);
+  // --- Paiement (Stripe Connect : chaque studio est payé sur son propre compte)
+  const mode = stripeMode();
   add({
-    id: "lemon-webhook", group: "Paiement", label: "Secret du webhook",
-    status: webhookSecret ? "ok" : "error",
-    detail: webhookSecret ? "Renseigné : les paiements signés débloqueront le master." : "Absent : aucun paiement ne pourra débloquer un master.",
-    fix: webhookSecret ? undefined : "Lemon Squeezy › Settings › Webhooks : créez le webhook, puis copiez son « Signing secret » dans LEMONSQUEEZY_WEBHOOK_SECRET.",
+    id: "stripe-key", group: "Paiement", label: "Clé secrète Stripe",
+    status: mode === "live" ? "ok" : mode === "test" ? "warn" : "error",
+    detail:
+      mode === "live" ? "Mode réel : les clients paient vraiment."
+      : mode === "test" ? "Mode test : aucun vrai paiement (carte 4242 4242 4242 4242)."
+      : "Absente : le client ne peut pas régler.",
+    fix:
+      mode === "live" ? undefined
+      : mode === "test" ? "Quand tout est prêt : remplacez STRIPE_SECRET_KEY par la clé sk_live_… (Stripe › Développeurs › Clés API)."
+      : "Stripe › Développeurs › Clés API : copiez la clé secrète dans STRIPE_SECRET_KEY (Vercel › Settings › Environment Variables).",
   });
-  if (isLemonApiConfigured) {
-    const store = await getLemonStore();
+  if (isStripeConfigured()) {
+    const connect = await listConnectedAccounts();
     add({
-      id: "lemon-store", group: "Paiement", label: "Boutique Lemon Squeezy",
-      status: store.ok ? "ok" : "error",
-      detail: store.ok ? `Connectée : ${store.name || "boutique"} · devise ${store.currency || "?"}.` : `Refus de Lemon Squeezy (code ${store.status}).`,
-      fix: store.ok ? undefined : "Vérifiez LEMONSQUEEZY_API_KEY et LEMONSQUEEZY_STORE_ID (Settings › Stores, le numéro de la boutique).",
-    });
-    if (store.ok && store.currency && store.currency.toUpperCase() !== "EUR") {
-      add({
-        id: "lemon-currency", group: "Paiement", label: "Devise de la boutique",
-        status: "warn", detail: `La boutique encaisse en ${store.currency}, les projets TrackPin sont en EUR.`,
-        fix: "Réglez la devise de la boutique en EUR, sinon les paiements seront ignorés par sécurité.",
-      });
-    }
-    add({
-      id: "lemon-variant", group: "Paiement", label: "Produit « Master »",
-      status: /^\d+$/.test(lemonConfig.variantId) ? "ok" : "error",
-      detail: /^\d+$/.test(lemonConfig.variantId) ? "Variante renseignée : le prix de chaque projet sera appliqué automatiquement." : "LEMONSQUEEZY_VARIANT_ID doit être un nombre.",
-    });
-  } else if (process.env.NEXT_PUBLIC_LEMONSQUEEZY_CHECKOUT_URL) {
-    add({
-      id: "lemon-static", group: "Paiement", label: "Page de paiement",
-      status: "warn", detail: "Lien de paiement fixe : le prix ne s'adapte pas à chaque projet.",
-      fix: "Ajoutez LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID et LEMONSQUEEZY_VARIANT_ID pour un prix exact par projet.",
-    });
-  } else {
-    add({
-      id: "lemon-api", group: "Paiement", label: "Page de paiement",
-      status: "error", detail: "Non configurée : le client ne peut pas régler.",
-      fix: "Ajoutez LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID et LEMONSQUEEZY_VARIANT_ID.",
+      id: "stripe-connect", group: "Paiement", label: "Stripe Connect (paiement des studios)",
+      status: connect.ok ? "ok" : "error",
+      detail: connect.ok ? "Activé : chaque studio peut relier son compte." : `Refus de Stripe (code ${connect.status}).`,
+      fix: connect.ok ? undefined : "Stripe › Connect › Commencer : activez Connect (comptes Express) et remplissez le profil de la plateforme.",
     });
   }
+  const webhookSecret = Boolean(stripeConfig.webhookSecret);
+  add({
+    id: "stripe-webhook", group: "Paiement", label: "Webhook des paiements",
+    status: webhookSecret ? "ok" : "error",
+    detail: webhookSecret ? "Renseigné : les paiements signés débloqueront le master." : "Absent : aucun paiement ne pourra débloquer un master.",
+    fix: webhookSecret
+      ? undefined
+      : `Stripe › Développeurs › Webhooks : URL ${origin}/api/webhooks/payment, événements checkout.session.completed et checkout.session.async_payment_succeeded ; copiez le secret dans STRIPE_WEBHOOK_SECRET.`,
+  });
+  const connectSecret = Boolean(stripeConfig.connectWebhookSecret);
+  add({
+    id: "stripe-connect-webhook", group: "Paiement", label: "Suivi des comptes studios",
+    status: connectSecret ? "ok" : "warn",
+    detail: connectSecret
+      ? "Renseigné : le statut de chaque studio se met à jour tout seul."
+      : "Absent : le statut d'un studio se met à jour quand il ouvre son tableau de bord.",
+    fix: connectSecret
+      ? undefined
+      : `Stripe › Webhooks : ajoutez un webhook « comptes connectés », même URL, événement account.updated ; secret dans STRIPE_CONNECT_WEBHOOK_SECRET.`,
+  });
+  add({
+    id: "platform-fee", group: "Paiement", label: "Commission TrackPin",
+    status: "ok",
+    detail: `${platformFeePercent()} % de chaque paiement (PLATFORM_FEE_PERCENT). Le reste va au studio, moins les frais Stripe.`,
+  });
   const testMode = process.env.PAYMENT_TEST_MODE === "true";
   add({
     id: "payment-test-mode", group: "Paiement", label: "Déblocage sans paiement (mode test)",
@@ -163,13 +171,12 @@ export async function GET(req: Request) {
 
   // --- Application
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "";
-  const origin = new URL(req.url).origin;
   const appUrlOk = appUrl.startsWith("https://") && !appUrl.includes("localhost");
   add({
     id: "app-url", group: "Application", label: "Adresse publique",
     status: appUrlOk ? "ok" : isProd ? "error" : "warn",
     detail: appUrlOk ? `${appUrl}` : appUrl ? `${appUrl} (pas une adresse en ligne).` : "Absente.",
-    fix: appUrlOk ? undefined : `NEXT_PUBLIC_APP_URL = ${origin} (le client revient ici après paiement).`,
+    fix: appUrlOk ? undefined : `NEXT_PUBLIC_APP_URL = ${new URL(req.url).origin} (le client revient ici après paiement).`,
   });
 
   const missingLegal = missingLegalFields();
