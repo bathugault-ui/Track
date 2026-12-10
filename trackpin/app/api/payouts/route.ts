@@ -21,6 +21,22 @@ export const dynamic = "force-dynamic";
 const ROW_FIELDS = "user_id, stripe_account_id, country, details_submitted, charges_enabled, payouts_enabled, requirements_due, disabled_reason";
 type Row = PayoutRow & { user_id: string; stripe_account_id: string };
 
+/** Traduit en clair les refus fréquents de Stripe à l'ouverture d'un compte studio. */
+function explainStripe(step: string, status: number, message?: string): string {
+  const m = (message || "").toLowerCase();
+  console.error(`[payouts] ${step} refusé par Stripe (${status}) : ${message || "sans message"}`);
+  if (m.includes("signed up for connect") || (m.includes("connect") && m.includes("not enabled")))
+    return "Stripe Connect n'est pas encore activé sur le compte Stripe de TrackPin (Stripe › Connect › Commencer).";
+  if (m.includes("platform-profile") || m.includes("responsibilities") || m.includes("losses"))
+    return "Le profil de plateforme Connect n'est pas terminé : Stripe › Paramètres › Connect › Profil de la plateforme.";
+  if (m.includes("express") && m.includes("dashboard"))
+    return "Les comptes Express ne sont pas autorisés : Stripe › Paramètres › Connect, activez les comptes Express.";
+  if (status === 401) return "La clé Stripe enregistrée dans Vercel est refusée : vérifiez STRIPE_SECRET_KEY.";
+  if (status === 403) return "La clé Stripe n'a pas les droits nécessaires : utilisez la clé secrète standard (sk_…), pas une clé restreinte.";
+  if (status === 0) return "Stripe est injoignable pour le moment. Réessayez dans un instant.";
+  return `Stripe a refusé la demande${message ? ` : « ${message.slice(0, 200)} »` : "."}`;
+}
+
 async function authUser(req: Request) {
   if (!isAdminConfigured || !supabaseAdmin) return { error: NextResponse.json({ error: "Base de données non configurée" }, { status: 503 }) };
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
@@ -95,7 +111,7 @@ export async function POST(req: Request) {
     row = await refresh(admin, row);
     if (!row.details_submitted) return NextResponse.json({ error: "Terminez d'abord votre inscription Stripe." }, { status: 409 });
     const link = await createDashboardLink(row.stripe_account_id);
-    if (!link.ok || !link.data.url) return NextResponse.json({ error: "Stripe n'a pas répondu. Réessayez dans un instant." }, { status: 502 });
+    if (!link.ok || !link.data.url) return NextResponse.json({ error: explainStripe("espace Stripe", link.status, link.error) }, { status: 502 });
     return NextResponse.json({ url: link.data.url });
   }
 
@@ -106,7 +122,7 @@ export async function POST(req: Request) {
     if (!PAYOUT_COUNTRIES.includes(country)) return NextResponse.json({ error: "Pays non pris en charge" }, { status: 400 });
     const created = await createExpressAccount({ userId: user.id, email: user.email, country });
     if (!created.ok || !created.data.id) {
-      return NextResponse.json({ error: "Stripe n'a pas pu ouvrir le compte. Réessayez dans un instant." }, { status: 502 });
+      return NextResponse.json({ error: explainStripe("création du compte", created.status, created.error) }, { status: 502 });
     }
     const { error } = await admin.from("studio_payment_accounts").insert({
       user_id: user.id,
@@ -116,12 +132,17 @@ export async function POST(req: Request) {
     });
     // Deux onglets en même temps : on garde la ligne déjà enregistrée
     const { data: saved } = await admin.from("studio_payment_accounts").select(ROW_FIELDS).eq("user_id", user.id).maybeSingle();
-    if (!saved) return NextResponse.json({ error: error ? "Enregistrement impossible" : "Compte introuvable" }, { status: 500 });
+    if (!saved) {
+      console.error(`[payouts] enregistrement du compte impossible : ${error?.message || "ligne introuvable"}`);
+      return NextResponse.json({ error: "Le compte Stripe est créé mais TrackPin n'a pas pu l'enregistrer. Réessayez." }, { status: 500 });
+    }
     row = saved as Row;
   }
 
   const back = `${base}/dashboard?reglages=paiements`;
   const link = await createOnboardingLink(row.stripe_account_id, `${back}&stripe=relancer`, `${back}&stripe=retour`);
-  if (!link.ok || !link.data.url) return NextResponse.json({ error: "Stripe n'a pas répondu. Réessayez dans un instant." }, { status: 502 });
+  if (!link.ok || !link.data.url) {
+    return NextResponse.json({ error: explainStripe("lien d'inscription", link.status, link.error) }, { status: 502 });
+  }
   return NextResponse.json({ url: link.data.url });
 }

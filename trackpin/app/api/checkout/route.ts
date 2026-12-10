@@ -107,6 +107,7 @@ export async function POST(req: Request) {
   });
 
   if (!session.ok || !session.data.url) {
+    console.error(`[checkout] refus de Stripe (${session.status}) : ${session.error || "sans message"}`);
     return NextResponse.json({ error: "Le paiement n'a pas pu démarrer. Réessayez dans un instant." }, { status: 502 });
   }
   return NextResponse.json({ checkoutUrl: session.data.url });
