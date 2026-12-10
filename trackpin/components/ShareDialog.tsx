@@ -1,0 +1,127 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Check, Copy, Mail, MessageCircle, MessageSquare, Share2 } from "lucide-react";
+import Dialog from "@/components/Dialog";
+import type { TrackProject } from "@/lib/types";
+
+/** Message prérempli envoyé avec le lien d'écoute. */
+export function shareMessage(title: string, url: string) {
+  return `Salut ! Voici « ${title} » à écouter : ${url}\nTu peux laisser tes retours directement sur le morceau, à la seconde près, et valider quand c’est bon.`;
+}
+
+/**
+ * Partage du lien client : menu de partage du téléphone (WhatsApp, SMS, Instagram…),
+ * raccourcis WhatsApp / SMS / e-mail et copie du lien.
+ */
+export default function ShareDialog({
+  project,
+  open,
+  justCreated = false,
+  onClose,
+}: {
+  project: TrackProject | undefined;
+  open: boolean;
+  justCreated?: boolean;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [canShare, setCanShare] = useState(false);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    setCanShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
+  }, []);
+  useEffect(() => {
+    if (open) {
+      setCopied(false);
+      setStatus("");
+    }
+  }, [open]);
+
+  if (!project) return null;
+  // NEXT_PUBLIC_DEMO_ORIGIN : seulement pour l'aperçu de démonstration (hors du site)
+  const origin = process.env.NEXT_PUBLIC_DEMO_ORIGIN || (typeof window !== "undefined" ? window.location.origin : "");
+  const url = `${origin}/share/${project.share_token}`;
+  const message = shareMessage(project.title, url);
+  const enc = encodeURIComponent;
+  const email = project.client_email || "";
+
+  const nativeShare = async () => {
+    try {
+      await navigator.share({ title: project.title, text: message });
+      setStatus("Lien partagé.");
+    } catch (e) {
+      // Partage annulé par l'utilisateur : rien à signaler
+      if ((e as Error)?.name !== "AbortError") setStatus("Le partage n’a pas pu s’ouvrir : utilisez un des boutons ci-dessous.");
+    }
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setStatus("Lien copié.");
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setStatus(`Copiez ce lien : ${url}`);
+    }
+  };
+
+  const tile =
+    "flex flex-col items-center justify-center gap-1.5 min-h-[76px] rounded-2xl border border-stone bg-surface text-sm font-semibold text-ink hover:border-stoneStrong transition";
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={justCreated ? "Votre lien est prêt" : "Partager le lien client"}
+      description={
+        justCreated
+          ? "Envoyez-le à votre client : il écoute, note et valide sans créer de compte."
+          : "Votre client ouvre ce lien sans compte. C’est toujours le même, même après une nouvelle version."
+      }
+    >
+      <div className="space-y-4">
+        <div className="rounded-2xl bg-surface border border-stone p-4">
+          <p className="text-xs font-semibold text-muted">Message envoyé</p>
+          <p className="mt-1.5 text-sm text-ink whitespace-pre-line break-words">{message}</p>
+        </div>
+
+        {canShare && (
+          <button
+            type="button"
+            onClick={nativeShare}
+            className="w-full inline-flex items-center justify-center gap-2 min-h-[52px] px-5 rounded-full bg-pop text-jet text-base font-bold hover:bg-popSoft transition"
+          >
+            <Share2 className="w-5 h-5" aria-hidden="true" /> Envoyer…
+          </button>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <a href={`https://wa.me/?text=${enc(message)}`} target="_blank" rel="noopener noreferrer" className={tile}>
+            <MessageCircle className="w-5 h-5 text-emerald-600" aria-hidden="true" /> WhatsApp
+          </a>
+          <a href={`sms:?&body=${enc(message)}`} className={tile}>
+            <MessageSquare className="w-5 h-5 text-sky-600" aria-hidden="true" /> SMS
+          </a>
+          <a
+            href={`mailto:${enc(email)}?subject=${enc(`« ${project.title} » à écouter`)}&body=${enc(message)}`}
+            className={tile}
+          >
+            <Mail className="w-5 h-5 text-amber-600" aria-hidden="true" /> E-mail
+          </a>
+          <button type="button" onClick={copy} className={tile}>
+            {copied ? <Check className="w-5 h-5 text-emerald-600" aria-hidden="true" /> : <Copy className="w-5 h-5" aria-hidden="true" />}
+            {copied ? "Lien copié" : "Copier le lien"}
+          </button>
+        </div>
+
+        <p className="text-xs text-muted break-all font-mono">{url}</p>
+        <p className="sr-only" aria-live="polite">
+          {status}
+        </p>
+        {status && status.startsWith("Le partage") && <p className="text-sm text-muted">{status}</p>}
+      </div>
+    </Dialog>
+  );
+}

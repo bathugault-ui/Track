@@ -36,6 +36,7 @@ import Dialog from "@/components/Dialog";
 import { ClientActivity, ClientNotification, PreviewStatus, ProjectMessage, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { BrandMark } from "@/components/BrandLogo";
+import ShareDialog from "@/components/ShareDialog";
 import {
   BrowserAudio,
   createWatermarkedWavBlob,
@@ -349,6 +350,8 @@ export default function DashboardPage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_DEMO_PROJECT.id);
   const [previewRole, setPreviewRole] = useState<"creator" | "client">("creator");
   const [copiedLink, setCopiedLink] = useState(false);
+  // Fenêtre de partage du lien client (ouverte aussi juste après la création d'un projet)
+  const [share, setShare] = useState<{ open: boolean; justCreated: boolean }>({ open: false, justCreated: false });
 
   // Formulaire création projet
   const [showNewModal, setShowNewModal] = useState(false);
@@ -823,6 +826,7 @@ export default function DashboardPage() {
               void notifyClient({ ...(created as TrackProject), versions: [], comments: [] }, "invite");
             }
             setShowNewModal(false);
+            setShare({ open: true, justCreated: true });
             setNewTitle("");
             setNewFile(null);
             setNewClientEmail("");
@@ -873,6 +877,7 @@ export default function DashboardPage() {
       setSelectedProjectId(createdLocal.id);
       setView("project");
       setShowNewModal(false);
+      setShare({ open: true, justCreated: true });
       setNewTitle("");
       setNewFile(null);
       setNewClientEmail("");
@@ -1587,19 +1592,11 @@ export default function DashboardPage() {
             <>
             <button
               type="button"
-              onClick={() => copyShareUrl()}
-              aria-label={copiedLink ? "Lien copié" : "Partager le lien client"}
+              onClick={() => setShare({ open: true, justCreated: false })}
+              aria-label="Partager le lien client"
               className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3 rounded-full text-sm font-semibold text-ink hover:bg-alabaster transition"
             >
-              {copiedLink ? (
-                <>
-                  <Check className="w-4 h-4 text-emeraldDeep" aria-hidden="true" /> <span className="hidden sm:inline">Copié</span>
-                </>
-              ) : (
-                <>
-                  <Share2 className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Partager</span>
-                </>
-              )}
+              <Share2 className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Partager</span>
             </button>
             <Link
               href={`/share/${activeProject.share_token}`}
@@ -1793,6 +1790,13 @@ export default function DashboardPage() {
       <p className="sr-only" aria-live="polite">
         {statusMessage}
       </p>
+
+      <ShareDialog
+        project={activeProject}
+        open={share.open}
+        justCreated={share.justCreated}
+        onClose={() => setShare({ open: false, justCreated: false })}
+      />
 
       <Dialog
         open={showNewModal}

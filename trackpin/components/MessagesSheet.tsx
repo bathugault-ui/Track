@@ -335,6 +335,22 @@ export default function MessagesSheet({
 
 /** Bouton flottant « Messages » avec pastille des non-lus. */
 export function MessagesButton({ unread, onClick, label = "Messages" }: { unread: number; onClick: () => void; label?: string }) {
+  // Pendant la saisie (note, réponse, formulaire), le bouton s'efface pour ne pas couvrir « Épingler » ou « Envoyer »
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const update = () => {
+      const el = document.activeElement as HTMLElement | null;
+      setTyping(!!el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["checkbox", "radio", "range", "file"].includes((el as HTMLInputElement).type))));
+    };
+    const later = () => setTimeout(update, 0);
+    document.addEventListener("focusin", update);
+    document.addEventListener("focusout", later);
+    return () => {
+      document.removeEventListener("focusin", update);
+      document.removeEventListener("focusout", later);
+    };
+  }, []);
+  if (typing) return null;
   return (
     <button
       type="button"
