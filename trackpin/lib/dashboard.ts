@@ -1,8 +1,8 @@
 import type { TrackProject } from "@/lib/types";
 
 export type Stage = "review" | "approved" | "paid";
-export type TaskKind = "preview_failed" | "master_missing" | "reply" | "fix" | "reapprove" | "collect";
-export type FocusTarget = "notes" | "master" | "approval" | "player";
+export type TaskKind = "preview_failed" | "master_missing" | "message" | "reply" | "fix" | "reapprove" | "collect";
+export type FocusTarget = "notes" | "master" | "approval" | "player" | "messages";
 
 export interface DashboardTask {
   id: string;
@@ -93,6 +93,11 @@ export function buildTasks(projects: TrackProject[]): DashboardTask[] {
     if (p.price_cents > 0 && !p.is_paid && p.has_master === false) {
       tasks.push({ ...base, id: `${p.id}-master`, kind: "master_missing", priority: 1, focus: "master",
         title: "Master à déposer", detail: "Sans master, le client ne peut pas payer.", action: "Déposer" });
+    }
+    if ((p.unread_messages || 0) > 0) {
+      const n = p.unread_messages || 0;
+      tasks.push({ ...base, id: `${p.id}-message`, kind: "message", priority: 1.5, focus: "messages",
+        title: plural(n, "nouveau message", "nouveaux messages"), detail: "Votre client vous a écrit.", action: "Lire" });
     }
     if (s.awaitingReply > 0) {
       tasks.push({ ...base, id: `${p.id}-reply`, kind: "reply", priority: 2, focus: "notes",

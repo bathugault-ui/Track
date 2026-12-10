@@ -71,6 +71,8 @@ export interface TrackProject {
   client_unsubscribed_at?: string | null;
   /** Client uniquement : une adresse est enregistrée pour ce projet (sans la révéler). */
   has_client_email?: boolean;
+  /** Créateur uniquement : messages du client non lus (calculé, pas une colonne). */
+  unread_messages?: number;
   /** Identité du studio affichée au client (nom, logo, couleur). */
   studio?: StudioBrand | null;
   versions: ProjectVersion[];
@@ -88,4 +90,18 @@ export interface ClientNotification {
   created_at: string;
   /** Mode Démo : envoi simulé. */
   demo?: boolean;
+}
+
+/** Message de la conversation studio ↔ client (table project_messages). */
+export interface ProjectMessage {
+  id: string;
+  project_id?: string;
+  author_role: "creator" | "client";
+  author_name: string;
+  body: string;
+  created_at: string;
+  /** Lu par l'autre partie. */
+  read_at?: string | null;
+  /** Envoi en cours (affichage optimiste). */
+  pending?: boolean;
 }

@@ -10,12 +10,14 @@ const RECENT_MS = 30 * 60 * 1000;
 /** Invitation manuelle : une toutes les 10 minutes au plus par projet. */
 const INVITE_COOLDOWN_MS = 10 * 60 * 1000;
 
-const CREATOR_KINDS = new Set<NotificationKind>(["invite", "new_version", "reply", "master_ready"]);
+const CREATOR_KINDS = new Set<NotificationKind>(["invite", "new_version", "reply", "master_ready", "message"]);
+/** Messages : un seul e-mail par salve. Les messages suivants (moins de 15 min) sont regroupés. */
+const MESSAGE_GROUP_MS = 15 * 60 * 1000;
 const isRecent = (iso?: string | null) => Boolean(iso) && Date.now() - new Date(iso!).getTime() < RECENT_MS;
 
 /**
  * Prévient le client par e-mail après une action du créateur.
- * Body : { projectId, kind: "invite" | "new_version" | "reply" | "master_ready", refId? }
+ * Body : { projectId, kind: "invite" | "new_version" | "reply" | "master_ready" | "message", refId? }
  * Header : Authorization: Bearer <access_token Supabase>
  *
  * Le serveur ne croit pas le navigateur sur parole : il vérifie que le projet appartient au créateur,
@@ -102,6 +104,30 @@ export async function POST(req: Request) {
         replyExcerpt: c.content,
         noteExcerpt: parent.content,
       });
+      break;
+    }
+    case "message": {
+      if (typeof refId !== "string") return notFound();
+      const { data: m } = await admin
+        .from("project_messages")
+        .select("id, project_id, author_role, body, created_at")
+        .eq("id", refId)
+        .single();
+      if (!m || m.project_id !== project.id || m.author_role !== "creator") return notFound();
+      if (!isRecent(m.created_at)) return NextResponse.json({ status: "stale" });
+      // Le client a déjà été prévenu il y a peu et n'a pas encore ouvert : pas de second e-mail
+      const { data: last } = await admin
+        .from("client_notifications")
+        .select("created_at, status")
+        .eq("project_id", project.id)
+        .eq("kind", "message")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (last && last.status === "sent" && Date.now() - new Date(last.created_at).getTime() < MESSAGE_GROUP_MS) {
+        return NextResponse.json({ status: "grouped" });
+      }
+      result = await notifyClient(admin, project, "message", m.id, { baseUrl, replyExcerpt: m.body });
       break;
     }
     case "master_ready": {

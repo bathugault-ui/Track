@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
 import ClientNotifyPanel from "@/components/ClientNotifyPanel";
+import MessagesSheet, { MessagesButton } from "@/components/MessagesSheet";
 import { isEmailAddress, NOTIFICATION_LABELS, type NotificationKind } from "@/lib/emailTemplates";
 import ThemeToggle from "@/components/ThemeToggle";
 import CreatorDashboard from "@/components/CreatorDashboard";
@@ -25,7 +26,7 @@ import { StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import type { FocusTarget } from "@/lib/dashboard";
 import Dialog from "@/components/Dialog";
-import { ClientNotification, PreviewStatus, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
+import { ClientNotification, PreviewStatus, ProjectMessage, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
   BrowserAudio,
@@ -229,6 +230,20 @@ const OTHER_DEMO_PROJECTS: TrackProject[] = [
   },
 ];
 
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60 * 1000).toISOString();
+
+/** Démonstration : deux conversations, dont des messages du client pas encore lus. */
+const demoConversations = (): Record<string, ProjectMessage[]> => ({
+  "demo-project-1": [
+    { id: "dm-1", author_role: "creator", author_name: "Studio Lumen", body: "Salut Lucas ! La V2 est en ligne : voix remontée et ambiance plus large sur le refrain. Dis-moi ce que tu en penses.", created_at: minutesAgo(26 * 60), read_at: minutesAgo(25 * 60) },
+    { id: "dm-2", author_role: "client", author_name: "Lucas", body: "Top, je l’écoute ce soir au casque 🎧", created_at: minutesAgo(25 * 60), read_at: minutesAgo(24 * 60) },
+    { id: "dm-3", author_role: "client", author_name: "Lucas", body: "C’est énorme ! Juste une question : tu peux m’envoyer aussi une version instrumentale pour les lives ?", created_at: minutesAgo(35), read_at: null },
+  ],
+  "demo-project-2": [
+    { id: "dm-4", author_role: "client", author_name: "Maya", body: "Hello ! On peut décaler la séance de jeudi à vendredi ?", created_at: minutesAgo(3 * 60), read_at: null },
+  ],
+});
+
 export default function DashboardPage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const router = useRouter();
@@ -273,6 +288,13 @@ export default function DashboardPage() {
           ],
         }
   );
+  // Messagerie studio ↔ client, par projet
+  const [messages, setMessages] = useState<Record<string, ProjectMessage[]>>(() => (isSupabaseConfigured ? {} : demoConversations()));
+  // Messages du client non lus, par projet (projets réels : compté en base, même conversation fermée)
+  const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
+  const [messagesOpen, setMessagesOpen] = useState(false);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState("");
   const [studioSettingsOpen, setStudioSettingsOpen] = useState(false);
   const closeStudioSettings = useCallback(() => setStudioSettingsOpen(false), []);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_DEMO_PROJECT.id);
@@ -300,6 +322,11 @@ export default function DashboardPage() {
     setSelectedProjectId(projectId);
     setPreviewRole("creator");
     setView("project");
+    if (focus === "messages") {
+      window.scrollTo({ top: 0 });
+      void openMessages(projectId);
+      return;
+    }
     const target = focus === "notes" ? "notes-title" : focus === "master" ? "delivery-title" : focus === "approval" ? "approval-title" : null;
     window.setTimeout(() => {
       const el = target ? document.getElementById(target) : null;
@@ -316,6 +343,7 @@ export default function DashboardPage() {
   }, [view, activeProject?.id]);
 
   const backToDashboard = () => {
+    setMessagesOpen(false);
     setView("dashboard");
     setPreviewRole("creator");
     window.scrollTo({ top: 0 });
@@ -784,6 +812,129 @@ export default function DashboardPage() {
     return data.user.id;
   };
 
+  // ---------- Messagerie ----------
+  const unreadFor = (projectId: string) => {
+    const list = messages[projectId];
+    // Conversation chargée : on compte en direct ; sinon, le compteur venu de la base
+    return list ? list.filter((m) => m.author_role === "client" && !m.read_at).length : unreadCounts[projectId] || 0;
+  };
+
+  const loadUnreadCounts = async () => {
+    if (!supabase || !signedInUserRef.current) return;
+    const { data } = await supabase
+      .from("project_messages")
+      .select("project_id")
+      .eq("author_role", "client")
+      .is("read_at", null)
+      .limit(1000);
+    if (!data) return;
+    const counts: Record<string, number> = {};
+    for (const row of data as { project_id: string }[]) counts[row.project_id] = (counts[row.project_id] || 0) + 1;
+    setUnreadCounts(counts);
+  };
+
+  const loadMessages = async (projectId: string, markRead: boolean) => {
+    if (!supabase) return;
+    const { data, error } = await supabase
+      .from("project_messages")
+      .select("id, project_id, author_role, author_name, body, created_at, read_at")
+      .eq("project_id", projectId)
+      .order("created_at", { ascending: true })
+      .limit(300);
+    if (error || !data) {
+      setMessagesError("Impossible de charger la conversation. Vérifiez votre connexion.");
+      return;
+    }
+    setMessagesError("");
+    let list = data as ProjectMessage[];
+    const unread = list.filter((m) => m.author_role === "client" && !m.read_at);
+    if (markRead && unread.length > 0) {
+      const now = new Date().toISOString();
+      const { error: markError } = await supabase
+        .from("project_messages")
+        .update({ read_at: now })
+        .in("id", unread.map((m) => m.id));
+      if (!markError) list = list.map((m) => (m.author_role === "client" && !m.read_at ? { ...m, read_at: now } : m));
+    }
+    setMessages((prev) => ({ ...prev, [projectId]: [...list, ...(prev[projectId] || []).filter((m) => m.pending)] }));
+    setUnreadCounts((prev) => ({ ...prev, [projectId]: list.filter((m) => m.author_role === "client" && !m.read_at).length }));
+  };
+
+  async function openMessages(id?: string) {
+    const projectId = id ?? activeProject?.id;
+    if (!projectId) return;
+    setMessagesOpen(true);
+    const project = projects.find((p) => p.id === projectId);
+    if (project && isRealProject(project)) {
+      setMessagesLoading(true);
+      await loadMessages(projectId, true);
+      setMessagesLoading(false);
+      return;
+    }
+    const now = new Date().toISOString();
+    setMessages((prev) => ({
+      ...prev,
+      [projectId]: (prev[projectId] || []).map((m) => (m.author_role === "client" && !m.read_at ? { ...m, read_at: now } : m)),
+    }));
+  }
+  const closeMessages = useCallback(() => setMessagesOpen(false), []);
+
+  const sendMessage = async (body: string) => {
+    const project = activeProject;
+    const authorName = studio.name?.trim() || "Studio";
+    if (isRealProject(project)) {
+      const { data, error } = await supabase!
+        .from("project_messages")
+        .insert({ project_id: project.id, author_role: "creator", author_name: authorName.slice(0, 80), body })
+        .select("id, project_id, author_role, author_name, body, created_at, read_at")
+        .single();
+      if (error || !data) throw new Error("Le message n’est pas parti. Réessayez.");
+      setMessages((prev) => ({ ...prev, [project.id]: [...(prev[project.id] || []), data as ProjectMessage] }));
+      void notifyClient(project, "message", (data as ProjectMessage).id);
+      return;
+    }
+    const mine: ProjectMessage = {
+      id: `m-${Date.now()}`,
+      project_id: project.id,
+      author_role: "creator",
+      author_name: authorName,
+      body,
+      created_at: new Date().toISOString(),
+      read_at: null,
+    };
+    setMessages((prev) => ({ ...prev, [project.id]: [...(prev[project.id] || []), mine] }));
+    void notifyClient(project, "message", mine.id);
+    // Démonstration : le client ouvre le message quelques secondes plus tard (« Vu »)
+    window.setTimeout(() => {
+      setMessages((prev) => ({
+        ...prev,
+        [project.id]: (prev[project.id] || []).map((m) => (m.id === mine.id ? { ...m, read_at: new Date().toISOString() } : m)),
+      }));
+    }, 4000);
+  };
+
+  // Compteur des non-lus : au chargement puis toutes les 30 s (onglet visible)
+  useEffect(() => {
+    if (!isSupabaseConfigured || !userEmail) return;
+    void loadUnreadCounts();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadUnreadCounts();
+    }, 30000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userEmail]);
+
+  // Conversation ouverte : nouveaux messages toutes les 8 s
+  useEffect(() => {
+    if (!messagesOpen || !activeProject || !isRealProject(activeProject)) return;
+    const id = activeProject.id;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void loadMessages(id, true);
+    }, 8000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messagesOpen, activeProject?.id]);
+
   // ---------- E-mails au client ----------
   const loadNotifications = async (projectId: string) => {
     if (!supabase) return;
@@ -1195,10 +1346,10 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      <main id="contenu" className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
+      <main id="contenu" className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 ${view === "project" ? "pb-24" : "pb-10"}`}>
         {view === "dashboard" || !activeProject ? (
           <CreatorDashboard
-            projects={projects}
+            projects={projects.map((p) => ({ ...p, unread_messages: unreadFor(p.id) }))}
             onOpen={openProject}
             onCopyLink={(p) => copyShareUrl(p)}
             onNew={() => setShowNewModal(true)}
@@ -1294,6 +1445,37 @@ export default function DashboardPage() {
           </div>
         )}
       </main>
+
+      {view === "project" && activeProject && (() => {
+        const thread = messages[activeProject.id] || [];
+        const clientName = [...thread].reverse().find((m) => m.author_role === "client")?.author_name || "Votre client";
+        const emailOn = Boolean(activeProject.client_email) && activeProject.client_notify !== false && !activeProject.client_unsubscribed_at;
+        return (
+          <>
+            <MessagesButton unread={unreadFor(activeProject.id)} onClick={() => void openMessages(activeProject.id)} />
+            <MessagesSheet
+              open={messagesOpen}
+              onClose={closeMessages}
+              title={clientName}
+              subtitle={activeProject.title}
+              me="creator"
+              messages={thread}
+              loading={messagesLoading}
+              loadError={messagesError}
+              onSend={(body) => sendMessage(body)}
+              emptyTitle="Aucun message pour l’instant"
+              emptyHint="Écrivez à votre client : il vous répond depuis sa page d’écoute, sans compte."
+              note={
+                emailOn
+                  ? "Votre client est prévenu par e-mail."
+                  : activeProject.client_email
+                  ? "E-mails désactivés : il verra le message sur sa page."
+                  : "Ajoutez son e-mail (bloc Client) pour le prévenir."
+              }
+            />
+          </>
+        );
+      })()}
 
       <StudioSettings open={studioSettingsOpen} onClose={closeStudioSettings} studio={studio} onSave={handleSaveStudio} />
 

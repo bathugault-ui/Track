@@ -343,7 +343,7 @@ create policy "Validation commentaire par le créateur"
 create table if not exists public.client_notifications (
   id uuid default gen_random_uuid() primary key,
   project_id uuid references public.projects(id) on delete cascade not null,
-  kind text not null check (kind in ('invite', 'new_version', 'reply', 'master_ready', 'paid')),
+  kind text not null check (kind in ('invite', 'new_version', 'reply', 'master_ready', 'paid', 'message')),
   ref_id text not null check (char_length(ref_id) between 1 and 200),
   recipient text not null,
   status text not null default 'pending' check (status in ('pending', 'sent', 'failed', 'skipped')),
@@ -361,6 +361,59 @@ drop policy if exists "Lecture des e-mails par le créateur" on public.client_no
 create policy "Lecture des e-mails par le créateur"
   on public.client_notifications for select
   using (exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid()));
+
+-- Bases existantes : ajoute le type « message » à la liste autorisée.
+alter table public.client_notifications drop constraint if exists client_notifications_kind_check;
+alter table public.client_notifications add constraint client_notifications_kind_check
+  check (kind in ('invite', 'new_version', 'reply', 'master_ready', 'paid', 'message'));
+
+-- 4 quater. Messagerie studio ↔ client (une conversation par projet).
+-- Le client écrit sans compte via post_shared_message (token exigé) ; le studio écrit directement (RLS).
+-- read_at : lu par l'autre partie. Le studio ne peut modifier QUE read_at, et seulement sur les messages du client.
+create table if not exists public.project_messages (
+  id uuid default gen_random_uuid() primary key,
+  project_id uuid references public.projects(id) on delete cascade not null,
+  author_role text not null check (author_role in ('creator', 'client')),
+  author_name text not null check (char_length(author_name) between 1 and 80),
+  body text not null check (char_length(body) between 1 and 2000),
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+
+create index if not exists project_messages_project_idx
+  on public.project_messages (project_id, created_at);
+create index if not exists project_messages_unread_idx
+  on public.project_messages (project_id) where read_at is null;
+
+alter table public.project_messages enable row level security;
+
+drop policy if exists "Lecture messages par le créateur" on public.project_messages;
+create policy "Lecture messages par le créateur"
+  on public.project_messages for select
+  using (exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid()));
+
+drop policy if exists "Envoi message par le créateur" on public.project_messages;
+create policy "Envoi message par le créateur"
+  on public.project_messages for insert
+  with check (
+    author_role = 'creator'
+    and read_at is null
+    and exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid())
+  );
+
+drop policy if exists "Lecture des messages du client par le créateur" on public.project_messages;
+create policy "Lecture des messages du client par le créateur"
+  on public.project_messages for update
+  using (
+    author_role = 'client'
+    and exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid())
+  )
+  with check (author_role = 'client');
+
+-- Pas de modification du texte, de l'auteur ni de la date : seule la colonne read_at est modifiable.
+revoke update on public.project_messages from anon, authenticated;
+grant update (read_at) on public.project_messages to authenticated;
+revoke insert, delete on public.project_messages from anon;
 
 -- 4 bis. Accès client par lien de partage (sans compte)
 -- Renvoie UN seul projet, uniquement si le token exact est fourni, sans les
@@ -566,6 +619,91 @@ begin
   return v_value;
 end;
 $$;
+
+-- Messagerie côté client : lire la conversation (et marquer comme lus les messages du studio).
+create or replace function public.get_shared_messages(p_token text, p_mark_read boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_project_id uuid;
+begin
+  select id into v_project_id from public.projects
+  where char_length(p_token) >= 16 and share_token = p_token;
+  if v_project_id is null then
+    raise exception 'Lien de partage invalide';
+  end if;
+
+  if coalesce(p_mark_read, false) then
+    update public.project_messages set read_at = now()
+    where project_id = v_project_id and author_role = 'creator' and read_at is null;
+  end if;
+
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', m.id,
+      'author_role', m.author_role,
+      'author_name', m.author_name,
+      'body', m.body,
+      'created_at', m.created_at,
+      'read_at', m.read_at
+    ) order by m.created_at)
+    from (
+      select * from public.project_messages
+      where project_id = v_project_id
+      order by created_at desc
+      limit 300
+    ) m
+  ), '[]'::jsonb);
+end;
+$$;
+
+-- Messagerie côté client : envoyer un message. Rôle forcé à 'client', longueurs bornées,
+-- et limite anti-abus : 30 messages par heure et par projet.
+create or replace function public.post_shared_message(p_token text, p_author_name text, p_body text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_project_id uuid;
+  v_row public.project_messages;
+begin
+  select id into v_project_id from public.projects
+  where char_length(p_token) >= 16 and share_token = p_token;
+  if v_project_id is null then
+    raise exception 'Lien de partage invalide';
+  end if;
+
+  if coalesce(char_length(trim(p_author_name)), 0) not between 1 and 80
+     or coalesce(char_length(trim(p_body)), 0) not between 1 and 2000 then
+    raise exception 'Message invalide';
+  end if;
+
+  if (select count(*) from public.project_messages
+      where project_id = v_project_id and author_role = 'client'
+        and created_at > now() - interval '1 hour') >= 30 then
+    raise exception 'Trop de messages : réessayez dans un moment';
+  end if;
+
+  insert into public.project_messages (project_id, author_role, author_name, body)
+  values (v_project_id, 'client', trim(p_author_name), trim(p_body))
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'id', v_row.id, 'author_role', v_row.author_role, 'author_name', v_row.author_name,
+    'body', v_row.body, 'created_at', v_row.created_at, 'read_at', v_row.read_at
+  );
+end;
+$$;
+
+revoke all on function public.get_shared_messages(text, boolean) from public;
+revoke all on function public.post_shared_message(text, text, text) from public;
+grant execute on function public.get_shared_messages(text, boolean) to anon, authenticated;
+grant execute on function public.post_shared_message(text, text, text) to anon, authenticated;
 
 revoke all on function public.get_shared_project(text) from public;
 revoke all on function public.add_shared_comment(text, text, text, numeric, text, text, uuid) from public;

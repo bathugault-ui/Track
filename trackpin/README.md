@@ -31,6 +31,15 @@ npm install
 - Le client n'écoute que cette copie tant que le coffret n'est pas réglé ; ensuite `/api/stream/<token>` lui donne l'original par un lien signé d'une heure.
 - Limite d'upload Supabase : 50 Mo par fichier sur le plan gratuit (*Storage > Settings*). Un WAV 24 bits stéréo de 5 min pèse environ 85 Mo.
 
+### 2 bis bis. Messagerie studio ↔ client
+
+Chaque projet a sa conversation : bouton « Messages » en bas à droite côté studio, « Écrire à <studio> » côté client (sans compte).
+
+- Table `project_messages` (schéma à jour dans `supabase/schema.sql`, à relancer dans l'éditeur SQL de Supabase).
+- Le client lit et écrit uniquement via `get_shared_messages` / `post_shared_message` (lien exigé, 30 messages par heure au plus). Le studio écrit directement, protégé par RLS ; il ne peut modifier que l'état « lu » des messages du client.
+- « Vu » s'affiche sous votre dernier message lu. Les non-lus apparaissent dans le tableau de bord (« À faire » et liste des projets).
+- Les nouveaux messages arrivent toutes les 8 s conversation ouverte, toutes les 30 s sinon.
+
 ### 2 ter. E-mails au client (facultatif)
 
 Le client est prévenu par e-mail, aux couleurs du studio :
@@ -40,6 +49,7 @@ Le client est prévenu par e-mail, aux couleurs du studio :
 | Invitation à écouter | Bouton « Envoyer le lien par e-mail », ou à la création du projet |
 | Nouvelle version | Dès qu'une version est ajoutée (et que son écoute protégée est prête) |
 | Réponse du studio | Quand le studio répond à une note du client |
+| Nouveau message | Quand le studio écrit dans la messagerie (un seul e-mail par salve de 15 min) |
 | Master prêt | Quand le master est déposé (avec le montant à régler) |
 | Paiement reçu | Envoyé par le webhook Lemon Squeezy, avec le lien de téléchargement |
 

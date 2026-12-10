@@ -1,7 +1,7 @@
 import { DEFAULT_ACCENT, isHexColor, strongVariant } from "@/lib/brand";
 
 /** Types d'e-mails envoyés au client. */
-export type NotificationKind = "invite" | "new_version" | "reply" | "master_ready" | "paid";
+export type NotificationKind = "invite" | "new_version" | "reply" | "master_ready" | "paid" | "message";
 
 export const NOTIFICATION_LABELS: Record<NotificationKind, string> = {
   invite: "Invitation à écouter",
@@ -9,6 +9,7 @@ export const NOTIFICATION_LABELS: Record<NotificationKind, string> = {
   reply: "Réponse du studio",
   master_ready: "Master prêt",
   paid: "Paiement reçu",
+  message: "Nouveau message",
 };
 
 export interface ClientEmailContext {
@@ -80,6 +81,14 @@ function copyFor(ctx: ClientEmailContext): Copy {
         intro: ctx.noteExcerpt ? `À propos de votre note : « ${excerpt(ctx.noteExcerpt, 140)} »` : `Le studio a répondu à l’une de vos notes sur ${t}.`,
         quote: ctx.replyExcerpt ? { label: s, text: excerpt(ctx.replyExcerpt) } : null,
         button: "Voir la réponse",
+      };
+    case "message":
+      return {
+        subject: `${s} vous a écrit à propos de ${t}`,
+        heading: `Nouveau message de ${s}`,
+        intro: `${s} vous a envoyé un message dans votre espace d’écoute de ${t}. Répondez directement depuis la page, sans compte.`,
+        quote: ctx.replyExcerpt ? { label: s, text: excerpt(ctx.replyExcerpt) } : null,
+        button: "Lire et répondre",
       };
     case "master_ready":
       return ctx.priceLabel

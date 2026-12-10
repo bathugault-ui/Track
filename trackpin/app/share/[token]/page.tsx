@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import StudioPlayer from "@/components/StudioPlayer";
 import EmailPreferenceBanner from "@/components/EmailPreferenceBanner";
+import MessagesSheet, { MessagesButton } from "@/components/MessagesSheet";
 import { StudioFooter, StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
-import { ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
+import { ProjectMessage, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { generateDeterministicPeaks } from "@/lib/audioUtils";
 
@@ -64,6 +65,20 @@ async function mapSharedProject(data: SharedProjectRow): Promise<TrackProject> {
   return { ...data, bpm: Number(data.bpm), versions, comments: data.comments || [], studio };
 }
 
+const CLIENT_NAME_KEY = "tp-client-name";
+
+/** Démonstration : le studio a déjà écrit un mot d'accueil, non lu. */
+const demoMessages = (): ProjectMessage[] => [
+  {
+    id: "m-demo-1",
+    author_role: "creator",
+    author_name: "Studio Lumen",
+    body: "Salut ! La V1 est en ligne. Écoute-la au calme et dis-moi ce que tu en penses, ici ou directement sur le morceau.",
+    created_at: new Date(Date.now() - 50 * 60 * 1000).toISOString(),
+    read_at: null,
+  },
+];
+
 export default function ShareClientPage() {
   const params = useParams<{ token: string }>();
   const token = params?.token || "demo";
@@ -75,6 +90,14 @@ export default function ShareClientPage() {
   const [paymentReturn, setPaymentReturn] = useState<"idle" | "waiting" | "done" | "late">("idle");
   // Lien « Ne plus recevoir d'e-mails » (?emails=stop) reçu dans les notifications
   const [emailPrefOpen, setEmailPrefOpen] = useState(false);
+
+  // Messagerie avec le studio
+  const [messages, setMessages] = useState<ProjectMessage[]>([]);
+  const [messagesOpen, setMessagesOpen] = useState(false);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesError, setMessagesError] = useState("");
+  const [clientName, setClientName] = useState("");
+  const isLiveRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -168,6 +191,103 @@ export default function ShareClientPage() {
 
     loadProject();
   }, [token]);
+
+  const isLive = Boolean(isSupabaseConfigured && supabase && project && project.id !== "shared-demo");
+  isLiveRef.current = isLive;
+
+  useEffect(() => {
+    try {
+      setClientName(localStorage.getItem(CLIENT_NAME_KEY) || "");
+    } catch {
+      /* stockage indisponible (navigation privée) */
+    }
+  }, []);
+
+  const changeClientName = (name: string) => {
+    setClientName(name);
+    try {
+      localStorage.setItem(CLIENT_NAME_KEY, name);
+    } catch {
+      /* rien */
+    }
+  };
+
+  const fetchMessages = useCallback(
+    async (markRead: boolean) => {
+      if (!isLiveRef.current) return;
+      const { data, error } = await supabase!.rpc("get_shared_messages", { p_token: token, p_mark_read: markRead });
+      if (error) {
+        setMessagesError("Impossible de charger les messages. Vérifiez votre connexion.");
+        return;
+      }
+      setMessagesError("");
+      setMessages((prev) => [...((data as ProjectMessage[]) || []), ...prev.filter((m) => m.pending)]);
+    },
+    [token]
+  );
+
+  // Premier chargement : messages réels, ou mot d'accueil de démonstration
+  useEffect(() => {
+    if (!project) return;
+    if (!isLive) {
+      setMessages((prev) => (prev.length ? prev : demoMessages()));
+      return;
+    }
+    void fetchMessages(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id, isLive]);
+
+  // Nouveaux messages : toutes les 8 s conversation ouverte, toutes les 30 s sinon (onglet visible uniquement)
+  useEffect(() => {
+    if (!isLive) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void fetchMessages(messagesOpen);
+    }, messagesOpen ? 8000 : 30000);
+    return () => window.clearInterval(timer);
+  }, [isLive, messagesOpen, fetchMessages]);
+
+  const openMessages = async () => {
+    setMessagesOpen(true);
+    if (isLive) {
+      setMessagesLoading(true);
+      await fetchMessages(true);
+      setMessagesLoading(false);
+    } else {
+      setMessages((prev) => prev.map((m) => (m.author_role === "creator" && !m.read_at ? { ...m, read_at: new Date().toISOString() } : m)));
+    }
+  };
+  const closeMessages = useCallback(() => setMessagesOpen(false), []);
+
+  const sendMessage = async (body: string, name: string) => {
+    if (isLive) {
+      const { data, error } = await supabase!.rpc("post_shared_message", { p_token: token, p_author_name: name, p_body: body });
+      if (error || !data) {
+        throw new Error(
+          /Trop de messages/.test(error?.message || "") ? "Trop de messages d’un coup : réessayez dans un moment." : "Le message n’est pas parti. Réessayez."
+        );
+      }
+      setMessages((prev) => [...prev, data as ProjectMessage]);
+      return;
+    }
+    // Démonstration : le studio « lit » puis répond quelques secondes plus tard
+    const mine: ProjectMessage = { id: `m-${Date.now()}`, author_role: "client", author_name: name, body, created_at: new Date().toISOString(), read_at: null };
+    setMessages((prev) => [...prev, mine]);
+    window.setTimeout(() => {
+      setMessages((prev) => [
+        ...prev.map((m) => (m.id === mine.id ? { ...m, read_at: new Date().toISOString() } : m)),
+        {
+          id: `m-${Date.now()}-r`,
+          author_role: "creator",
+          author_name: project?.studio?.name || "Studio",
+          body: `Merci ${name.split(" ")[0]}, bien reçu ! Je regarde ça en cabine et je te réponds ici. (réponse automatique de la démo)`,
+          created_at: new Date().toISOString(),
+          read_at: new Date().toISOString(),
+        },
+      ]);
+    }, 2500);
+  };
+
+  const unreadFromStudio = messages.filter((m) => m.author_role === "creator" && !m.read_at).length;
 
   const handleAddComment = async (newComment: Omit<TrackComment, "id">) => {
     if (!project) return;
@@ -284,7 +404,7 @@ export default function ShareClientPage() {
       </a>
       <StudioHeader studio={studio} actions={<ThemeToggle />} />
 
-      <main id="contenu" className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
+      <main id="contenu" className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-24">
         {emailPrefOpen && (
           <EmailPreferenceBanner
             projectTitle={project.title}
@@ -323,6 +443,24 @@ export default function ShareClientPage() {
         />
       </main>
       <StudioFooter studio={studio} />
+      <MessagesButton unread={unreadFromStudio} onClick={openMessages} label={`Écrire à ${studio.name}`.length > 28 ? "Messages" : `Écrire à ${studio.name}`} />
+      <MessagesSheet
+        open={messagesOpen}
+        onClose={closeMessages}
+        title={studio.name}
+        subtitle={project.title}
+        me="client"
+        messages={messages}
+        loading={messagesLoading}
+        loadError={messagesError}
+        onSend={sendMessage}
+        askName
+        name={clientName}
+        onNameChange={changeClientName}
+        emptyTitle={`Écrivez à ${studio.name}`}
+        emptyHint="Une question, un délai, une idée ? Le studio vous répond ici. Pour un moment précis du morceau, préférez une note sur la piste."
+        note={`${studio.name} reçoit votre message dans son espace.`}
+      />
     </div>
   );
 }

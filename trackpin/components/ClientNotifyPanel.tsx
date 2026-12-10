@@ -18,7 +18,7 @@ interface ClientNotifyPanelProps {
   onInvite: () => Promise<string>;
 }
 
-const PREVIEW_KINDS: NotificationKind[] = ["invite", "new_version", "reply", "master_ready", "paid"];
+const PREVIEW_KINDS: NotificationKind[] = ["invite", "message", "new_version", "reply", "master_ready", "paid"];
 
 function when(iso: string) {
   const diff = Date.now() - new Date(iso).getTime();

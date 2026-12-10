@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Euro,
   Link2,
+  Mail,
   MessageCircle,
   Plus,
   Upload,
@@ -43,6 +44,7 @@ function relativeDay(iso: string) {
 const TASK_META: Record<TaskKind, { Icon: typeof AlertTriangle; tone: string }> = {
   preview_failed: { Icon: AlertTriangle, tone: "text-vermilionInk" },
   master_missing: { Icon: Upload, tone: "text-vermilionInk" },
+  message: { Icon: Mail, tone: "text-vermilionInk" },
   reply: { Icon: MessageCircle, tone: "text-sky-700" },
   fix: { Icon: Wrench, tone: "text-muted" },
   reapprove: { Icon: BadgeCheck, tone: "text-amber-700" },
@@ -221,6 +223,7 @@ export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew, 
               {visible.map((s) => {
                 const p = s.project;
                 const flags = [
+                  (p.unread_messages || 0) > 0 ? `${p.unread_messages} message${(p.unread_messages || 0) > 1 ? "s" : ""} non lu${(p.unread_messages || 0) > 1 ? "s" : ""}` : "",
                   s.awaitingReply > 0 ? `${s.awaitingReply} réponse${s.awaitingReply > 1 ? "s" : ""} attendue${s.awaitingReply > 1 ? "s" : ""}` : "",
                   s.openNotes > 0 ? `${s.openNotes} note${s.openNotes > 1 ? "s" : ""} ouverte${s.openNotes > 1 ? "s" : ""}` : "",
                   p.price_cents > 0 && p.has_master === false ? "master manquant" : "",
