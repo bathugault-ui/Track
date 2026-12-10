@@ -31,8 +31,9 @@ function explainStripe(step: string, status: number, message?: string): string {
     return "Le profil de plateforme Connect n'est pas terminé : Stripe › Paramètres › Connect › Profil de la plateforme.";
   if (m.includes("express") && m.includes("dashboard"))
     return "Les comptes Express ne sont pas autorisés : Stripe › Paramètres › Connect, activez les comptes Express.";
-  if (status === 401) return "La clé Stripe enregistrée dans Vercel est refusée : vérifiez STRIPE_SECRET_KEY.";
-  if (status === 403) return "La clé Stripe n'a pas les droits nécessaires : utilisez la clé secrète standard (sk_…), pas une clé restreinte.";
+  const said = message ? ` (Stripe : « ${message.slice(0, 220)} »)` : "";
+  if (status === 401) return `La clé Stripe enregistrée dans Vercel est refusée : vérifiez STRIPE_SECRET_KEY.${said}`;
+  if (status === 403) return `La clé Stripe n'a pas les droits nécessaires : utilisez la clé secrète standard (sk_…), pas une clé restreinte.${said}`;
   if (status === 0) return "Stripe est injoignable pour le moment. Réessayez dans un instant.";
   return `Stripe a refusé la demande${message ? ` : « ${message.slice(0, 200)} »` : "."}`;
 }
