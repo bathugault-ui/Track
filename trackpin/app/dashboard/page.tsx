@@ -1757,6 +1757,7 @@ export default function DashboardPage() {
             >
               <Share2 className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Partager</span>
             </button>
+            {process.env.NEXT_PUBLIC_STUDIO_ONLY !== "on" && (
             <Link
               href={`/share/${activeProject.share_token}`}
               target="_blank"
@@ -1765,6 +1766,7 @@ export default function DashboardPage() {
             >
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
             </Link>
+            )}
             </>
             )}
             <button
@@ -1814,26 +1816,6 @@ export default function DashboardPage() {
           >
             <Pencil className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Modifier</span>
           </button>
-          <div role="group" aria-label="Choisir la vue" className="flex bg-surface p-1 rounded-full border border-stone">
-            {(
-              [
-                ["creator", "Studio"],
-                ["client", "Vue client"],
-              ] as const
-            ).map(([role, label]) => (
-              <button
-                key={role}
-                type="button"
-                aria-pressed={previewRole === role}
-                onClick={() => setPreviewRole(role)}
-                className={`min-h-[40px] px-3.5 rounded-full text-sm font-semibold transition ${
-                  previewRole === role ? "bg-ink text-onInk" : "text-muted hover:text-ink"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
 
         {previewRole === "client" && (
