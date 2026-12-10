@@ -19,7 +19,7 @@ export const LEGAL = {
   /** Adresse postale complète (ou adresse de domiciliation). */
   address: "",
   /** E-mail de contact affiché publiquement. */
-  contactEmail: "",
+  contactEmail: "pointwave12@gmail.com",
   /** Directeur de la publication (souvent le même que l'éditeur). */
   publicationDirector: "Tisba",
   /** TVA intracommunautaire, si l'entreprise en a un (sinon : « TVA non applicable, art. 293 B du CGI »). */
