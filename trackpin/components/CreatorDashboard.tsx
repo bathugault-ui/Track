@@ -83,6 +83,8 @@ export default function CreatorDashboard({
 }: CreatorDashboardProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [showAllTasks, setShowAllTasks] = useState(false);
+  // Sur téléphone : « À faire » et « Projets » en onglets (côte à côte sur grand écran)
+  const [section, setSection] = useState<"todo" | "projects" | null>(null);
   const summaries = useMemo(
     () => projects.map(summarize).sort((a, b) => b.lastActivity.localeCompare(a.lastActivity)),
     [projects]
@@ -122,6 +124,7 @@ export default function CreatorDashboard({
     { label: "Validés", value: `${t.approved}/${t.total}`, bg: "bg-tang" },
   ];
   const shownTasks = showAllTasks ? tasks : tasks.slice(0, 3);
+  const activeSection = section ?? (tasks.length > 0 ? "todo" : "projects");
   // Bandeau « paiements » : seulement s'il y a quelque chose à encaisser ou une inscription en cours
   const payoutBanner =
     onEditPayouts && payoutState && payoutState !== "active" && (payoutState !== "none" || t.pendingCents > 0)
@@ -220,9 +223,51 @@ export default function CreatorDashboard({
         </dl>
       </section>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
+      <div
+        role="tablist"
+        aria-label="Affichage"
+        className="lg:hidden flex w-full gap-1 p-1 rounded-full bg-surface border border-stone"
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+          const next = activeSection === "todo" ? "projects" : "todo";
+          setSection(next);
+          document.getElementById(`dash-tab-${next}`)?.focus();
+        }}
+      >
+        {(
+          [
+            ["todo", "À faire", tasks.length],
+            ["projects", "Projets", summaries.length],
+          ] as const
+        ).map(([id, label, n]) => (
+          <button
+            key={id}
+            id={`dash-tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={activeSection === id}
+            aria-controls={`dash-panel-${id}`}
+            tabIndex={activeSection === id ? 0 : -1}
+            onClick={() => setSection(id)}
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full text-sm font-semibold whitespace-nowrap transition ${
+              activeSection === id ? "bg-ink text-onInk" : "text-muted hover:text-ink"
+            }`}
+          >
+            {label}
+            <span className={`min-w-[22px] h-[22px] px-1.5 rounded-full grid place-items-center text-xs font-bold ${activeSection === id ? "bg-pop text-jet" : "bg-alabaster text-ink"}`}>
+              {n}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-5 !mt-4 lg:!mt-8">
         {/* À faire */}
-        <section aria-labelledby="todo-title" className="min-w-0 lg:col-span-2 h-fit">
+        <section
+          id="dash-panel-todo"
+          aria-labelledby="todo-title"
+          className={`min-w-0 lg:col-span-2 h-fit ${activeSection === "todo" ? "" : "hidden lg:block"}`}
+        >
           <h2 id="todo-title" className="font-display uppercase text-3xl leading-none text-ink">
             À faire {tasks.length > 0 && <span className="text-muted font-semibold">{tasks.length}</span>}
           </h2>
@@ -271,7 +316,11 @@ export default function CreatorDashboard({
         </section>
 
         {/* Projets */}
-        <section aria-labelledby="projects-title" className="min-w-0 lg:col-span-3">
+        <section
+          id="dash-panel-projects"
+          aria-labelledby="projects-title"
+          className={`min-w-0 lg:col-span-3 ${activeSection === "projects" ? "" : "hidden lg:block"}`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="projects-title" className="font-display uppercase text-3xl leading-none text-ink">Projets</h2>
             <div role="group" aria-label="Filtrer les projets" className="flex max-w-full overflow-x-auto gap-1">

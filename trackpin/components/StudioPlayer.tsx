@@ -66,7 +66,12 @@ interface StudioPlayerProps {
   creatorPanel?: React.ReactNode;
   /** Client : appelé une fois par version, après 10 secondes d'écoute réelle (« Vu par le client »). */
   onListened?: (versionLabel: string) => void;
+  /** Ouvre un onglet depuis l'extérieur (ex : tâche du tableau de bord) ; « at » distingue deux demandes identiques. */
+  requestedTab?: { tab: PlayerTab; at: number };
 }
+
+/** Onglets sous le lecteur : notes, client (créateur seulement), validation et livraison. */
+export type PlayerTab = "notes" | "client" | "delivery";
 
 const formatSize = (bytes?: number | null) =>
   bytes ? `${(bytes / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo` : "";
@@ -133,6 +138,7 @@ export default function StudioPlayer({
   onApprove,
   onReopenApproval,
   creatorPanel,
+  requestedTab,
   onListened,
 }: StudioPlayerProps) {
   const [activeVersionIndex, setActiveVersionIndex] = useState(
@@ -693,6 +699,20 @@ export default function StudioPlayer({
     return map;
   }, [project.comments]);
   const openCount = rootComments.filter((c) => !c.resolved).length;
+
+  // Onglets : le client arrive sur les notes, ou directement sur le téléchargement une fois payé
+  const defaultTab: PlayerTab = mode === "client" && project.is_paid ? "delivery" : "notes";
+  const [tab, setTab] = useState<PlayerTab>(defaultTab);
+  useEffect(() => {
+    setTab(defaultTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id, mode]);
+  useEffect(() => {
+    if (mode === "client" && project.is_paid) setTab("delivery");
+  }, [mode, project.is_paid]);
+  useEffect(() => {
+    if (requestedTab) setTab(requestedTab.tab);
+  }, [requestedTab]);
   const resolvedCount = rootComments.length - openCount;
   const visibleComments = rootComments
     .filter((c) => (commentFilter === "all" ? true : commentFilter === "open" ? !c.resolved : c.resolved))
@@ -823,6 +843,15 @@ export default function StudioPlayer({
       active ? "bg-surface text-ink shadow-sm border border-stone" : "text-muted hover:text-ink"
     }`;
 
+
+  const tabs: { id: PlayerTab; label: string; badge?: number }[] = [
+    { id: "notes", label: "Notes", badge: openCount || undefined },
+    ...(mode === "creator" && creatorPanel ? [{ id: "client" as const, label: "Client" }] : []),
+    {
+      id: "delivery",
+      label: mode === "creator" ? "Livraison" : isLocked ? "Valider et payer" : "Valider et télécharger",
+    },
+  ];
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* crossOrigin requis pour que les filtres Web Audio fonctionnent avec les fichiers Supabase */}
@@ -1065,8 +1094,51 @@ export default function StudioPlayer({
           </div>
         )}
 
-      {/* Ajouter une note (dans la même carte que le lecteur) */}
-      <div role="region" aria-labelledby="note-form-title" className="mt-4 pt-4 border-t border-stone">
+      </section>
+
+      {/* Onglets : une seule partie affichée à la fois, pour éviter de longs défilements */}
+      <div className="space-y-3">
+        <div
+          role="tablist"
+          aria-label="Parties du projet"
+          className="flex w-full sm:w-fit gap-1 p-1 rounded-full bg-surface border border-stone overflow-x-auto"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            const ids = tabs.map((t) => t.id);
+            const next = ids[(ids.indexOf(tab) + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length];
+            setTab(next);
+            document.getElementById(`tab-${next}`)?.focus();
+          }}
+        >
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              id={`tab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              aria-controls={`panel-${t.id}`}
+              tabIndex={tab === t.id ? 0 : -1}
+              onClick={() => setTab(t.id)}
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full text-sm font-semibold whitespace-nowrap transition ${
+                tab === t.id ? "bg-ink text-onInk" : "text-muted hover:text-ink"
+              }`}
+            >
+              {t.label}
+              {t.badge ? (
+                <span className={`min-w-[22px] h-[22px] px-1.5 rounded-full grid place-items-center text-xs font-bold ${tab === t.id ? "bg-pop text-jet" : "bg-alabaster text-ink"}`}>
+                  {t.badge}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+
+        <div role="tabpanel" id="panel-notes" aria-labelledby="tab-notes" hidden={tab !== "notes"}>
+        {/* Notes */}
+        <section aria-labelledby="notes-title" className="bg-surface border border-stone rounded-2xl p-4 sm:p-6">
+      {/* Ajouter une note : en tête de l'onglet Notes, juste sous le lecteur */}
+      <div role="region" aria-labelledby="note-form-title" className="pb-5 mb-5 border-b border-stone">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="note-form-title" className="font-display uppercase text-2xl leading-none text-ink">
             Note à <span className="font-mono text-brandText tabular-nums">{formatTimecode(noteTime)}</span>
@@ -1160,11 +1232,6 @@ export default function StudioPlayer({
           )}
         </form>
       </div>
-      </section>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
-        {/* Notes */}
-        <section aria-labelledby="notes-title" className="lg:col-span-2 h-fit bg-surface border border-stone rounded-2xl p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="notes-title" className="font-display uppercase text-2xl leading-none text-ink">Notes</h2>
             <div role="group" aria-label="Filtrer les notes" className="flex gap-1">
@@ -1384,9 +1451,16 @@ export default function StudioPlayer({
             </ul>
           )}
         </section>
+        </div>
 
-        <div className="h-fit bg-surface border border-stone rounded-2xl divide-y divide-stone overflow-hidden">
-        {mode === "creator" && creatorPanel}
+        {mode === "creator" && creatorPanel && (
+          <div role="tabpanel" id="panel-client" aria-labelledby="tab-client" hidden={tab !== "client"}>
+            <div className="bg-surface border border-stone rounded-2xl divide-y divide-stone overflow-hidden">{creatorPanel}</div>
+          </div>
+        )}
+
+        <div role="tabpanel" id="panel-delivery" aria-labelledby="tab-delivery" hidden={tab !== "delivery"}>
+        <div className="bg-surface border border-stone rounded-2xl divide-y divide-stone overflow-hidden">
         {/* Validation du mix */}
         <section
           aria-labelledby="approval-title"
@@ -1727,6 +1801,7 @@ export default function StudioPlayer({
             </details>
           )}
         </section>
+        </div>
         </div>
       </div>
 

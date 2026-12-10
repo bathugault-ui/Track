@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   ArrowLeft,
 } from "lucide-react";
-import StudioPlayer from "@/components/StudioPlayer";
+import StudioPlayer, { type PlayerTab } from "@/components/StudioPlayer";
 import ClientNotifyPanel from "@/components/ClientNotifyPanel";
 import ClientActivityPanel from "@/components/ClientActivityPanel";
 import MessagesSheet, { MessagesButton } from "@/components/MessagesSheet";
@@ -364,8 +364,14 @@ export default function DashboardPage() {
   const activeProject: TrackProject | undefined =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
 
+  // Onglet du projet à ouvrir (une tâche « Répondre » ouvre les notes, « Déposer le master » la livraison…)
+  const [playerTab, setPlayerTab] = useState<{ tab: PlayerTab; at: number }>();
   const openProject = (projectId: string, focus?: FocusTarget) => {
     setSelectedProjectId(projectId);
+    setPlayerTab({
+      tab: focus === "client" ? "client" : focus === "master" || focus === "approval" ? "delivery" : "notes",
+      at: Date.now(),
+    });
     setPreviewRole("creator");
     setView("project");
     if (focus === "messages") {
@@ -1632,6 +1638,7 @@ export default function DashboardPage() {
           </div>
         )}
         <StudioPlayer
+          requestedTab={playerTab}
           project={previewRole === "client" ? { ...activeProject, studio } : activeProject}
           mode={previewRole}
           onAddComment={handleAddComment}
