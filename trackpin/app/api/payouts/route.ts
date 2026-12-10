@@ -73,7 +73,10 @@ async function refresh(admin: NonNullable<typeof supabaseAdmin>, row: Row): Prom
     await admin.from("studio_payment_accounts").delete().eq("user_id", row.user_id);
     return null;
   }
-  if (!res.ok) return row;
+  if (!res.ok) {
+    console.error(`[payouts] relecture du compte refusée (${res.status}) : ${res.error || "sans message"}`);
+    return row;
+  }
   const snap = accountSnapshot(res.data);
   const { data } = await admin
     .from("studio_payment_accounts")
@@ -124,6 +127,13 @@ export async function POST(req: Request) {
     if (!row) return NextResponse.json({ error: "Votre compte de paiement doit être réactivé : touchez « Activer les paiements »." }, { status: 409 });
     if (!row.details_submitted) return NextResponse.json({ error: "Terminez d'abord votre inscription Stripe." }, { status: 409 });
     const link = await createDashboardLink(row.stripe_account_id);
+    if (!link.ok && isUnknownAccountError(link.status, link.error)) {
+      await admin.from("studio_payment_accounts").delete().eq("user_id", user.id);
+      return NextResponse.json(
+        { error: "Ce compte de paiement n'existe plus chez Stripe (clé changée). Fermez et rouvrez cette fenêtre, puis touchez « Activer les paiements »." },
+        { status: 409 }
+      );
+    }
     if (!link.ok || !link.data.url) return NextResponse.json({ error: explainStripe("espace Stripe", link.status, link.error) }, { status: 502 });
     return NextResponse.json({ url: link.data.url });
   }

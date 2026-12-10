@@ -253,7 +253,8 @@ export function isUnknownAccountError(status: number, message?: string): boolean
     /no such (on_behalf_of|destination|account)/.test(m) ||
     m.includes("does not have access to account") ||
     m.includes("not connected to your platform") ||
-    m.includes("account does not exist")
+    m.includes("account does not exist") ||
+    (m.includes("acct_") && (m.includes("not found") || m.includes("no such") || m.includes("does not exist") || m.includes("access")))
   );
 }
 
