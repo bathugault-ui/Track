@@ -1399,17 +1399,19 @@ export default function DashboardPage() {
     if (project.is_paid) throw new Error("Ce master est déjà payé : son prix ne peut plus changer.");
     // Projet devenu payant : il faut créer la copie d'écoute du client (avec ou sans bip, selon le réglage)
     const becomesPaid = priceCents > 0 && project.price_cents === 0;
+    // Un projet gratuit qui devient payant repart avec le bip (le créateur peut le couper ensuite)
+    const beep = becomesPaid ? true : project.watermark_enabled;
     const label = priceCents === 0 ? "gratuit" : new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(priceCents / 100);
 
     if (!isSupabaseConfigured || !supabase || project.id.startsWith("demo") || project.id.startsWith("local")) {
-      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, price_cents: priceCents } : p)));
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, price_cents: priceCents, watermark_enabled: beep } : p)));
       setStatusMessage(`Prix enregistré : ${label}.`);
       return;
     }
 
     const { error } = await supabase
       .from("projects")
-      .update({ price_cents: priceCents })
+      .update({ price_cents: priceCents, watermark_enabled: beep })
       .eq("id", project.id)
       .eq("is_paid", false);
     if (error) throw new Error("L’enregistrement du prix a échoué. Réessayez.");
@@ -1420,6 +1422,7 @@ export default function DashboardPage() {
           ? {
               ...p,
               price_cents: priceCents,
+              watermark_enabled: beep,
               versions: becomesPaid ? p.versions.map((v) => ({ ...v, preview_status: "processing" as const })) : p.versions,
             }
           : p
