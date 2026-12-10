@@ -71,6 +71,9 @@ interface StudioPlayerProps {
 }
 
 /** Onglets sous le lecteur : notes, client (créateur seulement), validation et livraison. */
+/** « V2 · Master Final » → « V2 » : assez court pour un bouton. */
+const shortLabel = (label: string) => label.split("·")[0].trim() || label;
+
 export type PlayerTab = "notes" | "client" | "delivery";
 
 const formatSize = (bytes?: number | null) =>
@@ -339,6 +342,13 @@ export default function StudioPlayer({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   // Position à rejoindre dès que la nouvelle version est chargée (« Écouter en V3 »)
   const pendingSeekRef = useRef<number | null>(null);
+  // Avant / après d'une note corrigée : boucle autour du passage, bascule de version au même instant
+  const [abId, setAbId] = useState<string | null>(null);
+  const abRef = useRef<{ a: number; b: number } | null>(null);
+  const stopAB = () => {
+    abRef.current = null;
+    setAbId(null);
+  };
   const audioCtxRef = useRef<AudioContext | null>(null);
   const filterNodeRef = useRef<BiquadFilterNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
@@ -443,8 +453,9 @@ export default function StudioPlayer({
   }, [lufsMatch, currentVersion]);
 
   // Changement de version sans coupure
-  const handleSwitchVersion = (idx: number) => {
+  const handleSwitchVersion = (idx: number, keepAB = false) => {
     if (idx === activeVersionIndex) return;
+    if (!keepAB) stopAB();
     const savedTime = audioRef.current?.currentTime || currentTime;
     const wasPlaying = isPlaying;
     setActiveVersionIndex(idx);
@@ -480,7 +491,10 @@ export default function StudioPlayer({
     const target = Math.max(0, Math.min(duration, Number(sec.toFixed(1))));
     if (audioRef.current) audioRef.current.currentTime = target;
     setCurrentTime(target);
-    if (pinNote) setDraftTime(target);
+    if (pinNote) {
+      setDraftTime(target);
+      stopAB();
+    }
   };
 
   // Forme d'onde utilisable au clavier : flèches ±5 s, Début/Fin, Espace = lecture
@@ -520,6 +534,14 @@ export default function StudioPlayer({
 
       if (loopEnabled && t >= loopB) {
         el.currentTime = loopA;
+      }
+      const ab = abRef.current;
+      if (ab && !el.paused) {
+        if (t >= ab.b) el.currentTime = ab.a;
+        else if (t < ab.a - 1.5) {
+          abRef.current = null;
+          setAbId(null);
+        }
       }
 
     };
@@ -728,6 +750,7 @@ export default function StudioPlayer({
 
   // Écouter une note dans une autre version, au même moment
   const listenAt = (versionLabel: string, sec: number) => {
+    stopAB();
     const idx = project.versions.findIndex((v) => v.label === versionLabel);
     if (idx < 0 || idx === activeVersionIndex) {
       seekTo(sec);
@@ -745,6 +768,50 @@ export default function StudioPlayer({
     }
     setAnnounce(`Écoute de ${versionLabel} à ${formatTimecode(sec)}.`);
     document.getElementById("track-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  /** Avant / après : écoute le passage de la note dans une version, puis bascule sans perdre l'instant. */
+  const compareAt = async (item: TrackComment, versionLabel: string) => {
+    const idx = project.versions.findIndex((v) => v.label === versionLabel);
+    const el = audioRef.current;
+    if (idx < 0 || !el) return;
+    ensureWebAudio();
+    if (audioCtxRef.current?.state === "suspended") await audioCtxRef.current.resume().catch(() => {});
+    const side = versionLabel === item.fixed_in_version ? "après" : "avant";
+    if (abId === item.id) {
+      if (idx === activeVersionIndex) {
+        if (el.paused) await el.play().catch(() => {});
+        else el.pause();
+        return;
+      }
+      handleSwitchVersion(idx, true);
+      requestAnimationFrame(() => audioRef.current?.play().catch(() => {}));
+      setAnnounce(`${side === "après" ? "Après" : "Avant"} : ${versionLabel}, même passage.`);
+      return;
+    }
+    const a = Math.max(0, item.timestamp_sec - 2);
+    abRef.current = { a, b: item.timestamp_sec + 8 };
+    setAbId(item.id);
+    setHasListened(true);
+    if (idx === activeVersionIndex) {
+      el.currentTime = a;
+      setCurrentTime(a);
+      await el.play().catch(() => {});
+    } else {
+      pendingSeekRef.current = a;
+      setCurrentTime(a);
+      setActiveVersionIndex(idx);
+      requestAnimationFrame(() => {
+        const au = audioRef.current;
+        if (!au) return;
+        if (au.readyState >= 1 && pendingSeekRef.current !== null) {
+          au.currentTime = pendingSeekRef.current;
+          pendingSeekRef.current = null;
+        }
+        au.play().catch(() => {});
+      });
+    }
+    setAnnounce(`${side === "après" ? "Après" : "Avant"} : ${versionLabel} à ${formatTimecode(item.timestamp_sec)}, en boucle.`);
   };
 
   // Réponses
@@ -1281,6 +1348,12 @@ export default function StudioPlayer({
                 const replies = repliesByParent[item.id] || [];
                 const fixedExists = item.fixed_in_version && project.versions.some((v) => v.label === item.fixed_in_version);
                 const fixValue = latestVersion?.label ?? "";
+                const canCompare =
+                  item.resolved &&
+                  Boolean(fixedExists) &&
+                  item.fixed_in_version !== item.version_label &&
+                  project.versions.some((v) => v.label === item.version_label);
+                const abActive = abId === item.id;
                 return (
                   <li
                     key={item.id}
@@ -1312,7 +1385,7 @@ export default function StudioPlayer({
                               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                               {item.fixed_in_version ? `Corrigé en ${item.fixed_in_version}` : "Corrigée"}
                             </span>
-                            {fixedExists && (
+                            {fixedExists && !canCompare && (
                               <button
                                 type="button"
                                 onClick={() => listenAt(item.fixed_in_version!, item.timestamp_sec)}
@@ -1330,6 +1403,50 @@ export default function StudioPlayer({
                         )}
                       </div>
                     </div>
+
+                    {canCompare && (
+                      <div
+                        role="group"
+                        aria-label={`Avant / après pour la note de ${item.author_name} à ${formatTimecode(item.timestamp_sec)}`}
+                        className="mt-3 sm:ml-[4.5rem] rounded-2xl border border-stone bg-alabaster p-1.5"
+                      >
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {(
+                            [
+                              ["avant", item.version_label],
+                              ["après", item.fixed_in_version!],
+                            ] as const
+                          ).map(([side, label]) => {
+                            const on = abActive && currentVersion?.label === label;
+                            return (
+                              <button
+                                key={side}
+                                type="button"
+                                aria-pressed={on}
+                                onClick={() => compareAt(item, label)}
+                                className={`flex items-center justify-center gap-2 min-h-[48px] px-3 rounded-xl text-sm font-semibold transition ${
+                                  on
+                                    ? side === "après"
+                                      ? "bg-lime text-jet"
+                                      : "bg-ink text-onInk"
+                                    : "text-ink hover:bg-surface"
+                                }`}
+                              >
+                                {on && isPlaying ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+                                <span className="min-w-0 truncate">
+                                  {side === "avant" ? "Avant" : "Après"} <span className="font-normal opacity-80">· {shortLabel(label)}</span>
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className="px-2 pt-1.5 pb-0.5 text-xs text-muted" aria-live="off">
+                          {abActive
+                            ? `En boucle ${formatTimecode(Math.max(0, item.timestamp_sec - 2))} → ${formatTimecode(item.timestamp_sec + 8)} · basculez pour comparer`
+                            : "Comparez le passage avant et après la correction."}
+                        </p>
+                      </div>
+                    )}
 
                     {replies.length > 0 && (
                       <ul aria-label={`Réponses à ${item.author_name}`} className="mt-3 ml-2 sm:ml-[4.5rem] pl-3 border-l-2 border-stone space-y-3">
