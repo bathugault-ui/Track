@@ -96,6 +96,21 @@ textarea {
   transition-duration: 0.08s;
   transition-timing-function: ease-out;
 }
+/* Même effet au doigt, posé par le script lib/tapFeedback.ts (Safari iPhone ignore « :active ») */
+[data-tp="press"]:not(:disabled) {
+  scale: 0.95 !important;
+  transition: scale 0.08s ease-out !important;
+}
+@keyframes tp-release {
+  0% { scale: 0.95; }
+  55% { scale: 1.03; }
+  100% { scale: 1; }
+}
+[data-tp="release"] {
+  animation: tp-release 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+* { -webkit-tap-highlight-color: transparent; }
+
 /* Sélection d'un filtre, d'une vue ou d'un onglet : petit rebond */
 @keyframes tp-pop {
   0% { scale: 0.92; }
@@ -121,7 +136,7 @@ button:hover > .tp-arrow { translate: 3px 0; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  :active { scale: none !important; }
+  :active, [data-tp="press"] { scale: none !important; }
 }
 
 /* Thème sombre : teintes d'état (succès, alerte, catégories) adaptées au fond sombre */

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Anton, Instrument_Serif, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
+import { TAP_FEEDBACK_SCRIPT } from "@/lib/tapFeedback";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -35,6 +36,8 @@ export default function RootLayout({
       <head>
         {/* Applique le thème choisi avant l'affichage (pas de flash clair/sombre) */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* Animation des boutons au toucher (iPhone compris) */}
+        <script dangerouslySetInnerHTML={{ __html: TAP_FEEDBACK_SCRIPT }} />
       </head>
       <body className="min-h-screen bg-canvas text-ink antialiased">
         {children}
