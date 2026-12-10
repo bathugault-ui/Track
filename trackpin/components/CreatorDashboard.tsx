@@ -1,8 +1,10 @@
 "use client";
 
 import InstallApp from "@/components/InstallApp";
+import GuideSlideshow from "@/components/GuideSlideshow";
 import React, { useMemo, useState } from "react";
 import {
+  BookOpen,
   AlertTriangle,
   BadgeCheck,
   Bell,
@@ -85,6 +87,7 @@ export default function CreatorDashboard({
   payoutState,
 }: CreatorDashboardProps) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [guideOpen, setGuideOpen] = useState(false);
   const [showAllTasks, setShowAllTasks] = useState(false);
   // Sur téléphone : « À faire » et « Projets » en onglets (côte à côte sur grand écran)
   const [section, setSection] = useState<"todo" | "projects" | null>(null);
@@ -165,6 +168,14 @@ export default function CreatorDashboard({
             )}
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setGuideOpen(true)}
+          className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-full text-sm font-semibold text-ink hover:bg-surface transition"
+        >
+          <BookOpen className="w-5 h-5" aria-hidden="true" />
+          <span>Mode d’emploi</span>
+        </button>
         {onEditAlerts && (
           <button
             type="button"
@@ -213,6 +224,7 @@ export default function CreatorDashboard({
       )}
 
       <InstallApp />
+      <GuideSlideshow open={guideOpen} onClose={() => setGuideOpen(false)} audience="studio" />
 
       {/* Chiffres clés */}
       <section aria-label="Chiffres clés">

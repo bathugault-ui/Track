@@ -85,6 +85,8 @@ interface StudioPlayerProps {
   requestedTab?: { tab: PlayerTab; at: number };
   /** Créateur : forme d'onde précise recalculée pour une ancienne version, à enregistrer. */
   onPeaksUpgraded?: (versionId: string, peaks: number[]) => void;
+  /** Client : ouvre le mode d'emploi en diaporama. */
+  onOpenGuide?: () => void;
 }
 
 /** Onglets sous le lecteur : notes, client (créateur seulement), validation et livraison. */
@@ -165,6 +167,7 @@ export default function StudioPlayer({
   requestedTab,
   onListened,
   onPeaksUpgraded,
+  onOpenGuide,
 }: StudioPlayerProps) {
   const [activeVersionIndex, setActiveVersionIndex] = useState(
     Math.max(0, project.versions.length - 1)
@@ -1167,7 +1170,19 @@ export default function StudioPlayer({
               </li>
             ))}
           </ol>
-          {nextStepIndex >= 0 && <p className="mt-2 text-sm text-muted">{clientSteps[nextStepIndex].text}</p>}
+          {(nextStepIndex >= 0 || onOpenGuide) && (
+            <p className="mt-2 text-sm text-muted">
+              {nextStepIndex >= 0 && clientSteps[nextStepIndex].text}
+              {onOpenGuide && (
+                <>
+                  {nextStepIndex >= 0 && " "}
+                  <button type="button" onClick={onOpenGuide} className="font-semibold text-ink underline underline-offset-4">
+                    Mode d’emploi
+                  </button>
+                </>
+              )}
+            </p>
+          )}
         </div>
       )}
 

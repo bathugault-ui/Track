@@ -7,6 +7,7 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import ClientNotifyButton from "@/components/ClientNotifyButton";
 import InstallApp from "@/components/InstallApp";
+import GuideSlideshow from "@/components/GuideSlideshow";
 import StudioPlayer from "@/components/StudioPlayer";
 import EmailPreferenceBanner from "@/components/EmailPreferenceBanner";
 import MessagesSheet, { MessagesButton } from "@/components/MessagesSheet";
@@ -114,6 +115,7 @@ export default function ShareClientPage() {
   // Messagerie avec le studio
   const [messages, setMessages] = useState<ProjectMessage[]>([]);
   const [messagesOpen, setMessagesOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState("");
   const [clientName, setClientName] = useState("");
@@ -547,9 +549,11 @@ export default function ShareClientPage() {
           onCheckPayment={isSupabaseConfigured ? () => confirmPayment(checkoutSessionRef.current) : undefined}
           onApprove={handleApprove}
           onListened={handleListened}
+          onOpenGuide={() => setGuideOpen(true)}
         />
       </main>
       <StudioFooter studio={studio} />
+      <GuideSlideshow open={guideOpen} onClose={() => setGuideOpen(false)} audience="client" studioName={studio.name} />
       <div aria-live="polite" className="fixed z-[60] left-4 right-4 bottom-24 flex justify-center pointer-events-none">
         {pingToast && (
           <p className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-surface border border-stone shadow-lg text-sm font-semibold text-ink">
