@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrackPin en 48 secondes</title>
+<meta name="claude:search" content="Vidéo en motion design de 48 secondes qui présente TrackPin, l'outil des studios pour envoyer un mix, recevoir les retours du client à la seconde près, faire valider la version finale et encaisser le master. Format vertical type story avec lecture, pause, barre de progression et chapitres cliquables. Grandes capitales condensées, aplats bleu ciel, citron vert, jaune et orange, maquette de téléphone animée.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion : un spot de lancement, énergique et net
+   IDEA une story verticale de 48 s, comme une pub produit sur téléphone
+   PICTURE le téléphone TrackPin qui joue chaque étape : dépôt, notes, corrections, validation, paiement
+   COLOUR aplats pleine scène : jet, bleu ciel, citron, soleil, orange, raisin ; texte noir ou crème
+   TYPE Anton en capitales pour les titres, Instrument Serif pour les phrases, Manrope dans l'app
+   LAYOUT laptop : vidéo à gauche, titre et chapitres à droite ; téléphone : titre, vidéo, commandes */
+:root{color-scheme:light dark;--bg:light-dark(#F4F3EF,#0F0F11);--ink:light-dark(#18181B,#F2F1EC);--mut:light-dark(#5E5D58,#A3A3AB);--line:light-dark(#E4E2DD,#2C2C31);--card:light-dark(#fff,#19191C)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.page{max-width:1120px;margin:0 auto;padding:20px max(16px,4vw) 40px;display:grid;gap:20px 48px;align-items:start}
+@media(min-width:900px){.page{grid-template-columns:auto minmax(0,1fr);padding-top:40px}.side{order:2;position:sticky;top:32px}}
+h1{font:400 clamp(40px,6vw,64px)/.95 Anton,Impact,sans-serif;text-transform:uppercase;margin:0;letter-spacing:-.01em}
+.lede{font:400 22px/1.3 'Instrument Serif',Georgia,serif;color:var(--mut);margin:10px 0 0;max-width:30ch}
+.player{display:grid;gap:12px;justify-items:center}
+.vid{position:relative;width:min(100%,calc((100svh - 170px) * .5625),440px);aspect-ratio:9/16;border-radius:28px;overflow:hidden;background:#0B0B0C;box-shadow:0 1px 0 var(--line)}
+@media(max-width:600px){.vid{width:min(100%,calc((100svh - 150px) * .5625));border-radius:20px}}
+#st{position:absolute;left:0;top:0;width:540px;height:960px;transform-origin:0 0;overflow:hidden;font-family:Manrope,system-ui,sans-serif}
+.bar{display:flex;align-items:center;gap:10px;width:min(100%,440px)}
+.btn{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:999px;border:0;background:#7DD3FC;color:#0B0B0C;cursor:pointer}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn svg{width:20px;height:20px}
+input[type=range]{flex:1;accent-color:#0EA5E9;height:44px;margin:0}
+.time{font:500 13px JetBrains Mono,monospace;color:var(--mut);white-space:nowrap}
+.chaps{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:6px}
+.chaps button{width:100%;display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 14px 6px 6px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 15px Manrope,sans-serif;text-align:left;cursor:pointer}
+.chaps button[aria-current=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chaps i{flex:none;width:36px;height:36px;border-radius:999px;display:grid;place-items:center;font:500 12px JetBrains Mono,monospace;font-style:normal;color:#0B0B0C}
+.chaps small{margin-left:auto;font:500 12px JetBrains Mono,monospace;opacity:.7}
+@media(max-width:899px){.chaps{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}.chaps li{flex:none;scroll-snap-align:start}.chaps small{display:none}}
+.note{font-size:13px;color:var(--mut);margin:14px 0 0}
+:focus-visible{outline:3px solid #0EA5E9;outline-offset:2px}
+
+/* ---------- scène ---------- */
+#bg{position:absolute;inset:0;background:#0B0B0C}
+.a{position:absolute;opacity:0;will-change:transform,opacity}
+.disp{font-family:Anton,Impact,sans-serif;text-transform:uppercase;font-weight:400;letter-spacing:-.005em}
+.ser{font-family:'Instrument Serif',Georgia,serif}
+.cap{left:40px;right:40px;top:64px}
+.cap h2{margin:0;font:400 74px/.9 Anton,Impact,sans-serif;text-transform:uppercase}
+.cap p{margin:14px 0 0;font:400 31px/1.15 'Instrument Serif',Georgia,serif}
+.cream{color:#F2F1EC}.jet{color:#0B0B0C}
+.chaos{width:max-content;max-width:300px;white-space:nowrap;padding:16px 18px;border-radius:18px;background:#F2F1EC;color:#0B0B0C;font:700 19px/1.25 Manrope,sans-serif;display:flex;gap:12px;align-items:center;box-shadow:0 14px 0 rgba(0,0,0,.35)}
+.chaos svg{flex:none;width:26px;height:26px}
+/* téléphone */
+#ph{left:120px;top:318px;width:300px;height:610px;border-radius:46px;background:#0B0B0C;padding:10px;box-shadow:0 30px 0 rgba(0,0,0,.18)}
+#scr{position:relative;width:100%;height:100%;border-radius:36px;background:#151517;overflow:hidden;color:#F2F1EC}
+.notch{position:absolute;left:50%;top:9px;width:86px;height:24px;margin-left:-43px;border-radius:20px;background:#0B0B0C;z-index:9}
+.s{position:absolute;inset:0;opacity:0;padding:46px 18px 18px}
+.s .a{opacity:0}
+.h{font:400 26px/1 Anton,Impact,sans-serif;text-transform:uppercase;margin:0}
+.mut{color:#A3A3AB}
+.box{position:absolute;left:18px;right:18px;border-radius:18px;background:#1F1F23;border:1px solid #2C2C31}
+.pill{display:inline-flex;align-items:center;gap:8px;border-radius:999px;font:700 14px Manrope,sans-serif;white-space:nowrap}
+.cta{position:absolute;left:18px;right:18px;height:50px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:8px;font:800 16px Manrope,sans-serif}
+.wave{position:absolute;display:flex;align-items:center;gap:2px}
+.wave span{flex:1;border-radius:3px;background:#45454D}
+.row{position:absolute;left:18px;right:18px;display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:16px;background:#1F1F23;border:1px solid #2C2C31;font:600 14px/1.3 Manrope,sans-serif}
+.ts{flex:none;font:500 12px JetBrains Mono,monospace;padding:5px 7px;border-radius:8px;background:#2C2C31;color:#F2F1EC}
+.tap{width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;border:3px solid #F2F1EC;background:rgba(242,241,236,.25);z-index:20}
+.mono{font-family:'JetBrains Mono',monospace}
+@media (prefers-reduced-motion:reduce){.chaps button{transition:none}}
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="side">
+    <h1>TrackPin en 48 secondes</h1>
+    <p class="lede">Du mix au paiement, en un seul lien : la vidéo qui montre tout.</p>
+    <ol class="chaps" id="chaps" aria-label="Chapitres"></ol>
+    <p class="note">Les noms et montants de la vidéo sont des exemples.</p>
+  </div>
+  <section class="player" aria-label="Vidéo de présentation">
+    <div class="vid" id="vid" role="img" aria-label="Animation : un studio dépose son mix sur TrackPin, le client écoute et laisse des notes, le studio corrige, le client valide puis paie, et le master se débloque.">
+      <div id="st">
+        <div id="bg"></div>
+
+        <!-- 1. Le problème -->
+        <div class="a cap" id="c1"><h2 class="cream" style="font-size:94px">Le mix part.<br>Les retours<br>se perdent.</h2></div>
+        <div class="a chaos" id="k1" style="left:56px;top:470px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>mix_v3_FINAL_ok2.wav</div>
+        <div class="a chaos" id="k2" style="left:226px;top:572px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Re: Re: Re: tes retours ?</div>
+        <div class="a chaos" id="k3" style="left:36px;top:682px">« La voix vers 1:30… ou 1:45 ? »</div>
+        <div class="a chaos" id="k4" style="left:240px;top:778px;background:#FF7A45">Lien de transfert expiré</div>
+        <div class="a chaos" id="k5" style="left:80px;top:860px;background:#F2C94C">Facture impayée · J+34</div>
+
+        <!-- 2. Logo -->
+        <div class="a" id="logo" style="left:0;right:0;top:330px;text-align:center">
+          <div class="disp jet" style="font-size:150px;line-height:.9">TrackPin</div>
+          <p class="ser jet" style="font-size:40px;margin:18px 40px 0;line-height:1.1">Un seul lien pour tout le projet.</p>
+        </div>
+        <div class="a wave" id="lw" style="left:70px;right:70px;top:640px;height:90px"></div>
+        <div class="a" id="lpin" style="left:300px;top:600px;width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#0B0B0C"></div>
+
+        <!-- captions -->
+        <div class="a cap" id="c3"><h2 class="jet">Déposez.</h2><p class="jet">Votre mix, un lien. Prêt en dix secondes.</p></div>
+        <div class="a cap" id="c4"><h2 class="jet">Ils écoutent.<br>Ils notent.</h2><p class="jet">Chaque retour épinglé à la seconde.</p></div>
+        <div class="a cap" id="c5"><h2 class="jet">Corrigez.</h2><p class="jet">V2 en ligne, retours cochés. Fini les mails.</p></div>
+        <div class="a cap" id="c6"><h2 class="cream">Validé.</h2><p class="cream">Le client signe la version finale en un geste.</p></div>
+        <div class="a cap" id="c7"><h2 class="jet">Encaissez.</h2><p class="jet">Le master se débloque dès que le client paie.</p></div>
+
+        <!-- téléphone -->
+        <div class="a" id="ph"><div id="scr"><div class="notch"></div>
+
+          <!-- écran dépôt -->
+          <div class="s" id="sDrop">
+            <p class="h">Nouveau projet</p>
+            <div class="box" style="top:92px;height:150px;border:2px dashed #45454D;background:transparent;display:grid;place-items:center;text-align:center"><div class="mut" style="font:600 14px Manrope">Glissez votre mix ici<br><span style="font-size:12px">WAV, AIFF, FLAC, MP3</span></div></div>
+            <div class="a pill" id="file" style="left:30px;top:130px;padding:12px 14px;background:#F2F1EC;color:#0B0B0C;border-radius:14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Nuit_Blanche_V1.wav</div>
+            <div class="a" id="progT" style="left:30px;right:30px;top:198px;height:8px;border-radius:9px;background:#2C2C31"></div>
+            <div class="a" id="prog" style="left:30px;width:220px;top:198px;height:8px;border-radius:9px;background:#7DD3FC;transform-origin:0 50%"></div>
+            <div class="wave" id="dw" style="left:18px;right:18px;top:262px;height:84px"></div>
+            <div class="a box" id="price" style="top:366px;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font:700 15px Manrope"><span class="mut">Prix du master</span><span class="mono">150,00 €</span></div>
+            <div class="a cta" id="mk" style="top:438px;background:#7DD3FC;color:#0B0B0C">Créer le lien client</div>
+            <div class="a box" id="link" style="top:500px;height:56px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;font:600 13px Manrope"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7DD3FC" stroke-width="2.4"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">trackpin.app/s/nuit-blanche</span></div>
+            <div class="a pill" id="copied" style="right:28px;top:512px;padding:6px 10px;background:#C6F36B;color:#0B0B0C;font-size:12px">Copié</div>
+          </div>
+
+          <!-- écran écoute -->
+          <div class="s" id="sListen">
+            <div style="display:flex;align-items:center;gap:10px"><span style="width:34px;height:34px;border-radius:50%;background:#4B2582;display:grid;place-items:center;font:800 12px Manrope">SL</span><span style="font:700 14px Manrope">Studio Lumen<br><span class="mut" style="font-weight:500;font-size:12px">Mixage &amp; mastering</span></span></div>
+            <p class="h" style="font-size:34px;margin-top:16px">Nuit Blanche</p>
+            <div class="pill mut" style="margin-top:8px;font-size:12px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Écoute protégée · pas de téléchargement</div>
+            <div class="box" style="top:178px;height:104px;overflow:hidden">
+              <div class="wave" id="lwv" style="left:10px;right:10px;top:12px;height:80px"></div>
+              <div id="playedW" style="position:absolute;left:0;top:0;bottom:0;width:100%;overflow:hidden"><div class="wave" id="lwp" style="left:10px;width:244px;top:12px;height:80px"></div></div>
+              <div id="head" style="position:absolute;left:10px;top:6px;bottom:6px;width:2px;background:#F2F1EC"></div>
+            </div>
+            <div class="a" id="p1" style="left:84px;top:170px;width:16px;height:16px;border-radius:50%;background:#EC4899;border:3px solid #151517"></div>
+            <div class="a" id="p2" style="left:148px;top:170px;width:16px;height:16px;border-radius:50%;background:#3B82F6;border:3px solid #151517"></div>
+            <div class="a" id="p3" style="left:214px;top:170px;width:16px;height:16px;border-radius:50%;background:#10B981;border:3px solid #151517"></div>
+            <div class="a row" id="n1" style="top:300px"><span class="ts">00:32</span><span><span class="mut" style="font-size:12px">Lucas</span><br>Remonte la voix sur le refrain</span></div>
+            <div class="a row" id="n2" style="top:380px"><span class="ts">01:05</span><span><span class="mut" style="font-size:12px">Lucas</span><br>Plus de guitares à la fin</span></div>
+            <div class="a row" id="n3" style="top:460px"><span class="ts">01:48</span><span><span class="mut" style="font-size:12px">Lucas</span><br>Ce pont, je l'adore</span></div>
+          </div>
+
+          <!-- écran corrections -->
+          <div class="s" id="sFix">
+            <p class="h" style="font-size:34px">Nuit Blanche</p>
+            <div style="display:flex;gap:8px;margin-top:14px"><span class="pill" style="padding:9px 14px;border:1px solid #2C2C31">V1</span><span class="a pill" id="v2" style="position:relative;padding:9px 14px;background:#7DD3FC;color:#0B0B0C">V2 · Mix final</span></div>
+            <div class="row" style="top:150px"><span class="ts">00:32</span><span style="flex:1">Remonte la voix sur le refrain<span class="a" id="f1t" style="position:relative;display:block;color:#C6F36B;font-size:12px">Corrigée en V2</span></span><span id="f1"></span></div>
+            <div class="row" style="top:236px"><span class="ts">01:05</span><span style="flex:1">Plus de guitares à la fin<span class="a" id="f2t" style="position:relative;display:block;color:#C6F36B;font-size:12px">Corrigée en V2</span></span><span id="f2"></span></div>
+            <div class="row" style="top:322px"><span class="ts">01:48</span><span style="flex:1">Ce pont, je l'adore<span class="a" id="f3t" style="position:relative;display:block;color:#C6F36B;font-size:12px">Corrigée en V2</span></span><span id="f3"></span></div>
+            <div style="position:absolute;left:18px;right:18px;top:430px;display:flex;align-items:flex-end;gap:12px">
+              <div style="position:relative;width:70px;height:84px"><span class="a disp" id="cnt3" style="left:0;bottom:0;font-size:84px;line-height:.9;color:#F2C94C">3</span><span class="a disp" id="cnt0" style="left:0;bottom:0;font-size:84px;line-height:.9;color:#C6F36B">0</span></div>
+              <span class="mut" style="font:600 15px/1.2 Manrope;padding-bottom:6px">notes<br>à traiter</span>
+            </div>
+          </div>
+
+          <!-- écran validation -->
+          <div class="s" id="sValid">
+            <p class="h">Validation</p>
+            <p class="mut" style="font:500 14px Manrope;margin:8px 0 0">Le mix vous convient ? Validez-le.</p>
+            <div class="box" style="top:120px;height:66px;display:flex;align-items:center;gap:12px;padding:0 14px;font:600 14px Manrope"><span style="position:relative;flex:none;width:26px;height:26px;border-radius:8px;border:2px solid #70707A"><span class="a" id="chk" style="inset:-2px;border-radius:8px;background:#C6F36B;display:grid;place-items:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="3.4"><path d="m5 12 5 5 9-10"/></svg></span></span>Je valide V2 · Mix final comme version finale.</div>
+            <div class="cta" id="vbtn" style="top:206px;background:#1F6B4E;color:#F2F1EC">Valider V2</div>
+            <div class="a" id="stamp" style="left:26px;right:26px;top:300px;padding:22px 10px;border:5px solid #C6F36B;border-radius:20px;text-align:center;color:#C6F36B"><div class="disp" style="font-size:66px;line-height:.9">Validé</div><div style="font:700 15px Manrope;margin-top:8px">par Lucas · V2 · Mix final</div></div>
+          </div>
+
+          <!-- écran paiement -->
+          <div class="s" id="sPay">
+            <div style="display:flex;align-items:center;justify-content:space-between"><p class="h" style="display:flex;align-items:center;gap:8px"><span style="position:relative;width:22px;height:24px"><svg class="a" id="lk" style="left:0;top:0" width="22" height="24" viewBox="0 0 24 24" fill="none" stroke="#F2F1EC" stroke-width="2.2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><svg class="a" id="ulk" style="left:0;top:0" width="22" height="24" viewBox="0 0 24 24" fill="none" stroke="#C6F36B" stroke-width="2.2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg></span>Master</p><span class="mono" style="font-size:22px">150,00 €</span></div>
+            <p class="mut" style="font:500 14px Manrope;margin:8px 0 0">Sans bip, débloqué au règlement.</p>
+            <div class="box" style="top:130px;height:70px;display:flex;align-items:center;gap:12px;padding:0 14px;font:600 14px Manrope"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A3A3AB" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Nuit_Blanche_MASTER.wav<br><span class="mut" style="font-size:12px">WAV · 24 bits</span></span></div>
+            <div class="a cta" id="pay" style="top:220px;background:#7DD3FC;color:#0B0B0C">Régler 150,00 €</div>
+            <div class="a cta" id="dl" style="top:220px;background:#C6F36B;color:#0B0B0C"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg>Télécharger le master</div>
+            <p class="mut" style="position:absolute;left:18px;right:18px;top:282px;text-align:center;font:500 12px Manrope">Paiement sécurisé · aucun compte requis</p>
+            <div class="a" id="sheet" style="left:0;right:0;bottom:0;height:290px;border-radius:26px 26px 0 0;background:#F2F1EC;color:#0B0B0C;padding:22px 18px">
+              <p style="margin:0;font:800 17px Manrope">Paiement par carte</p>
+              <div style="margin-top:14px;padding:14px;border-radius:12px;border:1px solid #D6D3CC;font:500 15px JetBrains Mono,monospace">4242 4242 4242 4242</div>
+              <div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1;padding:14px;border-radius:12px;border:1px solid #D6D3CC;font:500 15px JetBrains Mono">12/29</div><div style="flex:1;padding:14px;border-radius:12px;border:1px solid #D6D3CC;font:500 15px JetBrains Mono">123</div></div>
+              <div class="cta" style="position:relative;left:auto;right:auto;margin-top:14px;background:#0B0B0C;color:#F2F1EC">Payer 150,00 €</div>
+              <div class="a" id="ok" style="inset:0;border-radius:26px 26px 0 0;background:#F2F1EC;display:grid;place-items:center;text-align:center"><div><div style="width:64px;height:64px;margin:0 auto;border-radius:50%;background:#C6F36B;display:grid;place-items:center"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="3"><path d="m5 12 5 5 9-10"/></svg></div><p style="margin:12px 0 0;font:800 18px Manrope">Paiement réussi</p></div></div>
+            </div>
+          </div>
+
+          <div class="a tap" id="t1"></div><div class="a tap" id="t2"></div><div class="a tap" id="t3"></div><div class="a tap" id="t4"></div><div class="a tap" id="t5"></div><div class="a tap" id="t6"></div><div class="a tap" id="t7"></div><div class="a tap" id="t8"></div>
+        </div></div>
+        <div class="a pill" id="toast" style="left:28px;top:290px;padding:14px 18px;background:#C6F36B;color:#0B0B0C;font-size:20px;box-shadow:0 10px 0 rgba(0,0,0,.2)">+150 € encaissés</div>
+
+        <!-- 8. Fin -->
+        <div class="a cap" id="c8"><h2 class="cream" style="font-size:112px">Du mix<br>au paiement.</h2></div>
+        <div id="tiles"></div>
+        <div class="a" id="end" style="left:40px;right:40px;top:720px">
+          <div class="disp cream" style="font-size:64px;line-height:1">TrackPin</div>
+          <div style="display:flex;align-items:center;gap:14px;margin-top:16px;flex-wrap:wrap"><span class="pill" style="padding:16px 24px;background:#7DD3FC;color:#0B0B0C;font-size:19px">Essayer gratuitement →</span><span class="ser cream" style="font-size:24px">sans commission</span></div>
+          <p class="mono" style="color:#A3A3AB;font-size:15px;margin:16px 0 0">trackpin-seven.vercel.app</p>
+        </div>
+      </div>
+    </div>
+    <div class="bar">
+      <button class="btn" id="pp" type="button" aria-label="Pause"></button>
+      <button class="btn ghost" id="rs" type="button" aria-label="Revoir depuis le début"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+      <input type="range" id="sk" min="0" max="48000" step="100" value="0" aria-label="Position dans la vidéo">
+      <span class="time" id="tm">0:00 / 0:48</span>
+    </div>
+  </section>
+</main>
+<script>
+{
+const D=48000, EASE='cubic-bezier(.2,.8,.2,1)', T=[];
+const $=id=>document.getElementById(id);
+function K(el,frames){
+  const kf=[];
+  if(frames[0][0]>0) kf.push({...frames[0][1],offset:0});
+  for(const [t,p,e] of frames) kf.push({...p,offset:Math.min(1,t/D),easing:e||EASE});
+  if(frames[frames.length-1][0]<D) kf.push({...frames[frames.length-1][1],offset:1});
+  const a=el.animate(kf,{duration:D,fill:'both'}); a.pause(); T.push(a);
+}
+// apparition / disparition
+function show(id,tin,tout,from='translateY(40px)',din=520,dout=380,to){
+  const el=typeof id==='string'?$(id):id, rest='translate(0px,0px) rotate(0deg) scale(1)';
+  K(el,[[tin,{opacity:0,transform:from}],[tin+din,{opacity:1,transform:rest}],[tout,{opacity:1,transform:rest}],[tout+dout,{opacity:0,transform:to||from}]]);
+}
+function tap(id,x,y,t){K($(id),[[t-10,{opacity:0,left:x+'px',top:y+'px',transform:'scale(.4)'}],[t,{opacity:1,left:x+'px',top:y+'px',transform:'scale(.6)'}],[t+420,{opacity:0,left:x+'px',top:y+'px',transform:'scale(1.4)'}]]);}
+function press(id,t){K($(id),[[t,{transform:'scale(1)'}],[t+120,{transform:'scale(.94)'}],[t+320,{transform:'scale(1)'}]]);}
+function wave(el,n,seed,color){let s=seed;const h=[];for(let i=0;i<n;i++){s=s*16807%2147483647;h.push(18+(s%1000)/1000*72*(0.55+0.45*Math.sin(i/n*Math.PI)));}el.innerHTML=h.map(v=>`<span style="height:${v.toFixed(0)}%;${color?'background:'+color:''}"></span>`).join('');return el;}
+
+// fond
+const C={jet:'#0B0B0C',pop:'#7DD3FC',lime:'#C6F36B',sun:'#F2C94C',tang:'#FF7A45',grape:'#4B2582'};
+K($('bg'),[[0,{backgroundColor:C.jet}],[5000,{backgroundColor:C.jet}],[5400,{backgroundColor:C.pop}],[8800,{backgroundColor:C.pop}],[9200,{backgroundColor:C.lime}],[15800,{backgroundColor:C.lime}],[16200,{backgroundColor:C.sun}],[24300,{backgroundColor:C.sun}],[24700,{backgroundColor:C.pop}],[30300,{backgroundColor:C.pop}],[30700,{backgroundColor:C.grape}],[34800,{backgroundColor:C.grape}],[35200,{backgroundColor:C.tang}],[42300,{backgroundColor:C.tang}],[42700,{backgroundColor:C.jet}]]);
+
+// 1. chaos
+show('c1',200,4700,'translateY(30px)');
+[['k1',700,-7],['k2',1300,5],['k3',1900,3],['k4',2500,-5],['k5',3100,-2]].forEach(([id,t,r])=>{
+  const el=$(id),base=`rotate(${r}deg)`;
+  K(el,[[t,{opacity:0,transform:`translate(0px,60px) ${base} scale(.8)`}],[t+450,{opacity:1,transform:`translate(0px,0px) ${base} scale(1)`},'ease-in-out'],[t+1000,{opacity:1,transform:`translate(6px,-4px) rotate(${r+2}deg) scale(1)`},'ease-in-out'],[4500,{opacity:1,transform:`translate(-4px,3px) ${base} scale(1)`},'cubic-bezier(.6,0,.9,.4)'],[5200,{opacity:0,transform:`translate(${270-parseInt(el.style.left)-135}px,${400-parseInt(el.style.top)}px) rotate(0deg) scale(.1)`}]]);
+});
+// 2. logo
+show('logo',5300,8600,'translateY(0px) scale(.7)',650,380,'translateY(-60px) scale(1)');
+wave($('lw'),40,7,'#0B0B0C');show('lw',5900,8600,'translateY(40px)');
+[...$('lw').children].forEach((b,i)=>K(b,[[5900+i*18,{transform:'scaleY(.1)'}],[6400+i*18,{transform:'scaleY(1)'}]]));
+K($('lpin'),[[6600,{opacity:0,transform:'translateY(-80px) rotate(-45deg)'}],[7000,{opacity:1,transform:'translateY(0px) rotate(-45deg)'},'cubic-bezier(.3,1.6,.5,1)'],[8500,{opacity:1,transform:'translateY(0px) rotate(-45deg)'}],[8800,{opacity:0,transform:'translateY(-40px) rotate(-45deg)'}]]);
+
+// légendes
+show('c3',9300,15700);show('c4',16300,24200);show('c5',24800,30200);show('c6',30800,34700);show('c7',35300,42200);
+
+// téléphone
+K($('ph'),[[8700,{opacity:0,transform:'translateY(700px) rotate(6deg)'}],[9500,{opacity:1,transform:'translateY(0px) rotate(0deg)'}],[42200,{opacity:1,transform:'translateY(0px) rotate(0deg)'},'cubic-bezier(.6,0,.9,.4)'],[42800,{opacity:0,transform:'translateY(700px) rotate(-6deg)'}]]);
+const scr=(id,a,b)=>K($(id),[[a,{opacity:0}],[a+300,{opacity:1}],[b,{opacity:1}],[b+300,{opacity:0}]]);
+scr('sDrop',9000,15900);scr('sListen',16000,24400);scr('sFix',24500,30400);scr('sValid',30500,34900);scr('sPay',35000,43000);
+
+// 3. dépôt
+K($('file'),[[10000,{opacity:0,transform:'translate(-60px,-120px) rotate(-10deg)'}],[10700,{opacity:1,transform:'translate(0px,0px) rotate(0deg)'},'cubic-bezier(.3,1.3,.5,1)']]);
+show('progT',10800,15800,'translateY(0px)',200);
+K($('prog'),[[10800,{opacity:1,transform:'scaleX(0)'}],[12000,{opacity:1,transform:'scaleX(1)'},'linear'],[15800,{opacity:1,transform:'scaleX(1)'}],[16000,{opacity:0,transform:'scaleX(1)'}]]);
+wave($('dw'),44,11);[...$('dw').children].forEach((b,i)=>K(b,[[11900+i*20,{transform:'scaleY(0)',backgroundColor:'#7DD3FC'}],[12300+i*20,{transform:'scaleY(1)',backgroundColor:'#7DD3FC'}],[13600,{transform:'scaleY(1)',backgroundColor:'#45454D'}]]));
+show('price',12700,15800,'translateY(20px)');
+K($('mk'),[[13000,{opacity:0,transform:'translateY(20px) scale(1)'}],[13400,{opacity:1,transform:'translateY(0px) scale(1)'}],[13800,{opacity:1,transform:'translateY(0px) scale(.94)'}],[14000,{opacity:1,transform:'translateY(0px) scale(1)'}]]);
+tap('t1',140,484,13800);
+show('link',14200,15800,'translateY(20px)');
+K($('copied'),[[14700,{opacity:0,transform:'scale(.4)'}],[15000,{opacity:1,transform:'scale(1)'},'cubic-bezier(.3,1.6,.5,1)']]);
+
+// 4. écoute
+wave($('lwv'),40,23);wave($('lwp'),40,23,'#7DD3FC');
+K($('playedW'),[[16600,{width:'0%'}],[23600,{width:'100%'},'linear']]);
+K($('head'),[[16600,{transform:'translateX(0px)'}],[23600,{transform:'translateX(240px)'},'linear']]);
+[['p1','n1',18000],['p2','n2',19900],['p3','n3',21800]].forEach(([p,n,t])=>{
+  K($(p),[[t,{opacity:0,transform:'translateY(-40px) scale(.5)'}],[t+380,{opacity:1,transform:'translateY(0px) scale(1)'},'cubic-bezier(.3,1.7,.5,1)']]);
+  K($(n),[[t+250,{opacity:0,transform:'translateX(60px)'}],[t+750,{opacity:1,transform:'translateX(0px)'}]]);
+});
+tap('t2',92,230,17900);tap('t3',156,230,19800);tap('t4',222,230,21700);
+
+// 5. corrections
+K($('v2'),[[25200,{opacity:0,transform:'scale(.5)'}],[25600,{opacity:1,transform:'scale(1)'},'cubic-bezier(.3,1.6,.5,1)']]);
+tap('t5',150,92,25150);
+const tick='<span style="display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#C6F36B"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B0B0C" stroke-width="3.4"><path d="m5 12 5 5 9-10"/></svg></span>';
+[['f1',26300],['f2',27100],['f3',27900]].forEach(([f,t])=>{const el=$(f);el.innerHTML=tick;el.style.flex='none';K(el,[[t,{opacity:0,transform:'scale(.3)'}],[t+300,{opacity:1,transform:'scale(1)'},'cubic-bezier(.3,1.7,.5,1)']]);show(f+'t',t+150,31000,'translateY(6px)',350);});
+show('cnt3',24800,28500,'translateY(0px)',200,250,'translateY(-30px)');
+K($('cnt0'),[[28600,{opacity:0,transform:'translateY(40px)'}],[28950,{opacity:1,transform:'translateY(0px)'},'cubic-bezier(.3,1.5,.5,1)']]);
+
+// 6. validation
+K($('chk'),[[31300,{opacity:0,transform:'scale(.3)'}],[31550,{opacity:1,transform:'scale(1)'},'cubic-bezier(.3,1.7,.5,1)']]);
+tap('t6',48,212,31250);press('vbtn',32100);tap('t7',140,278,32100);
+K($('stamp'),[[32500,{opacity:0,transform:'scale(2.4) rotate(-14deg)'}],[32850,{opacity:1,transform:'scale(1) rotate(-6deg)'},'cubic-bezier(.5,0,.8,.4)'],[33050,{opacity:1,transform:'scale(1.04) rotate(-6deg)'}],[33300,{opacity:1,transform:'scale(1) rotate(-6deg)'}]]);
+
+// 7. paiement
+K($('pay'),[[35400,{opacity:1,transform:'scale(1)'}],[36000,{opacity:1,transform:'scale(1)'}],[36150,{opacity:1,transform:'scale(.94)'}],[36400,{opacity:1,transform:'scale(1)'}],[39200,{opacity:1,transform:'scale(1)'}],[39400,{opacity:0,transform:'scale(1)'}]]);
+tap('t8',140,302,36050);
+K($('sheet'),[[36400,{opacity:1,transform:'translateY(300px)'}],[36900,{opacity:1,transform:'translateY(0px)'}],[38900,{opacity:1,transform:'translateY(0px)'},'cubic-bezier(.6,0,.9,.4)'],[39300,{opacity:1,transform:'translateY(300px)'}]]);
+K($('ok'),[[37900,{opacity:0}],[38200,{opacity:1}]]);
+K($('lk'),[[35000,{opacity:1}],[39300,{opacity:1}],[39500,{opacity:0}]]);
+K($('ulk'),[[39300,{opacity:0,transform:'scale(.4)'}],[39650,{opacity:1,transform:'scale(1)'},'cubic-bezier(.3,1.7,.5,1)']]);
+K($('dl'),[[39400,{opacity:0,transform:'scale(.6)'}],[39800,{opacity:1,transform:'scale(1)'},'cubic-bezier(.3,1.5,.5,1)']]);
+K($('toast'),[[39700,{opacity:0,transform:'translateY(30px) rotate(-4deg) scale(.6)'}],[40100,{opacity:1,transform:'translateY(0px) rotate(-4deg) scale(1)'},'cubic-bezier(.3,1.6,.5,1)'],[42000,{opacity:1,transform:'translateY(0px) rotate(-4deg) scale(1)'}],[42400,{opacity:0,transform:'translateY(-30px) rotate(-4deg) scale(1)'}]]);
+
+// 8. fin
+show('c8',43000,D,'translateY(50px)',600);
+const words=[['Déposez',C.pop],['Notez',C.sun],['Validez',C.lime],['Encaissez',C.tang]];
+$('tiles').innerHTML=words.map(([w,c],i)=>`<div class="a disp" id="w${i}" style="left:${40+(i%2)*236}px;top:${430+Math.floor(i/2)*118}px;width:224px;height:104px;border-radius:20px;background:${c};color:#0B0B0C;font-size:40px;display:grid;place-items:center">${w}</div>`).join('');
+words.forEach((_,i)=>K($('w'+i),[[43600+i*230,{opacity:0,transform:'translateY(40px) scale(.85)'}],[44050+i*230,{opacity:1,transform:'translateY(0px) scale(1)'},'cubic-bezier(.3,1.5,.5,1)']]));
+show('end',45000,D,'translateY(40px)',600);
+
+// ---------- lecteur ----------
+const CH=[['Le problème',0,C.tang],['TrackPin',5200,C.pop],['Déposez',9000,C.lime],['Écoute et notes',16000,C.sun],['Corrigez',24500,C.pop],['Validé',30500,C.lime],['Encaissez',35000,C.tang],['Fin',42500,'#F2F1EC']];
+const fmt=ms=>{const s=Math.round(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+$('chaps').innerHTML=CH.map(([n,t,c],i)=>`<li><button type="button" data-t="${t}"><i style="background:${c}">${i+1}</i>${n}<small>${fmt(t)}</small></button></li>`).join('');
+const btns=[...document.querySelectorAll('#chaps button')];
+const PLAY='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>';
+let playing=false,raf=0,start=0,base=0;
+const now=()=>playing?Math.min(D,base+performance.now()-start):base;
+function seek(t){base=Math.max(0,Math.min(D,t));start=performance.now();T.forEach(a=>{a.currentTime=base;});ui(base);}
+function ui(t){$('sk').value=t;$('tm').textContent=fmt(t)+' / '+fmt(D);let k=0;CH.forEach(([,s],i)=>{if(t>=s)k=i;});btns.forEach((b,i)=>b.setAttribute('aria-current',i===k?'true':'false'));}
+function loop(){const t=now();T.forEach(a=>{a.currentTime=t;});ui(t);if(t>=D){pause();return;}raf=requestAnimationFrame(loop);}
+function play(){if(base>=D)base=0;playing=true;start=performance.now();$('pp').innerHTML=PAUSE;$('pp').setAttribute('aria-label','Pause');cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);}
+function pause(){base=now();playing=false;cancelAnimationFrame(raf);$('pp').innerHTML=PLAY;$('pp').setAttribute('aria-label','Lecture');}
+$('pp').addEventListener('click',()=>playing?pause():play());
+$('rs').addEventListener('click',()=>{seek(0);play();});
+$('sk').addEventListener('input',e=>{seek(+e.target.value);});
+btns.forEach(b=>b.addEventListener('click',()=>{seek(+b.dataset.t);if(!playing)play();}));
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|BUTTON/.test(e.target.tagName)){e.preventDefault();playing?pause():play();}});
+// mise à l'échelle de la scène
+const vid=$('vid'),st=$('st');
+const fit=()=>{st.style.transform=`scale(${vid.clientWidth/540})`;};
+const ro=new ResizeObserver(fit);ro.observe(vid);fit();
+window.__seek=seek;window.__D=D;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const auto=!reduce&&!/[?&]still/.test(location.search);
+document.fonts.ready.then(()=>{seek(reduce?44500:0);if(auto)play();else pause();});
+}
+</script>
+</body>
+</html>
