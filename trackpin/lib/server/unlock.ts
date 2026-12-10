@@ -31,7 +31,13 @@ export function sessionPaysProject(
  * Utilisé par le webhook Stripe ET par la vérification au retour du client : le premier arrivé gagne,
  * l'autre ne fait rien (mise à jour conditionnée à is_paid = false).
  */
-export async function markProjectPaid(admin: SupabaseClient, projectId: string, orderId: string, baseUrl: string): Promise<boolean> {
+export async function markProjectPaid(
+  admin: SupabaseClient,
+  projectId: string,
+  orderId: string,
+  baseUrl: string,
+  opts: { alertStudio?: boolean } = {}
+): Promise<boolean> {
   const { data: updated } = await admin
     .from("projects")
     .update({ is_paid: true, payment_reference: orderId })
@@ -48,6 +54,8 @@ export async function markProjectPaid(admin: SupabaseClient, projectId: string, 
   } catch {
     /* journalisé dans client_notifications quand c'est possible */
   }
+  // Déblocage fait par le studio lui-même : inutile de lui envoyer une alerte
+  if (opts.alertStudio === false) return true;
   try {
     const amountLabel = new Intl.NumberFormat("fr-FR", { style: "currency", currency: (u.currency || "eur").toUpperCase() }).format(
       u.price_cents / 100

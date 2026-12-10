@@ -41,6 +41,7 @@ import { BrandMark } from "@/components/BrandLogo";
 import ShareDialog from "@/components/ShareDialog";
 import ProjectEditDialog, { type ProjectEditPayload } from "@/components/ProjectEditDialog";
 import { useStudioTasks } from "@/lib/studioTasks";
+import { CARD_PAYMENTS } from "@/lib/paymentMode";
 import {
   BrowserAudio,
   createWatermarkedWavBlob,
@@ -307,6 +308,7 @@ export default function DashboardPage() {
     name: "Studio Lumen",
     tagline: "Mixage & mastering",
     contact: "contact@studio-lumen.fr",
+    payment_info: "Virement : FR76 3000 6000 0112 3456 7890 189\nPayPal : paypal.me/studiolumen",
     accent: "#4F46E5",
   });
   // E-mails envoyés au client, par projet (Mode Démo : historique simulé)
@@ -648,12 +650,15 @@ export default function DashboardPage() {
       name: data?.studio_name || (email ? email.split("@")[0] : "Mon studio"),
       tagline: data?.studio_tagline,
       contact: data?.studio_contact,
+      payment_info: null,
       accent: data?.studio_accent,
       logo_path: data?.studio_logo_path,
       logo_url: data?.studio_logo_path
         ? supabase.storage.from("studio-logos").getPublicUrl(data.studio_logo_path).data.publicUrl
         : null,
     });
+    const { data: pay } = await supabase.from("profiles").select("studio_payment_info").eq("id", userId).maybeSingle();
+    if (pay) setStudio((prev) => ({ ...prev, payment_info: (pay as { studio_payment_info?: string | null }).studio_payment_info ?? null }));
   };
 
   // --- Paiements (Stripe Connect)
@@ -773,6 +778,7 @@ export default function DashboardPage() {
         studio_name: fields.name,
         studio_tagline: fields.tagline || null,
         studio_contact: fields.contact || null,
+        studio_payment_info: fields.payment_info || null,
         studio_accent: fields.accent,
         studio_logo_path: logoPath,
       })
@@ -1657,6 +1663,26 @@ export default function DashboardPage() {
     setStatusMessage(`Projet « ${changes.title} » enregistré.`);
   };
 
+  const handleMarkPaid = async (project: TrackProject) => {
+    if (isRealProject(project)) {
+      const { data } = await supabase!.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error("Session expirée : reconnectez-vous.");
+      const res = await fetch("/api/projects/mark-paid", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ projectId: project.id }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || "Déblocage impossible. Réessayez.");
+      }
+      room.signal("paid");
+    }
+    setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, is_paid: true } : p)));
+    setStatusMessage(`« ${project.title} » marqué comme payé : le client peut télécharger le master.`);
+  };
+
   const handleDeleteProject = async (project: TrackProject) => {
     if (isRealProject(project)) {
       const { data } = await supabase!.auth.getSession();
@@ -1765,8 +1791,8 @@ export default function DashboardPage() {
             onEditStudio={() => setStudioSettingsOpen(true)}
             onEditAlerts={() => setAlertsOpen(true)}
             alertsOn={alertPrefs.kinds.length > 0}
-            onEditPayouts={() => setPayoutsOpen(true)}
-            payoutState={payout.configured === false ? undefined : payout.state}
+            onEditPayouts={CARD_PAYMENTS ? () => setPayoutsOpen(true) : undefined}
+            payoutState={!CARD_PAYMENTS || payout.configured === false ? undefined : payout.state}
             onEditProject={setEditProject}
             taskStore={taskStore}
           />
@@ -1850,6 +1876,9 @@ export default function DashboardPage() {
           voiceDemo={!isLiveProject(activeProject)}
           onToggleResolve={handleToggleResolve}
           onUnlockPayment={handleUnlockPayment}
+          onMarkPaid={() => handleMarkPaid(activeProject)}
+          paymentInfo={studio.payment_info}
+          onEditPaymentInfo={() => setStudioSettingsOpen(true)}
           onRegeneratePreview={handleRegeneratePreview}
           onAddVersion={handleAddVersion}
           onUploadMaster={handleUploadMaster}

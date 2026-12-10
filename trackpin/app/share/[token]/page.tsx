@@ -262,6 +262,12 @@ export default function ShareClientPage() {
   // En direct avec le studio : présence, « est en train d'écrire », messages et réponses instantanés
   const messagesOpenRef = useRef(false);
   const [demoTyping, setDemoTyping] = useState(false);
+  // Le studio a débloqué le master : on recharge tout (lien de téléchargement)
+  const reloadProject = useCallback(async () => {
+    if (!isLiveRef.current) return;
+    const { data } = await supabase!.rpc("get_shared_project", { p_token: token });
+    if (data) setProject(await mapSharedProject(data as SharedProjectRow));
+  }, [token]);
   const refreshFromStudio = useCallback(async () => {
     if (!isLiveRef.current) return;
     const { data } = await supabase!.rpc("get_shared_project", { p_token: token });
@@ -283,6 +289,7 @@ export default function ShareClientPage() {
           if (sig === "message" && messagesOpenRef.current) room.signal("read");
         });
       } else if (sig === "note") void refreshFromStudio();
+      else if (sig === "paid") void reloadProject();
     },
   });
 
@@ -322,6 +329,47 @@ export default function ShareClientPage() {
     setMessagesOpen(false);
     messagesOpenRef.current = false;
   }, []);
+
+  // Règlement direct (bêta) : coordonnées du studio et « J'ai payé »
+  const [paymentInfo, setPaymentInfo] = useState<string | null>(null);
+  const [declaredPaid, setDeclaredPaid] = useState(false);
+  const paidKey = `wave-declared-paid:${token}`;
+  const needsPayment = Boolean(project && project.price_cents > 0 && !project.is_paid);
+  useEffect(() => {
+    try {
+      setDeclaredPaid(localStorage.getItem(paidKey) === "1");
+    } catch {
+      /* stockage indisponible */
+    }
+  }, [paidKey]);
+  useEffect(() => {
+    if (!needsPayment) return;
+    if (!isLive) {
+      setPaymentInfo("Virement : FR76 3000 6000 0112 3456 7890 189\nPayPal : paypal.me/studiolumen");
+      return;
+    }
+    let cancelled = false;
+    supabase!
+      .rpc("get_shared_payment_info", { p_token: token })
+      .then(({ data }) => !cancelled && setPaymentInfo(typeof data === "string" && data.trim() ? data : null), () => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [needsPayment, isLive, token]);
+  const handleDeclarePaid = async () => {
+    if (!project) return;
+    const amount = new Intl.NumberFormat("fr-FR", { style: "currency", currency: (project.currency || "eur").toUpperCase() }).format(project.price_cents / 100);
+    await sendMessage(
+      `💸 J’ai réglé ${amount} pour « ${project.title} ». Pouvez-vous débloquer le master ? Merci !`,
+      clientName.trim() || "Le client"
+    );
+    setDeclaredPaid(true);
+    try {
+      localStorage.setItem(paidKey, "1");
+    } catch {
+      /* stockage indisponible */
+    }
+  };
 
   const sendMessage = async (body: string, name: string) => {
     if (isLive) {
@@ -590,6 +638,9 @@ export default function ShareClientPage() {
           voiceDemo={!isLive}
           onSendFeedback={handleSendFeedback}
           onUnlockPayment={handleUnlockPayment}
+          onDeclarePaid={handleDeclarePaid}
+          declaredPaid={declaredPaid}
+          paymentInfo={paymentInfo}
           onCheckPayment={isSupabaseConfigured ? () => confirmPayment(checkoutSessionRef.current) : undefined}
           onApprove={handleApprove}
           onListened={handleListened}

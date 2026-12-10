@@ -45,6 +45,7 @@ import {
 } from "@/lib/audioUtils";
 import { downloadMidiMarkers } from "@/lib/midiExport";
 import Dialog from "@/components/Dialog";
+import { CARD_PAYMENTS } from "@/lib/paymentMode";
 import { useTheme } from "@/components/ThemeToggle";
 
 interface StudioPlayerProps {
@@ -66,6 +67,18 @@ interface StudioPlayerProps {
   /** Créateur : efface la validation pour la rouvrir. */
   onReopenApproval?: () => Promise<void>;
   onUnlockPayment?: () => Promise<void>;
+  /** Studio : a reçu l'argent hors de .wave (virement, PayPal…) et débloque le master. */
+  onMarkPaid?: () => Promise<void>;
+  /** Client : prévient le studio qu'il a réglé (règlement direct). */
+  onDeclarePaid?: () => Promise<void>;
+  /** Client : a déjà prévenu le studio. */
+  declaredPaid?: boolean;
+  /** Coordonnées de paiement du studio (règlement direct). */
+  paymentInfo?: string | null;
+  /** Studio : ouvrir les réglages pour saisir ses coordonnées de paiement. */
+  onEditPaymentInfo?: () => void;
+  /** Paiement par carte ouvert (sinon règlement direct). */
+  cardPayments?: boolean;
   /** Client : « Déjà réglé ? » — le serveur vérifie le paiement auprès de Stripe. */
   onCheckPayment?: () => Promise<boolean>;
   /** Créateur : régénère l'écoute protégée de toutes les versions avec un nouvel intervalle de bip. */
@@ -162,6 +175,12 @@ export default function StudioPlayer({
   onUpdateRounds,
   onToggleResolve,
   onUnlockPayment,
+  onMarkPaid,
+  onDeclarePaid,
+  declaredPaid = false,
+  paymentInfo,
+  onEditPaymentInfo,
+  cardPayments = CARD_PAYMENTS,
   onRegeneratePreview,
   onAddVersion,
   onUploadMaster,
@@ -921,6 +940,47 @@ export default function StudioPlayer({
       );
     } finally {
       setProcessingPay(false);
+    }
+  };
+
+  const [confirmPaid, setConfirmPaid] = useState(false);
+  const [markingPaid, setMarkingPaid] = useState(false);
+  const [declaring, setDeclaring] = useState(false);
+  const [paidCopied, setPaidCopied] = useState(false);
+  const handleMarkPaid = async () => {
+    if (!onMarkPaid) return;
+    setPayError("");
+    setMarkingPaid(true);
+    try {
+      await onMarkPaid();
+      setConfirmPaid(false);
+      setAnnounce("Master débloqué : le client est prévenu.");
+    } catch (err) {
+      setPayError(err instanceof Error ? err.message : "Déblocage impossible. Réessayez.");
+    } finally {
+      setMarkingPaid(false);
+    }
+  };
+  const handleDeclarePaid = async () => {
+    if (!onDeclarePaid) return;
+    setPayError("");
+    setDeclaring(true);
+    try {
+      await onDeclarePaid();
+    } catch (err) {
+      setPayError(err instanceof Error ? err.message : "Envoi impossible. Réessayez.");
+    } finally {
+      setDeclaring(false);
+    }
+  };
+  const copyPaymentInfo = async () => {
+    if (!paymentInfo) return;
+    try {
+      await navigator.clipboard.writeText(paymentInfo);
+      setPaidCopied(true);
+      setTimeout(() => setPaidCopied(false), 2000);
+    } catch {
+      /* copie refusée : le texte reste sélectionnable */
     }
   };
 
@@ -2208,13 +2268,124 @@ export default function StudioPlayer({
           )}
 
           {isLocked && !hasMaster ? null : isLocked && mode === "creator" ? (
-            <p className="mt-4 flex items-start gap-2 px-4 py-3 rounded-xl bg-alabaster border border-stone text-sm text-ink">
-              <Lock className="w-4 h-4 mt-0.5 shrink-0 text-muted" aria-hidden="true" />
-              <span>
-                En attente du paiement du client. Il voit le bouton « Régler {formatPrice(project.price_cents)} » sur son lien ; le
-                master se débloque dès que Stripe confirme.
-              </span>
-            </p>
+            <div className="mt-4 space-y-3">
+              <p className="flex items-start gap-2 px-4 py-3 rounded-xl bg-alabaster border border-stone text-sm text-ink">
+                <Lock className="w-4 h-4 mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+                <span>
+                  {cardPayments
+                    ? <>En attente du paiement du client. Il voit le bouton « Régler {formatPrice(project.price_cents)} » sur son lien ; le master se débloque dès que Stripe confirme.</>
+                    : <>En attente du règlement : {formatPrice(project.price_cents)} à recevoir directement (virement, PayPal…). Dès que l’argent est arrivé, débloquez le master.</>}
+                </span>
+              </p>
+              {!cardPayments && (
+                <div className="px-4 py-3 rounded-xl border border-stone text-sm">
+                  <p className="font-semibold text-ink">Vos coordonnées montrées au client</p>
+                  {paymentInfo ? (
+                    <p className="mt-1 whitespace-pre-line break-words text-muted">{paymentInfo}</p>
+                  ) : (
+                    <p className="mt-1 text-vermilionInk">Aucune : le client ne sait pas comment vous payer.</p>
+                  )}
+                  {onEditPaymentInfo && (
+                    <button
+                      type="button"
+                      onClick={onEditPaymentInfo}
+                      className="mt-1 -ml-2 inline-flex items-center min-h-[44px] px-2 rounded-lg text-sm font-semibold text-ink underline underline-offset-4 hover:bg-alabaster"
+                    >
+                      {paymentInfo ? "Modifier mes coordonnées" : "Ajouter mes coordonnées"}
+                    </button>
+                  )}
+                </div>
+              )}
+              {onMarkPaid &&
+                (confirmPaid ? (
+                  <div role="group" aria-label="Confirmer le paiement" className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <p className="text-sm font-semibold text-emerald-900">
+                      Vous avez bien reçu {formatPrice(project.price_cents)} ? Le client pourra télécharger le master tout de suite.
+                    </p>
+                    <div className="mt-3 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmPaid(false)}
+                        disabled={markingPaid}
+                        className="min-h-[44px] px-4 rounded-full text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleMarkPaid}
+                        disabled={markingPaid}
+                        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-800 disabled:opacity-60"
+                      >
+                        <Unlock className="w-4 h-4" aria-hidden="true" />
+                        {markingPaid ? "Déblocage…" : "Oui, j’ai reçu l’argent"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmPaid(true)}
+                    className={`w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-full text-sm font-bold transition ${
+                      cardPayments ? "border border-stone text-ink hover:bg-alabaster" : "bg-ink text-onInk hover:bg-ink/90"
+                    }`}
+                  >
+                    <BadgeCheck className="w-4 h-4" aria-hidden="true" />
+                    {cardPayments ? "Réglé hors ligne ? Marquer comme payé" : "Marquer comme payé"}
+                  </button>
+                ))}
+              {payError && (
+                <p role="alert" className="text-sm text-vermilionInk">
+                  {payError}
+                </p>
+              )}
+            </div>
+          ) : isLocked && !cardPayments ? (
+            <div className="mt-4 space-y-3">
+              <div className="px-4 py-3 rounded-xl bg-alabaster border border-stone">
+                <p className="text-sm font-semibold text-ink">
+                  Réglez {formatPrice(project.price_cents)} directement à {project.studio?.name || "le studio"}
+                </p>
+                {paymentInfo ? (
+                  <>
+                    <p className="mt-1.5 whitespace-pre-line break-words font-mono text-sm text-ink select-all">{paymentInfo}</p>
+                    <button
+                      type="button"
+                      onClick={copyPaymentInfo}
+                      className="mt-1 -ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-lg text-sm font-semibold text-ink underline underline-offset-4 hover:bg-surface"
+                    >
+                      {paidCopied ? "Copié" : "Copier les coordonnées"}
+                    </button>
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm text-muted">Demandez-lui ses coordonnées avec le bouton « Écrire ».</p>
+                )}
+                <p className="mt-1 text-sm text-muted">Le master sans bip se débloque dès que le studio confirme avoir reçu le paiement.</p>
+              </div>
+              {declaredPaid ? (
+                <p role="status" className="flex items-start gap-2 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900">
+                  <Check className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>Studio prévenu. Le master se débloquera ici dès qu’il aura confirmé : vous serez notifié.</span>
+                </p>
+              ) : (
+                onDeclarePaid && (
+                  <button
+                    type="button"
+                    onClick={handleDeclarePaid}
+                    disabled={declaring}
+                    className="w-full min-h-[52px] px-4 rounded-full bg-brandStrong text-white text-base font-bold hover:bg-brandStrong/90 disabled:opacity-60 transition flex items-center justify-center gap-2"
+                  >
+                    <Send className="w-5 h-5" aria-hidden="true" />
+                    {declaring ? "Envoi…" : "J’ai payé · prévenir le studio"}
+                  </button>
+                )
+              )}
+              {payError && (
+                <p role="alert" className="text-sm text-vermilionInk">
+                  {payError}
+                </p>
+              )}
+            </div>
           ) : isLocked && project.payments_ready === false ? (
             <p className="mt-4 px-4 py-3 rounded-xl bg-alabaster border border-stone text-sm text-ink">
               Le paiement en ligne n’est pas encore ouvert par le studio. Prévenez-le avec le bouton « Écrire » : il l’active en
@@ -2248,10 +2419,10 @@ export default function StudioPlayer({
               {!hasMaster ? "Master pas encore déposé" : downloadingMaster ? "Préparation du fichier…" : "Télécharger le master"}
             </button>
           )}
-          {isLocked && hasMaster && mode === "client" && project.payments_ready !== false && (
+          {isLocked && hasMaster && mode === "client" && cardPayments && project.payments_ready !== false && (
             <p className="mt-2 text-xs text-muted text-center">Paiement sécurisé par Stripe · aucun compte requis</p>
           )}
-          {isLocked && hasMaster && mode === "client" && onCheckPayment && (
+          {isLocked && hasMaster && mode === "client" && cardPayments && onCheckPayment && (
             <div className="mt-1 text-center">
               <button
                 type="button"

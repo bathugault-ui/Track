@@ -12,6 +12,8 @@ export interface StudioBrand {
   logo_url?: string | null;
   /** E-mail, site ou réseau social affiché au client. */
   contact?: string | null;
+  /** Comment régler le studio (IBAN, PayPal…), montré au client tant que le master n'est pas payé. */
+  payment_info?: string | null;
 }
 
 export const DEFAULT_ACCENT = "#0EA5E9";

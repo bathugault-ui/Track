@@ -30,7 +30,7 @@ export interface LiveTyping {
   at?: number;
 }
 
-export type LiveSignal = "message" | "read" | "note";
+export type LiveSignal = "message" | "read" | "note" | "paid";
 
 interface Options {
   token: string | null | undefined;

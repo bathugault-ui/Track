@@ -10,6 +10,7 @@ export interface StudioSavePayload {
   name: string;
   tagline: string;
   contact: string;
+  payment_info: string;
   accent: string;
   /** Nouveau logo à envoyer, ou "remove" pour le retirer. */
   logo?: File | "remove";
@@ -29,6 +30,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
   const [name, setName] = useState(studio.name);
   const [tagline, setTagline] = useState(studio.tagline || "");
   const [contact, setContact] = useState(studio.contact || "");
+  const [paymentInfo, setPaymentInfo] = useState(studio.payment_info || "");
   const [accent, setAccent] = useState(isHexColor(studio.accent) ? studio.accent : DEFAULT_ACCENT);
   const [logo, setLogo] = useState<File | "remove" | undefined>();
   const [logoPreview, setLogoPreview] = useState<string | null>(studio.logo_url || null);
@@ -41,6 +43,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
     setName(studio.name);
     setTagline(studio.tagline || "");
     setContact(studio.contact || "");
+    setPaymentInfo(studio.payment_info || "");
     setAccent(isHexColor(studio.accent) ? studio.accent : DEFAULT_ACCENT);
     setLogo(undefined);
     setLogoPreview(studio.logo_url || null);
@@ -83,7 +86,7 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
     setSaving(true);
     setError("");
     try {
-      await onSave({ name: name.trim(), tagline: tagline.trim(), contact: contact.trim(), accent, logo });
+      await onSave({ name: name.trim(), tagline: tagline.trim(), contact: contact.trim(), payment_info: paymentInfo.trim(), accent, logo });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "L’enregistrement a échoué.");
@@ -159,6 +162,25 @@ export default function StudioSettings({ open, onClose, studio, onSave }: Studio
             autoCapitalize="none"
             onChange={(e) => setContact(e.target.value)}
             className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong placeholder:text-muted"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="studio-payment-info" className="block text-sm font-semibold text-ink">
+            Comment vous régler <span className="font-normal text-muted">(projets payants)</span>
+          </label>
+          <p id="studio-payment-info-hint" className="mt-0.5 mb-1.5 text-sm text-muted">
+            Montré au client tant que le master n’est pas payé. Vous débloquez ensuite avec « Marquer comme payé ».
+          </p>
+          <textarea
+            id="studio-payment-info"
+            maxLength={400}
+            rows={3}
+            value={paymentInfo}
+            aria-describedby="studio-payment-info-hint"
+            placeholder={"Virement : FR76 1234 5678 9012 3456 7890 123\nPayPal : paypal.me/monstudio"}
+            onChange={(e) => setPaymentInfo(e.target.value)}
+            className="w-full px-3.5 py-3 rounded-xl bg-surface border border-stoneStrong placeholder:text-muted text-base"
           />
         </div>
 

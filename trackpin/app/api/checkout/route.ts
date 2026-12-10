@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { createCheckoutSession, isStripeConfigured, isUnknownAccountError, MIN_CHARGE_CENTS } from "@/lib/server/stripe";
 import { appUrl } from "@/lib/server/notifications";
+import { CARD_PAYMENTS } from "@/lib/paymentMode";
 
 export const runtime = "nodejs";
 
@@ -63,6 +64,14 @@ export async function POST(req: Request) {
       .eq("id", project.id);
     if (error) return NextResponse.json({ error: "Échec du déblocage test" }, { status: 500 });
     return NextResponse.json({ unlocked: true, test: true });
+  }
+
+  // Bêta : pas de paiement par carte, le client règle le studio directement
+  if (!CARD_PAYMENTS) {
+    return NextResponse.json(
+      { error: "Le paiement par carte n'est pas ouvert : réglez le studio directement, il débloquera le master." },
+      { status: 409 }
+    );
   }
 
   if (!isStripeConfigured()) {
