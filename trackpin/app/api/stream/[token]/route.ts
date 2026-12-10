@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
+import { isOwnedPath } from "@/lib/server/storagePaths";
 
 /**
  * Lien d'écoute SANS bip (fichier original) pour un client.
@@ -17,7 +18,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
 
   const { data: project } = await supabaseAdmin
     .from("projects")
-    .select("id, price_cents, is_paid, watermark_enabled")
+    .select("id, user_id, price_cents, is_paid, watermark_enabled")
     .eq("share_token", token)
     .single();
   if (!project) return NextResponse.json({ error: "Projet introuvable" }, { status: 404 });
@@ -36,7 +37,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
     .eq("id", versionId)
     .eq("project_id", project.id)
     .single();
-  if (!version) return NextResponse.json({ error: "Version introuvable" }, { status: 404 });
+  if (!version || !isOwnedPath(version.file_path, project.user_id)) {
+    return NextResponse.json({ error: "Version introuvable" }, { status: 404 });
+  }
 
   const { data: signed, error } = await supabaseAdmin.storage
     .from("audio-originals")

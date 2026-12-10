@@ -1,22 +1,21 @@
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
+import { isOwnedPath } from "@/lib/server/storagePaths";
 
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ token: string }> }
-) {
+/**
+ * Lien de téléchargement (5 min) du master de livraison, après règlement.
+ * Le master est le fichier déposé par le créateur dans le bucket privé locked-masters.
+ */
+export async function GET(_req: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
 
   if (!isAdminConfigured || !supabaseAdmin) {
-    return NextResponse.json(
-      { error: "Mode démo local actif" },
-      { status: 404 }
-    );
+    return NextResponse.json({ error: "Mode démo local actif" }, { status: 404 });
   }
 
   const { data: project, error } = await supabaseAdmin
     .from("projects")
-    .select("id, title, price_cents, is_paid")
+    .select("id, user_id, title, price_cents, is_paid, master_file_path, master_file_name")
     .eq("share_token", token)
     .single();
 
@@ -25,38 +24,22 @@ export async function GET(
   }
 
   if (project.price_cents > 0 && !project.is_paid) {
-    return NextResponse.json(
-      { error: "Paiement requis pour télécharger le Master WAV 24-bit." },
-      { status: 402 }
-    );
+    return NextResponse.json({ error: "Paiement requis pour télécharger le master." }, { status: 402 });
   }
 
-  const { data: latestVersion } = await supabaseAdmin
-    .from("project_versions")
-    .select("master_file_path, file_path")
-    .eq("project_id", project.id)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .single();
-
-  const targetPath = latestVersion?.master_file_path || latestVersion?.file_path;
-  const bucket = latestVersion?.master_file_path ? "locked-masters" : "audio-originals";
-
-  if (!targetPath) {
-    return NextResponse.json({ error: "Fichier introuvable" }, { status: 404 });
+  if (!isOwnedPath(project.master_file_path, project.user_id)) {
+    return NextResponse.json({ error: "Le master n'a pas encore été déposé." }, { status: 409 });
   }
+
+  const extension = (project.master_file_name?.match(/\.[a-z0-9]+$/i)?.[0] || ".wav").toLowerCase();
+  const safeTitle = project.title.replace(/[^\p{L}\p{N}_ -]/gu, "").trim().replace(/\s+/g, "_") || "TrackPin";
 
   const { data: signed, error: signErr } = await supabaseAdmin.storage
-    .from(bucket)
-    .createSignedUrl(targetPath, 300, {
-      download: `${project.title}_MASTER_24bit.wav`,
-    });
+    .from("locked-masters")
+    .createSignedUrl(project.master_file_path, 300, { download: `${safeTitle}_MASTER${extension}` });
 
   if (signErr || !signed) {
-    return NextResponse.json(
-      { error: "Impossible de générer le lien sécurisé" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Impossible de générer le lien sécurisé" }, { status: 500 });
   }
 
   return NextResponse.json({ downloadUrl: signed.signedUrl });

@@ -29,7 +29,7 @@ export async function POST(req: Request) {
 
   const { data: project } = await supabaseAdmin
     .from("projects")
-    .select("id, price_cents, is_paid")
+    .select("id, price_cents, is_paid, master_file_path")
     .eq("share_token", shareToken)
     .single();
 
@@ -39,6 +39,14 @@ export async function POST(req: Request) {
 
   if (project.is_paid || project.price_cents <= 0) {
     return NextResponse.json({ unlocked: true });
+  }
+
+  // On n'encaisse jamais un paiement si le master à livrer n'est pas déposé
+  if (!project.master_file_path) {
+    return NextResponse.json(
+      { error: "Le master final est en préparation : le paiement ouvrira dès qu'il sera déposé." },
+      { status: 409 }
+    );
   }
 
   // 2. Paiement réel : redirection vers Lemon Squeezy, le webhook signé débloquera le projet.

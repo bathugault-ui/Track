@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Play,
   Pause,
@@ -18,6 +18,10 @@ import {
   RefreshCw,
   Crosshair,
   ChevronDown,
+  Plus,
+  Upload,
+  FileAudio,
+  Sparkles,
 } from "lucide-react";
 import { CommentCategory, TrackComment, TrackProject } from "@/lib/types";
 import {
@@ -30,6 +34,7 @@ import {
   generateDeterministicPeaks,
 } from "@/lib/audioUtils";
 import { downloadMidiMarkers } from "@/lib/midiExport";
+import Dialog from "@/components/Dialog";
 
 interface StudioPlayerProps {
   project: TrackProject;
@@ -39,7 +44,17 @@ interface StudioPlayerProps {
   onUnlockPayment?: () => Promise<void>;
   /** Créateur : régénère l'écoute protégée de toutes les versions avec un nouvel intervalle de bip. */
   onRegeneratePreview?: (intervalSec: number) => Promise<void>;
+  /** Créateur : ajoute une version (V2, V3…) à partir d'un fichier WAV ou MP3. */
+  onAddVersion?: (label: string, file: File) => Promise<void>;
+  /** Créateur : dépose (ou remplace) le master de livraison. */
+  onUploadMaster?: (file: File) => Promise<void>;
 }
+
+const formatSize = (bytes?: number | null) =>
+  bytes ? `${(bytes / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo` : "";
+
+const formatDay = (iso?: string) =>
+  iso ? new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "";
 
 // Catégories : la couleur n'est jamais la seule information (le libellé est toujours écrit)
 const CATEGORY_META: Record<CommentCategory, { label: string; color: string; badge: string }> = {
@@ -93,11 +108,70 @@ export default function StudioPlayer({
   onToggleResolve,
   onUnlockPayment,
   onRegeneratePreview,
+  onAddVersion,
+  onUploadMaster,
 }: StudioPlayerProps) {
   const [activeVersionIndex, setActiveVersionIndex] = useState(
     Math.max(0, project.versions.length - 1)
   );
   const currentVersion = project.versions[activeVersionIndex] || project.versions[0];
+
+  // Changement de projet ou nouvelle version : on se place sur la plus récente
+  const versionCount = project.versions.length;
+  useEffect(() => {
+    setActiveVersionIndex(Math.max(0, versionCount - 1));
+  }, [project.id, versionCount]);
+
+  // Ajout de version (créateur)
+  const [versionDialogOpen, setVersionDialogOpen] = useState(false);
+  const [versionLabel, setVersionLabel] = useState("");
+  const [versionFile, setVersionFile] = useState<File | null>(null);
+  const [addingVersion, setAddingVersion] = useState(false);
+  const [versionError, setVersionError] = useState("");
+  const openVersionDialog = () => {
+    setVersionLabel(`V${versionCount + 1} · `);
+    setVersionFile(null);
+    setVersionError("");
+    setVersionDialogOpen(true);
+  };
+  const closeVersionDialog = useCallback(() => setVersionDialogOpen(false), []);
+  const submitVersion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAddVersion || !versionFile) {
+      setVersionError("Choisissez un fichier audio.");
+      return;
+    }
+    const label = versionLabel.trim().replace(/·\s*$/, "").trim() || `V${versionCount + 1}`;
+    setAddingVersion(true);
+    setVersionError("");
+    try {
+      await onAddVersion(label, versionFile);
+      setVersionDialogOpen(false);
+      setAnnounce(`Version ${label} ajoutée.`);
+    } catch (err) {
+      setVersionError(err instanceof Error ? err.message : "L'ajout de la version a échoué.");
+    } finally {
+      setAddingVersion(false);
+    }
+  };
+
+  // Master de livraison (créateur)
+  const hasMaster = project.has_master !== false;
+  const [uploadingMaster, setUploadingMaster] = useState(false);
+  const [masterError, setMasterError] = useState("");
+  const handleMasterFile = async (file: File | undefined) => {
+    if (!file || !onUploadMaster) return;
+    setUploadingMaster(true);
+    setMasterError("");
+    try {
+      await onUploadMaster(file);
+      setAnnounce("Master déposé.");
+    } catch (err) {
+      setMasterError(err instanceof Error ? err.message : "L'envoi du master a échoué.");
+    } finally {
+      setUploadingMaster(false);
+    }
+  };
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -498,12 +572,20 @@ export default function StudioPlayer({
     .sort((a, b) => a.timestamp_sec - b.timestamp_sec);
   const noteTime = draftTime ?? currentTime;
 
+  const latestVersion = project.versions[project.versions.length - 1];
+  const newestVersion =
+    project.versions.length > 1 &&
+    latestVersion?.created_at &&
+    Date.now() - new Date(latestVersion.created_at).getTime() < 7 * 24 * 3600 * 1000
+      ? latestVersion
+      : null;
+
   // Parcours client en 3 étapes (la 3e seulement si le coffret est payant)
   const clientSteps = [
     { done: hasListened, title: "Écoutez", text: "Lancez la lecture, changez de version pour comparer." },
     { done: clientNoteSent, title: "Notez un moment", text: "Touchez la forme d’onde à l’endroit voulu, puis écrivez votre retour." },
     ...(project.price_cents > 0
-      ? [{ done: !isLocked, title: "Réglez et téléchargez", text: "Le master WAV sans bip se débloque dès le paiement." }]
+      ? [{ done: !isLocked, title: "Réglez et téléchargez", text: "Le fichier final sans bip se débloque dès le paiement." }]
       : []),
   ];
 
@@ -546,6 +628,28 @@ export default function StudioPlayer({
         </ol>
       )}
 
+      {/* Nouvelle version (client) : la plus récente, ajoutée il y a moins de 7 jours */}
+      {mode === "client" && newestVersion && (
+        <div className="flex flex-wrap items-center gap-3 p-4 rounded-2xl bg-white border border-stone shadow-card">
+          <span className="w-10 h-10 shrink-0 rounded-xl bg-orange-50 border border-orange-200 grid place-items-center" aria-hidden="true">
+            <Sparkles className="w-5 h-5 text-vermilionDeep" />
+          </span>
+          <p className="flex-1 min-w-[12rem] text-sm text-ink">
+            <span className="block font-semibold">Nouvelle version disponible : {newestVersion.label}</span>
+            <span className="text-muted">Ajoutée le {formatDay(newestVersion.created_at)}.</span>
+          </p>
+          {activeVersionIndex !== project.versions.length - 1 && (
+            <button
+              type="button"
+              onClick={() => handleSwitchVersion(project.versions.length - 1)}
+              className="min-h-[44px] px-4 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black"
+            >
+              Écouter cette version
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Lecteur */}
       <section aria-labelledby="track-title" className="bg-white border border-stone rounded-3xl p-4 sm:p-7 shadow-card">
         <div className="flex flex-wrap items-center gap-2">
@@ -568,21 +672,32 @@ export default function StudioPlayer({
           {project.title}
         </h1>
 
-        {project.versions.length > 1 && (
+        {(project.versions.length > 1 || (mode === "creator" && onAddVersion)) && (
           <div className="mt-4">
             <span id="versions-label" className="block text-sm font-semibold text-ink mb-1.5">Version</span>
-            <div role="group" aria-labelledby="versions-label" className="flex max-w-full overflow-x-auto bg-alabaster p-1 rounded-xl border border-stone w-fit">
-              {project.versions.map((ver, idx) => (
+            <div className="flex flex-wrap items-center gap-2">
+              <div role="group" aria-labelledby="versions-label" className="flex max-w-full overflow-x-auto bg-alabaster p-1 rounded-xl border border-stone w-fit">
+                {project.versions.map((ver, idx) => (
+                  <button
+                    key={ver.id || ver.label}
+                    type="button"
+                    aria-pressed={idx === activeVersionIndex}
+                    onClick={() => handleSwitchVersion(idx)}
+                    className={`${segBtn(idx === activeVersionIndex)} whitespace-nowrap`}
+                  >
+                    {ver.label}
+                  </button>
+                ))}
+              </div>
+              {mode === "creator" && onAddVersion && (
                 <button
-                  key={ver.id || ver.label}
                   type="button"
-                  aria-pressed={idx === activeVersionIndex}
-                  onClick={() => handleSwitchVersion(idx)}
-                  className={`${segBtn(idx === activeVersionIndex)} whitespace-nowrap`}
+                  onClick={openVersionDialog}
+                  className="inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl border border-dashed border-stoneStrong text-sm font-semibold text-ink hover:bg-alabaster transition"
                 >
-                  {ver.label}
+                  <Plus className="w-4 h-4" aria-hidden="true" /> Ajouter une version
                 </button>
-              ))}
+              )}
             </div>
           </div>
         )}
@@ -927,7 +1042,7 @@ export default function StudioPlayer({
           <p className="mt-1 text-sm text-muted leading-relaxed">
             {isLocked
               ? "L’écoute et les notes sont gratuites. Le WAV 24 bits sans bip se télécharge dès le règlement."
-              : "Règlement confirmé : le bip est retiré et le master WAV 24 bits est prêt."}
+              : "Règlement confirmé : le bip est retiré et le master est prêt à télécharger."}
           </p>
 
           <p className="mt-5 text-sm text-muted">Montant</p>
@@ -935,7 +1050,12 @@ export default function StudioPlayer({
             {project.price_cents === 0 ? "Gratuit" : formatPrice(project.price_cents)}
           </p>
 
-          {isLocked ? (
+          {isLocked && !hasMaster ? (
+            <div className="mt-5 p-4 rounded-2xl bg-alabaster border border-stone">
+              <p className="text-sm font-semibold text-ink">Master final en préparation</p>
+              <p className="mt-0.5 text-sm text-muted">Le paiement s’ouvrira dès que le fichier final sera déposé.</p>
+            </div>
+          ) : isLocked ? (
             <button
               type="button"
               onClick={handlePayNow}
@@ -949,14 +1069,66 @@ export default function StudioPlayer({
             <button
               type="button"
               onClick={handleDownloadMaster}
-              disabled={downloadingMaster}
+              disabled={downloadingMaster || !hasMaster}
               className="mt-5 w-full min-h-[56px] px-4 rounded-2xl bg-emeraldDeep text-white text-base font-bold hover:bg-emerald-800 disabled:opacity-60 transition shadow-card flex items-center justify-center gap-2"
             >
               <Download className="w-5 h-5" aria-hidden="true" />
-              {downloadingMaster ? "Préparation du WAV…" : "Télécharger le master"}
+              {!hasMaster ? "Master pas encore déposé" : downloadingMaster ? "Préparation du fichier…" : "Télécharger le master"}
             </button>
           )}
-          {isLocked && <p className="mt-2 text-xs text-muted text-center">Paiement sécurisé · aucun compte requis</p>}
+          {isLocked && hasMaster && <p className="mt-2 text-xs text-muted text-center">Paiement sécurisé · aucun compte requis</p>}
+
+          {mode === "creator" && onUploadMaster && (
+            <div className="mt-6 pt-5 border-t border-stone">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-ink">Master de livraison</h3>
+                <span
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                    hasMaster ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-orange-50 text-vermilionInk border-orange-200"
+                  }`}
+                >
+                  {uploadingMaster ? "Envoi…" : hasMaster ? "Déposé" : "Manquant"}
+                </span>
+              </div>
+              {hasMaster && project.master_file_name ? (
+                <p className="mt-2 flex items-center gap-2 text-sm text-ink break-all">
+                  <FileAudio className="w-4 h-4 shrink-0 text-muted" aria-hidden="true" />
+                  {project.master_file_name}
+                  {project.master_size_bytes ? <span className="text-muted whitespace-nowrap">· {formatSize(project.master_size_bytes)}</span> : null}
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-muted leading-snug">
+                  {project.price_cents > 0
+                    ? "Le client ne pourra pas régler tant que le master n’est pas déposé."
+                    : "Déposez le fichier final que le client pourra télécharger."}
+                </p>
+              )}
+              <label
+                className={`mt-3 w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
+                  hasMaster ? "bg-white border border-stone text-ink hover:border-stoneStrong" : "bg-ink text-white hover:bg-black"
+                } ${uploadingMaster ? "opacity-50 pointer-events-none" : ""}`}
+              >
+                <Upload className="w-4 h-4" aria-hidden="true" />
+                {uploadingMaster ? "Envoi du master…" : hasMaster ? "Remplacer le master" : "Déposer le master"}
+                <input
+                  type="file"
+                  accept=".wav,.aif,.aiff,.flac,audio/wav,audio/aiff,audio/flac"
+                  className="sr-only"
+                  disabled={uploadingMaster}
+                  onChange={(e) => {
+                    handleMasterFile(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <p className="mt-1.5 text-xs text-muted">WAV, AIFF ou FLAC · livré au client après règlement</p>
+              {masterError && (
+                <p role="alert" className="mt-2 text-sm text-vermilionInk">
+                  {masterError}
+                </p>
+              )}
+            </div>
+          )}
 
           {showRegenerate && (
             <div className="mt-6 pt-5 border-t border-stone">
@@ -1007,6 +1179,77 @@ export default function StudioPlayer({
           )}
         </section>
       </div>
+
+      {mode === "creator" && onAddVersion && (
+        <Dialog
+          open={versionDialogOpen}
+          onClose={closeVersionDialog}
+          title="Ajouter une version"
+          description="Le client pourra la comparer aux précédentes, au même endroit du morceau."
+        >
+          <form onSubmit={submitVersion} className="space-y-5">
+            <div>
+              <label htmlFor="version-label" className="block text-sm font-semibold text-ink mb-1.5">
+                Nom de la version
+              </label>
+              <input
+                id="version-label"
+                type="text"
+                required
+                maxLength={60}
+                value={versionLabel}
+                onChange={(e) => setVersionLabel(e.target.value)}
+                aria-describedby="version-label-hint"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong"
+              />
+              <p id="version-label-hint" className="mt-1 text-sm text-muted">
+                Ex : « V{versionCount + 1} · Voix remontée » : dites au client ce qui a changé.
+              </p>
+            </div>
+            <div>
+              <span id="version-file-label" className="block text-sm font-semibold text-ink mb-1.5">
+                Fichier audio
+              </span>
+              <label
+                className={`flex flex-col items-center justify-center gap-1 p-6 rounded-2xl border-2 border-dashed cursor-pointer text-center transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
+                  versionFile ? "border-emerald-300 bg-emerald-50" : "border-stoneStrong/60 bg-alabaster hover:border-stoneStrong"
+                }`}
+              >
+                <Upload className="w-6 h-6 text-vermilionDeep" aria-hidden="true" />
+                <span className="text-base font-semibold text-ink break-all">{versionFile ? versionFile.name : "Choisir un fichier"}</span>
+                <span className="text-sm text-muted">{versionFile ? formatSize(versionFile.size) : "WAV ou MP3"}</span>
+                <input
+                  type="file"
+                  accept=".wav,.mp3,audio/wav,audio/mpeg"
+                  aria-labelledby="version-file-label"
+                  className="sr-only"
+                  onChange={(e) => setVersionFile(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+            {project.watermark_enabled && project.price_cents > 0 && (
+              <p className="text-sm text-muted">L’écoute protégée (bip toutes les {project.watermark_interval_sec} s) sera créée automatiquement.</p>
+            )}
+            {versionError && (
+              <p role="alert" className="text-sm text-vermilionInk bg-orange-50 border border-orange-200 rounded-xl px-3.5 py-3">
+                {versionError}
+              </p>
+            )}
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <button type="button" onClick={closeVersionDialog} className="min-h-[48px] px-5 rounded-xl border border-stone text-sm font-semibold text-ink">
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={addingVersion}
+                className="min-h-[48px] px-6 rounded-xl bg-vermilionDeep text-white text-sm font-bold hover:bg-vermilionInk disabled:opacity-60"
+              >
+                {addingVersion ? "Ajout en cours…" : "Ajouter la version"}
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
     </div>
   );
 }

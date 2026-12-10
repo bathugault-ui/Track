@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { decodeAudio, encodeMp3, UnsupportedAudioError } from "@/lib/server/audioCodec";
 import { applyWatermark } from "@/lib/watermark";
+import { isOwnedPath } from "@/lib/server/storagePaths";
 
 export const runtime = "nodejs";
 export const maxDuration = 60; // secondes : un mix de 5 min se traite en quelques secondes
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
     | { id: string; user_id: string; watermark_enabled: boolean; watermark_interval_sec: number }
     | undefined;
 
-  if (!version || !project || project.user_id !== user.id) {
+  if (!version || !project || project.user_id !== user.id || !isOwnedPath(version.file_path, user.id)) {
     return NextResponse.json({ error: "Version introuvable" }, { status: 404 });
   }
 

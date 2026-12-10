@@ -31,6 +31,7 @@ export interface ProjectVersion {
   duration_seconds: number;
   lufs_integrated: number;
   peaks: number[];
+  created_at?: string;
 }
 
 export interface TrackProject {
@@ -44,6 +45,11 @@ export interface TrackProject {
   is_paid: boolean;
   watermark_enabled: boolean;
   watermark_interval_sec: number;
+  /** Le master de livraison est déposé (seul champ connu du client). */
+  has_master?: boolean;
+  /** Créateur uniquement : nom et taille du master déposé. */
+  master_file_name?: string | null;
+  master_size_bytes?: number | null;
   versions: ProjectVersion[];
   comments: TrackComment[];
 }

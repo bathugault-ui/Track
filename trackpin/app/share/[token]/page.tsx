@@ -79,6 +79,7 @@ export default function ShareClientPage() {
         is_paid: false,
         watermark_enabled: true,
         watermark_interval_sec: 15,
+        has_master: true,
         versions: [
           {
             id: "v1",

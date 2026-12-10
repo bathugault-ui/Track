@@ -57,6 +57,12 @@ create table if not exists public.projects (
   created_at timestamptz default now()
 );
 
+-- Master de livraison : UN fichier par projet (WAV 24 bits), dans le bucket privé locked-masters.
+-- Tant qu'il manque, le paiement est refusé (/api/checkout) : on n'encaisse jamais sans master prêt.
+alter table public.projects add column if not exists master_file_path text;
+alter table public.projects add column if not exists master_file_name text;
+alter table public.projects add column if not exists master_size_bytes bigint;
+
 -- Intervalle du bip anti-rip modifiable par le créateur (bouton « Régénérer l'écoute protégée »)
 alter table public.projects drop constraint if exists projects_watermark_interval_check;
 alter table public.projects add constraint projects_watermark_interval_check
@@ -221,6 +227,7 @@ as $$
     'is_paid', p.is_paid,
     'watermark_enabled', p.watermark_enabled,
     'watermark_interval_sec', p.watermark_interval_sec,
+    'has_master', p.master_file_path is not null,
     'versions', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', v.id,
@@ -230,7 +237,8 @@ as $$
         'preview_status', v.preview_status,
         'duration_seconds', v.duration_seconds,
         'lufs_integrated', v.lufs_integrated,
-        'peaks', v.peaks
+        'peaks', v.peaks,
+        'created_at', v.created_at
       ) order by v.created_at)
       from public.project_versions v where v.project_id = p.id
     ), '[]'::jsonb),
@@ -349,6 +357,34 @@ drop policy if exists "Upload locked-masters par utilisateur connecté" on stora
 create policy "Upload locked-masters par utilisateur connecté"
   on storage.objects for insert
   with check (
+    bucket_id = 'locked-masters'
+    and auth.role() = 'authenticated'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- Le créateur peut remplacer ses fichiers (ancien master, version supprimée) dans son propre dossier
+drop policy if exists "Suppression audio-originals par le créateur" on storage.objects;
+create policy "Suppression audio-originals par le créateur"
+  on storage.objects for delete
+  using (
+    bucket_id = 'audio-originals'
+    and auth.role() = 'authenticated'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Lecture locked-masters par le créateur" on storage.objects;
+create policy "Lecture locked-masters par le créateur"
+  on storage.objects for select
+  using (
+    bucket_id = 'locked-masters'
+    and auth.role() = 'authenticated'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Suppression locked-masters par le créateur" on storage.objects;
+create policy "Suppression locked-masters par le créateur"
+  on storage.objects for delete
+  using (
     bucket_id = 'locked-masters'
     and auth.role() = 'authenticated'
     and (storage.foldername(name))[1] = auth.uid()::text

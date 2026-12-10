@@ -23,6 +23,9 @@ import {
   generateDeterministicPeaks,
 } from "@/lib/audioUtils";
 
+/** Nom de fichier sûr pour Supabase Storage. */
+const safeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
+
 const INITIAL_DEMO_PROJECT: TrackProject = {
   id: "demo-project-1",
   title: "Nuit Blanche — Mix Master V2 (Démo Studio)",
@@ -33,12 +36,16 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
   is_paid: false,
   watermark_enabled: true,
   watermark_interval_sec: 15,
+  has_master: true,
+  master_file_name: "Nuit_Blanche_MASTER_24bit.wav",
+  master_size_bytes: 61_865_984,
   versions: [
     {
       id: "v1",
       project_id: "demo-project-1",
       label: "V1 · Mix Brut",
       file_path: "demo_v1.wav",
+      created_at: "2026-12-02T10:00:00Z",
       duration_seconds: 12,
       lufs_integrated: -16.2,
       peaks: generateDeterministicPeaks("nuit-blanche-v1", 130),
@@ -48,6 +55,7 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
       project_id: "demo-project-1",
       label: "V2 · Master Final",
       file_path: "demo_v2.wav",
+      created_at: "2026-12-09T16:30:00Z",
       duration_seconds: 12,
       lufs_integrated: -13.8,
       peaks: generateDeterministicPeaks("nuit-blanche-v2", 130),
@@ -138,6 +146,7 @@ export default function DashboardPage() {
       duration_seconds: Number(v.duration_seconds || 0),
       lufs_integrated: Number(v.lufs_integrated || -14),
       peaks: Array.isArray(v.peaks) ? (v.peaks as number[]) : [],
+      created_at: v.created_at ? String(v.created_at) : undefined,
     };
   };
 
@@ -177,9 +186,13 @@ export default function DashboardPage() {
         is_paid: r.is_paid,
         watermark_enabled: r.watermark_enabled,
         watermark_interval_sec: r.watermark_interval_sec,
-        versions: await Promise.all(
-          ((r.project_versions || []) as Record<string, unknown>[]).map(mapOwnerVersion)
-        ),
+        has_master: Boolean(r.master_file_path),
+        master_file_name: r.master_file_name,
+        master_size_bytes: r.master_size_bytes,
+        // Versions dans l'ordre d'ajout : V1, V2, V3…
+        versions: (
+          await Promise.all(((r.project_versions || []) as Record<string, unknown>[]).map(mapOwnerVersion))
+        ).sort((a, b) => (a.created_at || "").localeCompare(b.created_at || "")),
         comments: (r.comments || []) as TrackComment[],
       })));
       setProjects(mapped);
@@ -262,7 +275,7 @@ export default function DashboardPage() {
             }
 
             // 1. L'original part dans le bucket PRIVÉ (jamais accessible directement au client)
-            const safeName = newFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+            const safeName = safeFileName(newFile.name);
             const filePath = `${userId}/${created.id}/${Date.now()}_${safeName}`;
             setCreateStep("Envoi du fichier original…");
             const { error: uploadError } = await supabase.storage
@@ -322,6 +335,7 @@ export default function DashboardPage() {
         is_paid: false,
         watermark_enabled: newPriceEur > 0,
         watermark_interval_sec: 15,
+        has_master: false,
         versions: [
           {
             id: `v-${Date.now()}`,
@@ -400,6 +414,126 @@ export default function DashboardPage() {
           : p
       )
     );
+  };
+
+  const isRealProject = (p: TrackProject) =>
+    Boolean(isSupabaseConfigured && supabase && !p.id.startsWith("demo") && !p.id.startsWith("local"));
+
+  const currentUserId = async () => {
+    const { data } = await supabase!.auth.getUser();
+    if (!data.user) throw new Error("Session expirée : reconnectez-vous.");
+    return data.user.id;
+  };
+
+  // Nouvelle version (V2, V3…) : original privé + écoute protégée générée par le serveur
+  const handleAddVersion = async (label: string, file: File) => {
+    const project = activeProject;
+    if (!/\.(wav|mp3)$/i.test(file.name)) {
+      throw new Error("Format non pris en charge : importez un fichier WAV ou MP3.");
+    }
+    const extracted = await extractPeaksFromFile(file, 130);
+    const watermark = project.watermark_enabled && project.price_cents > 0;
+
+    if (!isRealProject(project)) {
+      const version: ProjectVersion = {
+        id: `v-${Date.now()}`,
+        project_id: project.id,
+        label,
+        file_path: file.name,
+        audio_url: URL.createObjectURL(file),
+        preview_url: watermark
+          ? URL.createObjectURL(createWatermarkedWavBlob(extracted.audio, project.watermark_interval_sec))
+          : undefined,
+        duration_seconds: extracted.duration,
+        lufs_integrated: -14,
+        peaks: extracted.peaks,
+        created_at: new Date().toISOString(),
+      };
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, versions: [...p.versions, version] } : p)));
+      setStatusMessage(`Version « ${label} » ajoutée.`);
+      return;
+    }
+
+    const userId = await currentUserId();
+    const filePath = `${userId}/${project.id}/${Date.now()}_${safeFileName(file.name)}`;
+    const { error: uploadError } = await supabase!.storage
+      .from("audio-originals")
+      .upload(filePath, file, { contentType: file.type || undefined });
+    if (uploadError) throw new Error(`Échec de l'envoi : ${uploadError.message}`);
+
+    const { data: version, error } = await supabase!
+      .from("project_versions")
+      .insert({
+        project_id: project.id,
+        label,
+        file_path: filePath,
+        duration_seconds: extracted.duration,
+        peaks: extracted.peaks,
+        preview_status: watermark ? "pending" : "none",
+      })
+      .select("id")
+      .single();
+    if (error || !version) {
+      await supabase!.storage.from("audio-originals").remove([filePath]);
+      throw new Error("Impossible d'enregistrer la version.");
+    }
+
+    const previewError = watermark ? await requestPreview(version.id) : null;
+    await loadUserProjects(userId);
+    setStatusMessage(`Version « ${label} » ajoutée.`);
+    if (previewError) {
+      throw new Error(
+        `Version ajoutée, mais l'écoute protégée a échoué : ${previewError}. Utilisez « Régénérer l'écoute protégée ».`
+      );
+    }
+  };
+
+  // Master de livraison : un seul fichier par projet, remplacé si on en dépose un nouveau
+  const handleUploadMaster = async (file: File) => {
+    const project = activeProject;
+    if (!/\.(wav|aif|aiff|flac)$/i.test(file.name)) {
+      throw new Error("Le master doit être un fichier WAV, AIFF ou FLAC.");
+    }
+
+    if (!isRealProject(project)) {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === project.id ? { ...p, has_master: true, master_file_name: file.name, master_size_bytes: file.size } : p
+        )
+      );
+      setStatusMessage("Master déposé.");
+      return;
+    }
+
+    const userId = await currentUserId();
+    const masterPath = `${userId}/${project.id}/master_${Date.now()}_${safeFileName(file.name)}`;
+    const { error: uploadError } = await supabase!.storage
+      .from("locked-masters")
+      .upload(masterPath, file, { contentType: file.type || undefined });
+    if (uploadError) throw new Error(`Échec de l'envoi du master : ${uploadError.message}`);
+
+    const { data: previous } = await supabase!
+      .from("projects")
+      .select("master_file_path")
+      .eq("id", project.id)
+      .single();
+
+    const { error } = await supabase!
+      .from("projects")
+      .update({ master_file_path: masterPath, master_file_name: file.name, master_size_bytes: file.size })
+      .eq("id", project.id);
+    if (error) {
+      await supabase!.storage.from("locked-masters").remove([masterPath]);
+      throw new Error("Impossible d'enregistrer le master.");
+    }
+
+    // L'ancien master n'est plus utile
+    if (previous?.master_file_path && previous.master_file_path !== masterPath) {
+      await supabase!.storage.from("locked-masters").remove([previous.master_file_path]);
+    }
+
+    await loadUserProjects(userId);
+    setStatusMessage("Master déposé.");
   };
 
   const handleRegeneratePreview = async (intervalSec: number) => {
@@ -700,6 +834,8 @@ export default function DashboardPage() {
           onToggleResolve={handleToggleResolve}
           onUnlockPayment={handleUnlockPayment}
           onRegeneratePreview={handleRegeneratePreview}
+          onAddVersion={handleAddVersion}
+          onUploadMaster={handleUploadMaster}
         />
 
         {userEmail && supabase && (
