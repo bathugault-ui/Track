@@ -1,5 +1,6 @@
 "use client";
 
+import InstallApp from "@/components/InstallApp";
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
@@ -210,6 +211,8 @@ export default function CreatorDashboard({
           </button>
         </section>
       )}
+
+      <InstallApp />
 
       {/* Chiffres clés */}
       <section aria-label="Chiffres clés">
