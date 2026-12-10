@@ -41,6 +41,9 @@ const config: Config = {
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
         mono: ["var(--font-mono)", "monospace"],
+        // Page d'accueil : titres condensés en capitales et texte d'accompagnement à empattements
+        display: ["var(--font-display)", "Impact", "Arial Narrow", "sans-serif"],
+        serif: ["var(--font-serif)", "Georgia", "serif"],
       },
     },
   },
