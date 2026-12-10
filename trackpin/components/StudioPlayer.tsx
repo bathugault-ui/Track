@@ -646,11 +646,19 @@ export default function StudioPlayer({
     }
   };
 
+  const [payError, setPayError] = useState("");
   const handlePayNow = async () => {
     if (!onUnlockPayment) return;
+    setPayError("");
     setProcessingPay(true);
     try {
       await onUnlockPayment();
+    } catch (err) {
+      setPayError(
+        err instanceof Error && err.message !== "Failed to fetch" && err.message !== "Load failed"
+          ? err.message
+          : "Connexion impossible. Vérifiez votre réseau puis réessayez."
+      );
     } finally {
       setProcessingPay(false);
     }
@@ -1642,6 +1650,7 @@ export default function StudioPlayer({
               quelques minutes.
             </p>
           ) : isLocked ? (
+            <>
             <button
               type="button"
               onClick={handlePayNow}
@@ -1649,8 +1658,14 @@ export default function StudioPlayer({
               className="mt-4 w-full min-h-[52px] px-4 rounded-full bg-brandStrong text-white text-base font-bold hover:bg-brandStrong/90 active:scale-[0.99] disabled:opacity-60 transition flex items-center justify-center gap-2"
             >
               <Lock className="w-5 h-5" aria-hidden="true" />
-              {processingPay ? "Paiement sécurisé…" : `Régler ${formatPrice(project.price_cents)}`}
+              {processingPay ? "Ouverture du paiement sécurisé…" : `Régler ${formatPrice(project.price_cents)}`}
             </button>
+            {payError && (
+              <p role="alert" className="mt-2 text-sm text-vermilionInk">
+                {payError}
+              </p>
+            )}
+            </>
           ) : (
             <button
               type="button"

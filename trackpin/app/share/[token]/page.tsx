@@ -421,8 +421,8 @@ export default function ShareClientPage() {
       return;
     }
     if (!res.ok || !data.unlocked) {
-      alert(data.error || "Le paiement n'a pas pu démarrer.");
-      return;
+      // Affichée sous le bouton « Régler » (une alerte du navigateur peut être bloquée dans les applis)
+      throw new Error(data.error || "Le paiement n'a pas pu démarrer. Réessayez dans un instant.");
     }
     if (data.demo) {
       setProject({ ...project, is_paid: true });

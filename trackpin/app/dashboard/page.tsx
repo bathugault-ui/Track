@@ -1464,8 +1464,7 @@ export default function DashboardPage() {
       return;
     }
     if (!res.ok || !data.unlocked) {
-      alert(data.error || "Le paiement n'a pas pu démarrer.");
-      return;
+      throw new Error(data.error || "Le paiement n'a pas pu démarrer. Réessayez dans un instant.");
     }
     if (data.demo || activeProject.id.startsWith("demo") || activeProject.id.startsWith("local")) {
       setProjects((prev) =>
