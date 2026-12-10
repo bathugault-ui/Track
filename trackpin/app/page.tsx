@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import ThemeToggle from "@/components/ThemeToggle";
+import { ROUTES } from "@/lib/routes";
 import {
   ArrowRight,
   BadgeCheck,
@@ -33,8 +34,8 @@ export const metadata: Metadata = {
 };
 
 /* Liens d'action : un seul endroit à modifier */
-const SIGNUP_HREF = "/studio";
-const LOGIN_HREF = "/studio?connexion";
+const SIGNUP_HREF = ROUTES.signup;
+const LOGIN_HREF = ROUTES.login;
 const DEMO_CLIENT_HREF = "/share/demo";
 
 const WAVE = [

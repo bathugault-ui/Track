@@ -35,13 +35,23 @@ npm install
 ```bash
 npm run dev
 ```
-Ouvrez [http://localhost:3000](http://localhost:3000) (page d'accueil publique) ; l'application du créateur est sur `/studio`, la page client sur `/share/<lien>` et la démo client sur `/share/demo`.
+Ouvrez [http://localhost:3000](http://localhost:3000). Les adresses :
+
+| Adresse | Rôle |
+| --- | --- |
+| `/` | Vitrine publique (page d'accueil) |
+| `/inscription` | Création du studio |
+| `/connexion` | Connexion (et nouveau mot de passe via `?reinitialisation`) |
+| `/dashboard` | Tableau de bord du créateur, réservé aux comptes connectés : sans session, redirection vers `/connexion?suite=…`, puis retour automatique après connexion |
+| `/share/<lien>` | Page d'écoute du client (`/share/demo` pour la démo) |
+
+L'ancienne adresse `/studio` redirige vers `/dashboard`. Sans Supabase configuré (Mode Démo), `/dashboard` s'ouvre directement sur des projets d'exemple.
 
 ### 4. Mettre en ligne (Supabase + Vercel + Lemon Squeezy)
 
 **Supabase**
 1. *SQL Editor* : collez `supabase/schema.sql` puis **Run** (relançable sans risque).
-2. *Authentication › URL Configuration* : **Site URL** = votre adresse Vercel, et ajoutez-la dans *Redirect URLs*.
+2. *Authentication › URL Configuration* : **Site URL** = votre adresse Vercel, et ajoutez `https://votre-adresse/**` dans *Redirect URLs* (les e-mails de confirmation renvoient vers `/dashboard`, ceux de mot de passe oublié vers `/connexion?reinitialisation`).
 
 **Vercel**
 1. *Add New › Project*, importez le dépôt GitHub.

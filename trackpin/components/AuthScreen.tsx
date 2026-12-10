@@ -5,12 +5,16 @@ import Link from "next/link";
 import { CheckCircle2, Disc3, Eye, EyeOff, Info, MailCheck } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import { supabase } from "@/lib/supabase";
+import { ROUTES } from "@/lib/routes";
 
-type Mode = "signup" | "login" | "forgot" | "recovery";
+export type AuthMode = "signup" | "login" | "forgot" | "recovery";
+type Mode = AuthMode;
 
 interface AuthScreenProps {
   /** Pas de base configurée : le formulaire ouvre le studio de démonstration. */
   demo: boolean;
+  /** Écran ouvert au départ : /inscription → "signup", /connexion → "login". */
+  initialMode?: "signup" | "login";
   /** Arrivée par le lien « mot de passe oublié » reçu par e-mail. */
   recovery?: boolean;
   onSignedIn: (user: { id: string; email: string | null }) => void;
@@ -18,7 +22,10 @@ interface AuthScreenProps {
   onRecoveryDone?: () => void;
 }
 
-const studioUrl = () => `${window.location.origin}/studio`;
+/** Lien de confirmation d'inscription : ouvre directement le tableau de bord. */
+const dashboardUrl = () => `${window.location.origin}${ROUTES.dashboard}`;
+/** Lien « mot de passe oublié » : revient sur la connexion pour choisir le nouveau mot de passe. */
+const resetUrl = () => `${window.location.origin}${ROUTES.login}?reinitialisation`;
 
 /** Messages Supabase traduits en consignes claires. */
 function explain(message: string) {
@@ -29,8 +36,8 @@ function explain(message: string) {
   return "Une erreur est survenue. Réessayez dans un instant.";
 }
 
-export default function AuthScreen({ demo, recovery, onSignedIn, onDemoEnter, onRecoveryDone }: AuthScreenProps) {
-  const [mode, setMode] = useState<Mode>(recovery ? "recovery" : "signup");
+export default function AuthScreen({ demo, initialMode = "signup", recovery, onSignedIn, onDemoEnter, onRecoveryDone }: AuthScreenProps) {
+  const [mode, setMode] = useState<Mode>(recovery ? "recovery" : initialMode);
   const [studioName, setStudioName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -40,11 +47,8 @@ export default function AuthScreen({ demo, recovery, onSignedIn, onDemoEnter, on
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
   const [sent, setSent] = useState<"" | "signup" | "reset" | "resend">("");
 
-  // /studio?connexion (lien « Se connecter » de l'accueil) ouvre directement la connexion
   useEffect(() => {
-    if (recovery) return setMode("recovery");
-    const w = window as unknown as { __tpAuthMode?: string };
-    if (new URLSearchParams(window.location.search).has("connexion") || w.__tpAuthMode === "login") setMode("login");
+    if (recovery) setMode("recovery");
   }, [recovery]);
 
   const switchMode = (m: Mode) => {
@@ -81,7 +85,7 @@ export default function AuthScreen({ demo, recovery, onSignedIn, onDemoEnter, on
         const { data, error: err } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: studioUrl(), data: { studio_name: studioName.trim() || null } },
+          options: { emailRedirectTo: dashboardUrl(), data: { studio_name: studioName.trim() || null } },
         });
         if (err) return setError(explain(err.message));
         // Supabase répond ainsi quand l'adresse a déjà un compte
@@ -103,7 +107,7 @@ export default function AuthScreen({ demo, recovery, onSignedIn, onDemoEnter, on
         }
         if (data.user) onSignedIn({ id: data.user.id, email: data.user.email ?? null });
       } else if (mode === "forgot") {
-        const { error: err } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: studioUrl() });
+        const { error: err } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: resetUrl() });
         if (err) return setError(explain(err.message));
         setSent("reset");
       } else if (mode === "recovery") {
@@ -120,7 +124,7 @@ export default function AuthScreen({ demo, recovery, onSignedIn, onDemoEnter, on
   const resendConfirmation = async () => {
     if (!supabase || !email) return;
     setBusy(true);
-    const { error: err } = await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: studioUrl() } });
+    const { error: err } = await supabase.auth.resend({ type: "signup", email, options: { emailRedirectTo: dashboardUrl() } });
     setBusy(false);
     if (err) setError(explain(err.message));
     else {

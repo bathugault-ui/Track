@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { DEMO_STUDIO_KEY, ROUTES, loginUrl } from "@/lib/routes";
 import {
   Disc3,
   Plus,
@@ -16,7 +18,6 @@ import {
 import StudioPlayer from "@/components/StudioPlayer";
 import ThemeToggle from "@/components/ThemeToggle";
 import CreatorDashboard from "@/components/CreatorDashboard";
-import AuthScreen from "@/components/AuthScreen";
 import StudioSettings, { type StudioSavePayload } from "@/components/StudioSettings";
 import { StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
@@ -224,10 +225,9 @@ const OTHER_DEMO_PROJECTS: TrackProject[] = [
 
 export default function DashboardPage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
-  // Connexion : en démo (pas de base), le formulaire ouvre le studio d'essai
+  const router = useRouter();
+  // Accès réservé aux créateurs connectés ; en Mode Démo (pas de base), le studio d'essai s'ouvre directement
   const [authChecked, setAuthChecked] = useState(!isSupabaseConfigured);
-  const [demoEntered, setDemoEntered] = useState(false);
-  const [recovery, setRecovery] = useState(false);
   const signedInUserRef = useRef<string | null>(null);
 
   const [projects, setProjects] = useState<TrackProject[]>(
@@ -290,34 +290,45 @@ export default function DashboardPage() {
     loadStudio(user.id, user.email);
   };
 
+  const signingOutRef = useRef(false);
   const handleSignOut = async () => {
+    signingOutRef.current = true;
     await supabase?.auth.signOut();
     signedInUserRef.current = null;
     setUserEmail(null);
     setProjects([]);
-    setView("dashboard");
+    router.replace(ROUTES.home);
   };
 
-  const handleDemoEnter = (studioName: string) => {
-    if (studioName) setStudio((prev) => ({ ...prev, name: studioName, tagline: null, logo_url: null }));
-    setDemoEntered(true);
-    window.scrollTo({ top: 0 });
-  };
+  // Mode Démo : nom de studio choisi sur l'écran d'inscription
+  useEffect(() => {
+    if (isSupabaseConfigured) return;
+    try {
+      const name = sessionStorage.getItem(DEMO_STUDIO_KEY);
+      if (name) setStudio((prev) => ({ ...prev, name, tagline: null, logo_url: null }));
+    } catch {
+      /* stockage indisponible : nom de démonstration par défaut */
+    }
+  }, []);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
+    // Pas connecté : direction la page de connexion, qui ramènera ici
+    const toLogin = () => router.replace(loginUrl(window.location.pathname + window.location.search));
 
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session?.user) handleSignedIn({ id: data.session.user.id, email: data.session.user.email ?? null });
-      setAuthChecked(true);
+      if (data.session?.user) {
+        handleSignedIn({ id: data.session.user.id, email: data.session.user.email ?? null });
+        setAuthChecked(true);
+      } else toLogin();
     });
-    // Lien de confirmation, de connexion ou « mot de passe oublié » ouvert depuis l'e-mail
+    // Lien de confirmation ouvert depuis l'e-mail, ou déconnexion depuis un autre onglet
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY") setRecovery(true);
-      else if (event === "SIGNED_IN" && session?.user) handleSignedIn({ id: session.user.id, email: session.user.email ?? null });
+      if (event === "SIGNED_IN" && session?.user) handleSignedIn({ id: session.user.id, email: session.user.email ?? null });
       else if (event === "SIGNED_OUT") {
         signedInUserRef.current = null;
         setUserEmail(null);
+        if (!signingOutRef.current) toLogin();
       }
     });
     return () => sub.subscription.unsubscribe();
@@ -937,23 +948,11 @@ export default function DashboardPage() {
       ? "Gratuit"
       : new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(cents / 100);
 
-  if (!authChecked) {
+  if (!authChecked || (isSupabaseConfigured && !userEmail)) {
     return (
       <div className="min-h-screen grid place-items-center" role="status">
         <p className="text-base text-muted">Chargement de votre studio…</p>
       </div>
-    );
-  }
-
-  if (recovery || (isSupabaseConfigured ? !userEmail : !demoEntered)) {
-    return (
-      <AuthScreen
-        demo={!isSupabaseConfigured}
-        recovery={recovery}
-        onSignedIn={handleSignedIn}
-        onDemoEnter={handleDemoEnter}
-        onRecoveryDone={() => setRecovery(false)}
-      />
     );
   }
 
