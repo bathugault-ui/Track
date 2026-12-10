@@ -54,6 +54,8 @@ export interface TrackProject {
   /** Créateur uniquement : nom et taille du master déposé. */
   master_file_name?: string | null;
   master_size_bytes?: number | null;
+  /** Créateur uniquement : date de création du projet. */
+  created_at?: string;
   /** Validation finale par le client (écrite uniquement par approve_shared_project). */
   approved_at?: string | null;
   approved_by?: string | null;

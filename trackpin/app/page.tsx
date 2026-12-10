@@ -11,8 +11,11 @@ import {
   Upload,
   LogOut,
   ShieldCheck,
+  ArrowLeft,
 } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
+import CreatorDashboard from "@/components/CreatorDashboard";
+import type { FocusTarget } from "@/lib/dashboard";
 import Dialog from "@/components/Dialog";
 import { PreviewStatus, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
@@ -29,6 +32,7 @@ const safeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
 const INITIAL_DEMO_PROJECT: TrackProject = {
   id: "demo-project-1",
   title: "Nuit Blanche — Mix Master V2 (Démo Studio)",
+  created_at: "2026-12-02T10:00:00Z",
   bpm: 124,
   share_token: "demo-studio-2026",
   price_cents: 15000,
@@ -114,13 +118,113 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
   ],
 };
 
+const demoVersion = (projectId: string, label: string, seed: string, created_at: string) => ({
+  id: `${projectId}-${seed}`,
+  project_id: projectId,
+  label,
+  file_path: `${seed}.wav`,
+  duration_seconds: 12,
+  lufs_integrated: -14,
+  peaks: generateDeterministicPeaks(seed, 130),
+  created_at,
+});
+
+const demoNote = (
+  projectId: string,
+  id: string,
+  extra: Partial<TrackComment> & Pick<TrackComment, "content" | "author_name" | "created_at">
+): TrackComment => ({
+  id,
+  project_id: projectId,
+  version_label: "V1 · Mix",
+  author_role: "client",
+  timestamp_sec: 4,
+  category: "mix",
+  resolved: false,
+  ...extra,
+});
+
+// Projets de démonstration supplémentaires : un exemple par étape du tableau de bord
+const OTHER_DEMO_PROJECTS: TrackProject[] = [
+  {
+    id: "demo-project-2",
+    title: "Pluie d’été — Single",
+    created_at: "2026-12-08T09:00:00Z",
+    bpm: 96,
+    share_token: "demo-pluie-2026",
+    price_cents: 20000,
+    currency: "eur",
+    is_paid: false,
+    watermark_enabled: true,
+    watermark_interval_sec: 15,
+    has_master: false,
+    versions: [demoVersion("demo-project-2", "V1 · Mix", "pluie-v1", "2026-12-08T09:00:00Z")],
+    comments: [
+      demoNote("demo-project-2", "p2-c1", { author_name: "Inès", content: "La caisse claire est un peu forte au refrain.", timestamp_sec: 5.1, created_at: "2026-12-09T11:00:00Z" }),
+      demoNote("demo-project-2", "p2-c2", { author_name: "Inès", category: "vocal", content: "On peut ajouter de la reverb sur la voix lead ?", timestamp_sec: 8.4, created_at: "2026-12-09T11:04:00Z" }),
+      demoNote("demo-project-2", "p2-c3", { author_name: "Inès", category: "arrangement", content: "Couper la guitare sur le dernier temps.", timestamp_sec: 10.2, created_at: "2026-12-09T11:06:00Z" }),
+      demoNote("demo-project-2", "p2-c3-r1", { author_name: "Ingé Son", author_role: "creator", content: "Je teste les deux options dans la V2.", parent_id: "p2-c3", timestamp_sec: 10.2, created_at: "2026-12-09T15:00:00Z" }),
+    ],
+  },
+  {
+    id: "demo-project-3",
+    title: "Sable Rouge — Mix final",
+    created_at: "2026-11-20T09:00:00Z",
+    bpm: 110,
+    share_token: "demo-sable-2026",
+    price_cents: 9000,
+    currency: "eur",
+    is_paid: false,
+    watermark_enabled: true,
+    watermark_interval_sec: 15,
+    has_master: true,
+    master_file_name: "Sable_Rouge_MASTER.wav",
+    master_size_bytes: 41_200_000,
+    approved_at: "2026-12-05T18:20:00Z",
+    approved_by: "Karim",
+    approved_version: "V2 · Final",
+    versions: [
+      demoVersion("demo-project-3", "V1 · Mix", "sable-v1", "2026-11-20T09:00:00Z"),
+      demoVersion("demo-project-3", "V2 · Final", "sable-v2", "2026-12-03T09:00:00Z"),
+    ],
+    comments: [
+      demoNote("demo-project-3", "p3-c1", { author_name: "Karim", content: "Basse un peu plus présente stp.", resolved: true, fixed_in_version: "V2 · Final", created_at: "2026-11-22T10:00:00Z" }),
+    ],
+  },
+  {
+    id: "demo-project-4",
+    title: "Horizon — EP (4 titres)",
+    created_at: "2026-11-02T09:00:00Z",
+    bpm: 128,
+    share_token: "demo-horizon-2026",
+    price_cents: 32000,
+    currency: "eur",
+    is_paid: true,
+    watermark_enabled: true,
+    watermark_interval_sec: 15,
+    has_master: true,
+    master_file_name: "Horizon_EP_MASTER.wav",
+    master_size_bytes: 48_900_000,
+    approved_at: "2026-11-25T14:00:00Z",
+    approved_by: "Nora",
+    approved_version: "V3 · Master",
+    versions: [
+      demoVersion("demo-project-4", "V1 · Mix", "horizon-v1", "2026-11-02T09:00:00Z"),
+      demoVersion("demo-project-4", "V2 · Rev", "horizon-v2", "2026-11-12T09:00:00Z"),
+      demoVersion("demo-project-4", "V3 · Master", "horizon-v3", "2026-11-24T09:00:00Z"),
+    ],
+    comments: [],
+  },
+];
+
 export default function DashboardPage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
   const [authMessage, setAuthMessage] = useState("");
 
-  const [projects, setProjects] = useState<TrackProject[]>([INITIAL_DEMO_PROJECT]);
+  const [projects, setProjects] = useState<TrackProject[]>([INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS]);
+  const [view, setView] = useState<"dashboard" | "project">("dashboard");
   const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_DEMO_PROJECT.id);
   const [previewRole, setPreviewRole] = useState<"creator" | "client">("creator");
   const [copiedLink, setCopiedLink] = useState(false);
@@ -137,8 +241,28 @@ export default function DashboardPage() {
   const [dragOver, setDragOver] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
 
-  const activeProject =
+  const activeProject: TrackProject | undefined =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
+
+  const openProject = (projectId: string, focus?: FocusTarget) => {
+    setSelectedProjectId(projectId);
+    setPreviewRole("creator");
+    setView("project");
+    const target = focus === "notes" ? "notes-title" : focus === "master" ? "delivery-title" : focus === "approval" ? "approval-title" : null;
+    window.setTimeout(() => {
+      const el = target ? document.getElementById(target) : null;
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      else window.scrollTo({ top: 0 });
+      (el || document.getElementById("track-title"))?.setAttribute("tabindex", "-1");
+      (el || document.getElementById("track-title"))?.focus({ preventScroll: true });
+    }, 80);
+  };
+
+  const backToDashboard = () => {
+    setView("dashboard");
+    setPreviewRole("creator");
+    window.scrollTo({ top: 0 });
+  };
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
@@ -216,6 +340,7 @@ export default function DashboardPage() {
         has_master: Boolean(r.master_file_path),
         master_file_name: r.master_file_name,
         master_size_bytes: r.master_size_bytes,
+        created_at: r.created_at,
         approved_at: r.approved_at,
         approved_by: r.approved_by,
         approved_version: r.approved_version,
@@ -228,6 +353,9 @@ export default function DashboardPage() {
       setProjects(mapped);
       // On garde le projet affiché s'il existe toujours
       setSelectedProjectId((prev) => (mapped.some((p) => p.id === prev) ? prev : mapped[0].id));
+    } else {
+      setProjects([]);
+      setView("dashboard");
     }
   };
 
@@ -360,6 +488,8 @@ export default function DashboardPage() {
             }
 
             await loadUserProjects(userId);
+            setSelectedProjectId(created.id);
+            setView("project");
             if (previewFailed) return; // la modale reste ouverte pour afficher l'erreur
             setShowNewModal(false);
             setNewTitle("");
@@ -402,6 +532,7 @@ export default function DashboardPage() {
 
       setProjects((prev) => [createdLocal, ...prev]);
       setSelectedProjectId(createdLocal.id);
+      setView("project");
       setShowNewModal(false);
       setNewTitle("");
       setNewFile(null);
@@ -710,12 +841,13 @@ export default function DashboardPage() {
     if (userData.user) await loadUserProjects(userData.user.id);
   };
 
-  const copyShareUrl = async () => {
-    const url = `${window.location.origin}/share/${activeProject.share_token}`;
+  const copyShareUrl = async (project: TrackProject | undefined = activeProject) => {
+    if (!project) return;
+    const url = `${window.location.origin}/share/${project.share_token}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
-      setStatusMessage("Lien client copié.");
+      setStatusMessage(`Lien client copié : ${project.title}.`);
       setTimeout(() => setCopiedLink(false), 2500);
     } catch {
       setStatusMessage(`Copiez ce lien : ${url}`);
@@ -756,9 +888,11 @@ export default function DashboardPage() {
           </div>
 
           <div className="ml-auto flex items-center gap-2">
+            {view === "project" && activeProject && (
+            <>
             <button
               type="button"
-              onClick={copyShareUrl}
+              onClick={() => copyShareUrl()}
               className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl bg-white border border-stone text-sm font-semibold text-ink hover:border-stoneStrong transition"
             >
               {copiedLink ? (
@@ -779,6 +913,8 @@ export default function DashboardPage() {
             >
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
             </Link>
+            </>
+            )}
             <button
               type="button"
               onClick={() => setShowNewModal(true)}
@@ -791,6 +927,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Bascule de vue, visible aussi sur téléphone */}
+          {view === "project" && (
           <div role="group" aria-label="Choisir la vue" className="w-full md:w-auto md:order-none order-last flex bg-alabaster p-1 rounded-xl border border-stone">
             {(
               [
@@ -811,6 +948,7 @@ export default function DashboardPage() {
               </button>
             ))}
           </div>
+          )}
         </div>
       </header>
 
@@ -865,42 +1003,22 @@ export default function DashboardPage() {
       )}
 
       <main id="contenu" className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
-        {projects.length > 1 && (
-          <nav aria-label="Vos projets" className="mb-6">
-            <h2 className="text-sm font-semibold text-muted mb-2">Vos projets</h2>
-            <ul className="flex gap-3 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 snap-x">
-              {projects.map((p) => {
-                const open = p.comments.filter((c) => !c.resolved && !c.parent_id).length;
-                const active = p.id === activeProject.id;
-                return (
-                  <li key={p.id} className="snap-start shrink-0">
-                    <button
-                      type="button"
-                      aria-current={active ? "true" : undefined}
-                      onClick={() => setSelectedProjectId(p.id)}
-                      className={`w-60 text-left p-4 rounded-2xl border transition ${
-                        active ? "bg-white border-ink shadow-card" : "bg-white/70 border-stone hover:border-stoneStrong"
-                      }`}
-                    >
-                      <span className="block text-sm font-semibold text-ink truncate">{p.title}</span>
-                      <span className="mt-1 flex items-center gap-2 text-xs text-muted">
-                        <span className="font-mono">{formatPrice(p.price_cents)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{p.is_paid || p.price_cents === 0 ? "Livré" : "En attente de règlement"}</span>
-                      </span>
-                      <span className={`mt-1 block text-xs font-semibold ${p.approved_at ? "text-emeraldDeep" : "text-muted"}`}>
-                        {p.approved_at ? `Validé · ${p.approved_version}` : "Validation en attente"}
-                      </span>
-                      <span className="mt-2 block text-xs font-semibold text-ink">
-                        {open === 0 ? "Aucune note à traiter" : `${open} note${open > 1 ? "s" : ""} à traiter`}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        )}
+        {view === "dashboard" || !activeProject ? (
+          <CreatorDashboard
+            projects={projects}
+            onOpen={openProject}
+            onCopyLink={(p) => copyShareUrl(p)}
+            onNew={() => setShowNewModal(true)}
+          />
+        ) : (
+        <>
+        <button
+          type="button"
+          onClick={backToDashboard}
+          className="mb-4 -ml-1 inline-flex items-center gap-2 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-ink hover:bg-white"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Tableau de bord
+        </button>
 
         {previewRole === "client" && (
           <p className="mb-5 flex items-center gap-2 px-4 py-3 rounded-2xl bg-white border border-stone text-sm text-ink">
@@ -921,6 +1039,8 @@ export default function DashboardPage() {
           onApprove={handleApprove}
           onReopenApproval={handleReopenApproval}
         />
+        </>
+        )}
 
         {userEmail && supabase && (
           <div className="mt-8 flex justify-end">
