@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, EllipsisVertical, Share, SquarePlus, X } from "lucide-react";
+import { Download, EllipsisVertical, X } from "lucide-react";
 import Dialog from "@/components/Dialog";
 import { BrandMark } from "@/components/BrandLogo";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { isIOS, isStandalone } from "@/lib/pushClient";
+import IosInstallGuide from "@/components/IosInstallGuide";
 
 const DISMISS_KEY = "wave-install-dismissed";
 
@@ -16,7 +17,6 @@ const detectDevice = (): Device => {
   if (/android/i.test(navigator.userAgent)) return "android";
   return "desktop";
 };
-const isSafari = () => typeof navigator !== "undefined" && !/crios|fxios|edgios|opios/i.test(navigator.userAgent);
 
 /**
  * Bandeau « Installer l'app » du tableau de bord.
@@ -24,30 +24,44 @@ const isSafari = () => typeof navigator !== "undefined" && !/crios|fxios|edgios|
  * iPhone : Apple n'autorise pas d'installer depuis un bouton, on montre les 2 gestes à faire.
  * Caché une fois l'app installée ou si le studio a choisi « Plus tard ».
  */
-export default function InstallApp() {
-  const demo = !isSupabaseConfigured;
+export default function InstallApp({
+  variant = "studio",
+  appLabel = ".wave",
+  demo: forceDemo,
+  className = "",
+}: {
+  className?: string;
+  /** « client » : sur la page d'écoute, l'écoute s'ajoute à l'écran d'accueil (téléphones seulement). */
+  variant?: "studio" | "client";
+  appLabel?: string;
+  demo?: boolean;
+} = {}) {
+  const demo = forceDemo || !isSupabaseConfigured;
+  const client = variant === "client";
+  const dismissKey = client ? `${DISMISS_KEY}-client` : DISMISS_KEY;
   const [visible, setVisible] = useState(false);
   const [device, setDevice] = useState<Device>("desktop");
   const [guide, setGuide] = useState(false);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    setDevice(detectDevice());
+    const d = detectDevice();
+    setDevice(d);
     let dismissed = false;
     try {
-      dismissed = localStorage.getItem(DISMISS_KEY) === "1";
+      dismissed = localStorage.getItem(dismissKey) === "1";
     } catch {}
-    setVisible(!isStandalone() && !dismissed);
+    setVisible(!isStandalone() && !dismissed && !(client && d === "desktop"));
     const onInstalled = () => {
       if (!window.__waveInstall) setDone(true);
     };
     window.addEventListener("wave-install-ready", onInstalled);
     return () => window.removeEventListener("wave-install-ready", onInstalled);
-  }, []);
+  }, [client, dismissKey]);
 
   const later = () => {
     try {
-      localStorage.setItem(DISMISS_KEY, "1");
+      localStorage.setItem(dismissKey, "1");
     } catch {}
     setVisible(false);
   };
@@ -70,20 +84,30 @@ export default function InstallApp() {
   return (
     <>
       <section
-        aria-label="Installer l’app"
-        className="relative flex flex-wrap items-center gap-3 pl-3 pr-12 py-3 rounded-2xl bg-pop text-jet"
+        aria-label={client ? "Ajouter à l’écran d’accueil" : "Installer l’app"}
+        className={`relative flex flex-wrap items-center gap-3 pl-3 pr-12 py-3 rounded-2xl bg-pop text-jet ${className}`}
       >
         <BrandMark size={44} />
         <div className="min-w-0 flex-1 basis-48">
           {done ? (
             <>
-              <p className="text-sm font-bold">.wave est installée</p>
-              <p className="text-sm text-jet/75">Ouvrez-la depuis son icône, puis activez les notifications dans « Alertes ».</p>
+              <p className="text-sm font-bold">{client ? "C’est ajouté" : ".wave est installée"}</p>
+              <p className="text-sm text-jet/75">
+                {client
+                  ? "Ouvrez l’écoute depuis son icône, puis touchez la cloche pour être prévenu."
+                  : "Ouvrez-la depuis son icône, puis activez les notifications dans « Alertes »."}
+              </p>
             </>
           ) : (
             <>
-              <p className="text-sm font-bold">Installez .wave sur {where}</p>
-              <p className="text-sm text-jet/75">Une icône sur l’écran d’accueil, plein écran, et les notifications des clients.</p>
+              <p className="text-sm font-bold">
+                {client ? "Ajoutez cette écoute à votre écran d’accueil" : `Installez .wave sur ${where}`}
+              </p>
+              <p className="text-sm text-jet/75">
+                {client
+                  ? "Revenez à votre mix en un geste et soyez prévenu à chaque nouvelle version."
+                  : "Une icône sur l’écran d’accueil, plein écran, et les notifications des clients."}
+              </p>
             </>
           )}
         </div>
@@ -93,7 +117,7 @@ export default function InstallApp() {
             onClick={install}
             className="shrink-0 inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full bg-jet text-white text-sm font-bold hover:bg-jet/85"
           >
-            <Download className="w-4 h-4" aria-hidden="true" /> Installer l’app
+            <Download className="w-4 h-4" aria-hidden="true" /> {client ? "Ajouter" : "Installer l’app"}
           </button>
         )}
         <button
@@ -110,35 +134,27 @@ export default function InstallApp() {
       <Dialog
         open={guide}
         onClose={() => setGuide(false)}
-        title="Installer .wave"
+        title={client ? "Ajouter à l’écran d’accueil" : "Installer .wave"}
         description={
           device === "ios"
-            ? "Sur iPhone, Apple demande de le faire depuis Safari : deux gestes et c’est fait."
+            ? "Sur iPhone, ça se fait depuis Safari en deux gestes. Ensuite, les notifications peuvent être activées."
             : device === "android"
             ? "Depuis Chrome, en deux gestes."
             : "Depuis Chrome ou Edge, en un clic."
         }
       >
+        {device === "ios" ? (
+          <IosInstallGuide
+            appName={appLabel}
+            after={client ? "Ouvrez l’écoute depuis la nouvelle icône, puis touchez la cloche." : "Ouvrez .wave depuis la nouvelle icône."}
+          />
+        ) : (
         <ol className="space-y-3">
-          {(device === "ios"
-            ? [
-                {
-                  icon: <Share className="w-5 h-5" aria-hidden="true" />,
-                  text: (
-                    <>
-                      Touchez <b>Partager</b> en bas de Safari
-                      {!isSafari() && " (ouvrez d’abord cette page dans Safari)"}.
-                    </>
-                  ),
-                },
-                { icon: <SquarePlus className="w-5 h-5" aria-hidden="true" />, text: <>Choisissez <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.</> },
-                { icon: <BrandMark size={22} />, text: <>Ouvrez .wave depuis la nouvelle icône.</> },
-              ]
-            : device === "android"
+          {(device === "android"
             ? [
                 { icon: <EllipsisVertical className="w-5 h-5" aria-hidden="true" />, text: <>Touchez le menu <b>⋮</b> en haut à droite de Chrome.</> },
                 { icon: <Download className="w-5 h-5" aria-hidden="true" />, text: <>Choisissez <b>Installer l’application</b> (ou « Ajouter à l’écran d’accueil »).</> },
-                { icon: <BrandMark size={22} />, text: <>Ouvrez .wave depuis la nouvelle icône.</> },
+                { icon: <BrandMark size={22} />, text: <>Ouvrez {client ? "l’écoute" : ".wave"} depuis la nouvelle icône.</> },
               ]
             : [
                 { icon: <Download className="w-5 h-5" aria-hidden="true" />, text: <>Cliquez sur l’icône d’installation à droite de la barre d’adresse.</> },
@@ -152,6 +168,7 @@ export default function InstallApp() {
             </li>
           ))}
         </ol>
+        )}
         {demo && (
           <p className="mt-3 text-xs text-muted">Aperçu : l’installation se fera depuis le vrai site .wave, une fois en ligne.</p>
         )}

@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import ClientNotifyButton from "@/components/ClientNotifyButton";
+import InstallApp from "@/components/InstallApp";
 import StudioPlayer from "@/components/StudioPlayer";
 import EmailPreferenceBanner from "@/components/EmailPreferenceBanner";
 import MessagesSheet, { MessagesButton } from "@/components/MessagesSheet";
@@ -505,6 +506,7 @@ export default function ShareClientPage() {
       />
 
       <main id="contenu" className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-24">
+        <InstallApp variant="client" appLabel={project.title} demo={!isLive} className="mb-5" />
         {emailPrefOpen && (
           <EmailPreferenceBanner
             projectTitle={project.title}

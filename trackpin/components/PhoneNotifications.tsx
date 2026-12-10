@@ -5,6 +5,7 @@ import { BellRing, Download, Share, Smartphone } from "lucide-react";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { disablePush, enablePush, getPushState, isIOS, isStandalone, testPush, type PushState } from "@/lib/pushClient";
 import { BrandMark } from "@/components/BrandLogo";
+import IosInstallGuide from "@/components/IosInstallGuide";
 
 interface Props {
   /** Page d'écoute d'un client : les notifications concernent ce projet. */
@@ -17,6 +18,8 @@ interface Props {
   fake?: { title: string; body: string };
   /** Message affiché après l'activation. */
   enabledInfo?: string;
+  /** Nom sous l'icône de l'écran d'accueil (guide iPhone). */
+  appLabel?: string;
 }
 
 const isPhone = () =>
@@ -33,7 +36,9 @@ export default function PhoneNotifications({
   description = "Notes, messages, retours envoyés, validation et paiement : vous êtes prévenu tout de suite, même app fermée.",
   fake: fakeMsg = { title: ".wave · Nuit Blanche", body: "Lucas a envoyé ses retours · tour 1 sur 2" },
   enabledInfo = "Notifications activées. Une notification d’essai arrive.",
+  appLabel = ".wave",
 }: Props) {
+  const [showIosGuide, setShowIosGuide] = useState(false);
   const demo = forceDemo || !isSupabaseConfigured;
   const [phone, setPhone] = useState(true);
   const [state, setState] = useState<PushState>("loading");
@@ -124,16 +129,15 @@ export default function PhoneNotifications({
       <div className="mt-3">
         {state === "loading" && <p className="text-sm text-muted">Vérification…</p>}
 
-        {state === "ios-install" && (
-          <div className="text-sm text-ink space-y-2">
-            <p className="font-semibold">Sur iPhone, ajoutez d’abord {clientToken ? "cette écoute" : ".wave"} à l’écran d’accueil :</p>
-            <ol className="list-decimal pl-5 space-y-1 text-muted">
-              <li>
-                Dans Safari, touchez <Share className="inline w-4 h-4 -mt-0.5 text-ink" aria-label="Partager" /> en bas de l’écran.
-              </li>
-              <li>Choisissez « Sur l’écran d’accueil », puis « Ajouter ».</li>
-              <li>Ouvrez {clientToken ? "l’écoute" : ".wave"} depuis la nouvelle icône, puis activez les notifications ici.</li>
-            </ol>
+        {(state === "ios-install" || showIosGuide) && (
+          <div className="space-y-3">
+            <p className="text-sm font-semibold text-ink">
+              Sur iPhone, Apple demande d’ajouter d’abord {clientToken ? "cette écoute" : ".wave"} à l’écran d’accueil. C’est rapide :
+            </p>
+            <IosInstallGuide
+              appName={appLabel}
+              after={`Ouvrez ${clientToken ? "l’écoute" : ".wave"} depuis la nouvelle icône, touchez la cloche et activez les notifications.`}
+            />
           </div>
         )}
 
@@ -181,6 +185,16 @@ export default function PhoneNotifications({
         {canInstall && (
           <button type="button" onClick={install} disabled={busy} className={`${btn} mt-2 w-full border border-stone text-ink hover:border-stoneStrong`}>
             <Download className="w-4 h-4" aria-hidden="true" /> Installer l’app sur {phone ? "ce téléphone" : "cet ordinateur"}
+          </button>
+        )}
+        {demo && state !== "ios-install" && (
+          <button
+            type="button"
+            aria-expanded={showIosGuide}
+            onClick={() => setShowIosGuide((v) => !v)}
+            className="mt-2 block min-h-[44px] text-sm font-semibold text-ink underline underline-offset-4"
+          >
+            {showIosGuide ? "Masquer le guide iPhone" : "Sur iPhone : voir comment faire"}
           </button>
         )}
         {demo && (

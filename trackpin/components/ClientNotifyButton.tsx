@@ -37,6 +37,7 @@ export default function ClientNotifyButton({
       >
         <PhoneNotifications
           clientToken={token}
+          appLabel={projectTitle}
           demo={demo}
           description="Nouvelle version, réponse à vos notes, message, master prêt : même navigateur fermé."
           fake={{ title: `${studioName} · ${projectTitle}`, body: "Nouvelle version prête : V3 · à écouter" }}
