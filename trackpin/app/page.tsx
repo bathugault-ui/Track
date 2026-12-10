@@ -20,6 +20,8 @@ import {
   Link2,
   CreditCard,
   UserX,
+  MessagesSquare,
+  BellRing,
 } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -113,6 +115,8 @@ const FEATURES = [
   { Icon: ShieldCheck, title: "Écoute protégée", text: "Un bip est incrusté dans le fichier côté serveur. L’original ne quitte jamais votre espace privé avant paiement." },
   { Icon: BadgeCheck, title: "Validation signée", text: "Nom du client, version et date, enregistrés par le serveur. Une preuve claire en cas de désaccord." },
   { Icon: CreditCard, title: "Paiement intégré", text: "Carte bancaire via votre compte Lemon Squeezy, au prix exact de chaque projet." },
+  { Icon: MessagesSquare, title: "Messagerie intégrée", text: "Une conversation par projet. Le client vous écrit depuis sa page, sans compte, et voit quand vous l’avez lu." },
+  { Icon: BellRing, title: "Prévenus par e-mail", text: "Votre client reçoit chaque nouvelle version et réponse ; vous, chaque note, message, validation et paiement." },
   { Icon: Palette, title: "À vos couleurs", text: "Votre nom, votre logo et votre couleur sur chaque lien envoyé." },
   { Icon: LayoutDashboard, title: "Tableau de bord", text: "Ce qui attend une réponse, ce qui est validé, ce qui reste à encaisser : tout sur un écran." },
   { Icon: Download, title: "Marqueurs vers votre DAW", text: "Export MIDI des notes pour Pro Tools, Logic, Ableton ou Reaper." },
@@ -124,6 +128,7 @@ const FAQ = [
   { q: "Le bip empêche-t-il vraiment de récupérer le morceau ?", a: "Le client n’écoute qu’une copie MP3 où le bip est mélangé au son, à intervalle régulier : elle est inutilisable pour une diffusion. Le fichier sans bip n’est jamais envoyé avant le paiement." },
   { q: "Comment suis-je payé ?", a: "Le client règle par carte sur une page Lemon Squeezy reliée à votre propre compte. L’argent vous est versé directement ; TrackPin débloque le master dès la confirmation." },
   { q: "Mes fichiers sont-ils privés ?", a: "Oui. Les originaux et les masters sont dans un stockage privé, accessibles uniquement par vous, puis par votre client via un lien temporaire après paiement." },
+  { q: "Comment suis-je prévenu quand mon client répond ?", a: "Par e-mail, dès qu’il laisse une note, vous écrit, valide le mix ou paie. Plusieurs retours rapprochés arrivent en un seul e-mail, et vous choisissez les alertes que vous voulez recevoir." },
   { q: "Puis-je l’utiliser depuis mon téléphone ?", a: "Oui, tout fonctionne au doigt : dépôt d’une version, réponses aux notes, suivi des paiements." },
 ];
 
@@ -257,7 +262,7 @@ export default function LandingPage() {
         <section id="fonctionnalites" aria-labelledby="features-title" className="bg-surface border-y border-stone scroll-mt-20">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
             <h2 id="features-title" className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Tout ce qu’il faut entre le mix et le paiement</h2>
-            <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
               {FEATURES.map(({ Icon, title, text }) => (
                 <li key={title} className="p-5 rounded-3xl bg-alabaster border border-stone">
                   <Icon className="w-6 h-6 text-vermilionDeep" aria-hidden="true" />
@@ -286,6 +291,8 @@ export default function LandingPage() {
                   "Projets et versions illimités",
                   "Écoute protégée par bip",
                   "Notes, réponses et validation client",
+                  "Messagerie avec votre client",
+                  "E-mails à votre client et alertes pour vous",
                   "Paiement intégré (frais Lemon Squeezy uniquement)",
                   "Page client à vos couleurs",
                   "Export des marqueurs MIDI",
@@ -304,7 +311,7 @@ export default function LandingPage() {
               <h3 className="mt-3 text-xl font-bold text-ink">Pro</h3>
               <p className="mt-1 text-muted">Pour les studios qui livrent chaque semaine.</p>
               <ul className="mt-5 space-y-2.5 text-sm text-ink">
-                {["Notifications par e-mail", "Stockage étendu pour les masters lourds", "Plusieurs membres dans un studio"].map((f) => (
+                {["Stockage étendu pour les masters lourds", "Plusieurs membres dans un studio", "E-mails envoyés depuis votre propre domaine"].map((f) => (
                   <li key={f} className="flex gap-2">
                     <span className="w-4 h-4 mt-0.5 shrink-0 rounded-full border-2 border-stoneStrong" aria-hidden="true" /> {f}
                   </li>
