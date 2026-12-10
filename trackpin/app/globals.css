@@ -3,10 +3,10 @@
 @tailwind utilities;
 
 :root {
-  /* Couleur du studio : vermillon TrackPin par défaut, remplacée sur la page client */
-  --brand: 255 77 28;
-  --brand-strong: 214 58 14;
-  --brand-light: 255 77 28;
+  /* Couleur du studio : bleu ciel TrackPin par défaut, remplacée sur la page client */
+  --brand: 14 165 233;
+  --brand-strong: 10 119 167;
+  --brand-light: 14 165 233;
 
   /* Thème clair « Daylight Hardware » */
   --c-canvas: 244 243 239;
@@ -19,7 +19,7 @@
   --c-muted: 94 93 88;
   --wave-idle: #C9C5BD;
   --wave-head: #18181B;
-  --focus: #D63A0E;
+  --focus: #0369A1;
   color-scheme: light;
 }
 
@@ -35,7 +35,7 @@
   --c-muted: 163 163 171;
   --wave-idle: #45454D;
   --wave-head: #F2F1EC;
-  --focus: #FF8A65;
+  --focus: #7DD3FC;
   color-scheme: dark;
 }
 

@@ -268,7 +268,7 @@ export default function CreatorDashboard({
           aria-labelledby="todo-title"
           className={`min-w-0 lg:col-span-2 h-fit ${activeSection === "todo" ? "" : "hidden lg:block"}`}
         >
-          <h2 id="todo-title" className="font-display uppercase text-3xl leading-none text-ink">
+          <h2 id="todo-title" className="sr-only lg:not-sr-only font-display uppercase text-3xl leading-none text-ink">
             À faire {tasks.length > 0 && <span className="text-muted font-semibold">{tasks.length}</span>}
           </h2>
           {tasks.length === 0 ? (
@@ -322,7 +322,7 @@ export default function CreatorDashboard({
           className={`min-w-0 lg:col-span-3 ${activeSection === "projects" ? "" : "hidden lg:block"}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="projects-title" className="font-display uppercase text-3xl leading-none text-ink">Projets</h2>
+            <h2 id="projects-title" className="sr-only lg:not-sr-only font-display uppercase text-3xl leading-none text-ink">Projets</h2>
             <div role="group" aria-label="Filtrer les projets" className="flex max-w-full overflow-x-auto gap-1">
               {(
                 [

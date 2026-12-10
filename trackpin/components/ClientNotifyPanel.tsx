@@ -129,11 +129,6 @@ export default function ClientNotifyPanel({ project, studio, history, onSaveEmai
           <Mail className="w-5 h-5 text-muted" aria-hidden="true" />
           Client
         </h2>
-        {email && !editing && (
-          <span className={`text-xs font-semibold ${notify ? "text-emerald-800" : "text-muted"}`}>
-            {notify ? "Prévenu par e-mail" : "E-mails coupés"}
-          </span>
-        )}
       </div>
 
       {editing ? (

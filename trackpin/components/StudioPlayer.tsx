@@ -84,7 +84,7 @@ const CATEGORY_META: Record<CommentCategory, { label: string; color: string; bad
   mix: { label: "Mix", color: "#FF4D1C", badge: "bg-orange-50 text-orange-800 border-orange-200" },
   vocal: { label: "Voix", color: "#EC4899", badge: "bg-pink-50 text-pink-800 border-pink-200" },
   arrangement: { label: "Instru", color: "#2563EB", badge: "bg-blue-50 text-blue-800 border-blue-200" },
-  approved: { label: "Validé", color: "#10B981", badge: "bg-emerald-50 text-emerald-800 border-emerald-200" },
+  approved: { label: "À garder", color: "#10B981", badge: "bg-emerald-50 text-emerald-800 border-emerald-200" },
 };
 
 const PREVIEW_STATUS_META = {
@@ -577,7 +577,7 @@ export default function StudioPlayer({
 
     // Couleur du studio (variables CSS posées par la page client), vermillon sinon
     const css = getComputedStyle(canvas);
-    const brandRgb = (css.getPropertyValue("--brand").trim() || "255 77 28").split(/\s+/).join(", ");
+    const brandRgb = (css.getPropertyValue("--brand").trim() || "14 165 233").split(/\s+/).join(", ");
     const idleColor = css.getPropertyValue("--wave-idle").trim() || "#C9C5BD";
     const headColor = css.getPropertyValue("--wave-head").trim() || "#18181B";
 
@@ -790,7 +790,6 @@ export default function StudioPlayer({
   };
 
   // Corrigée dans quelle version (créateur)
-  const [fixChoice, setFixChoice] = useState<Record<string, string>>({});
 
   // Validation finale
   const isApproved = Boolean(project.approved_at);
@@ -1281,7 +1280,7 @@ export default function StudioPlayer({
                 const meta = CATEGORY_META[item.category] || CATEGORY_META.mix;
                 const replies = repliesByParent[item.id] || [];
                 const fixedExists = item.fixed_in_version && project.versions.some((v) => v.label === item.fixed_in_version);
-                const fixValue = fixChoice[item.id] ?? latestVersion?.label ?? "";
+                const fixValue = latestVersion?.label ?? "";
                 return (
                   <li
                     key={item.id}
@@ -1374,22 +1373,6 @@ export default function StudioPlayer({
                           </button>
                         ) : (
                           <div className="ml-auto flex items-stretch gap-1.5">
-                            <label className="sr-only" htmlFor={`fix-${item.id}`}>
-                              Corrigée dans la version
-                            </label>
-                            <select
-                              id={`fix-${item.id}`}
-                              value={fixValue}
-                              onChange={(e) => setFixChoice((f) => ({ ...f, [item.id]: e.target.value }))}
-                              className="min-h-[44px] max-w-[9.5rem] px-2 rounded-xl bg-alabaster border border-transparent text-sm text-ink"
-                            >
-                              {project.versions.map((v) => (
-                                <option key={v.id || v.label} value={v.label}>
-                                  {v.label}
-                                </option>
-                              ))}
-                              <option value="">Sans version</option>
-                            </select>
                             <button
                               type="button"
                               onClick={() => {
@@ -1398,7 +1381,7 @@ export default function StudioPlayer({
                               }}
                               className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full text-sm font-semibold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
                             >
-                              <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Corrigée
+                              <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Marquer corrigée
                             </button>
                           </div>
                         )

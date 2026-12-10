@@ -14,9 +14,10 @@ export interface StudioBrand {
   contact?: string | null;
 }
 
-export const DEFAULT_ACCENT = "#FF4D1C";
+export const DEFAULT_ACCENT = "#0EA5E9";
 
 export const ACCENT_PRESETS = [
+  { name: "Ciel", hex: "#0EA5E9" },
   { name: "Vermillon", hex: "#FF4D1C" },
   { name: "Indigo", hex: "#4F46E5" },
   { name: "Océan", hex: "#0E7490" },

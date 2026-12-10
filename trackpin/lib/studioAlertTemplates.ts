@@ -34,7 +34,7 @@ export interface StudioAlertContext {
 }
 
 /** Couleur TrackPin (vermillon) : les alertes viennent de l'application, pas du studio. */
-const TRACKPIN_ACCENT = "#FF4D1C";
+const TRACKPIN_ACCENT = "#0EA5E9";
 
 const esc = (v: string) =>
   v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
