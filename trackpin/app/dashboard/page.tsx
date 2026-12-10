@@ -359,6 +359,12 @@ export default function DashboardPage() {
   const closeStudioSettings = useCallback(() => setStudioSettingsOpen(false), []);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_DEMO_PROJECT.id);
   const [previewRole, setPreviewRole] = useState<"creator" | "client">("creator");
+  // « Vue client » : réservée aux comptes listés dans NEXT_PUBLIC_CLIENT_PREVIEW_USERS (identifiants Supabase),
+  // toujours visible dans la démo, jamais dans la démo bêta (NEXT_PUBLIC_STUDIO_ONLY=on)
+  const canPreviewClient =
+    process.env.NEXT_PUBLIC_STUDIO_ONLY !== "on" &&
+    (!isSupabaseConfigured ||
+      Boolean(userId && (process.env.NEXT_PUBLIC_CLIENT_PREVIEW_USERS || "").split(",").map((v) => v.trim()).includes(userId)));
   const [copiedLink, setCopiedLink] = useState(false);
   // Fenêtre de partage du lien client (ouverte aussi juste après la création d'un projet)
   const [share, setShare] = useState<{ open: boolean; justCreated: boolean }>({ open: false, justCreated: false });
@@ -1816,6 +1822,28 @@ export default function DashboardPage() {
           >
             <Pencil className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Modifier</span>
           </button>
+          {canPreviewClient && (
+          <div role="group" aria-label="Choisir la vue" className="flex bg-surface p-1 rounded-full border border-stone">
+              {(
+                [
+                  ["creator", "Studio"],
+                  ["client", "Vue client"],
+                ] as const
+              ).map(([role, label]) => (
+                <button
+                  key={role}
+                  type="button"
+                  aria-pressed={previewRole === role}
+                  onClick={() => setPreviewRole(role)}
+                  className={`min-h-[40px] px-3.5 rounded-full text-sm font-semibold transition ${
+                    previewRole === role ? "bg-ink text-onInk" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {previewRole === "client" && (
