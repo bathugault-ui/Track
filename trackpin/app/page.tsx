@@ -36,12 +36,12 @@ const SIGNUP_HREF = ROUTES.signup;
 const LOGIN_HREF = ROUTES.login;
 const DEMO_CLIENT_HREF = "/share/demo";
 
-/* Palette vive de la page d'accueil (contraste ≥ 4,5:1 avec du blanc pour les fonds pleins) */
-const HERO_BG = "bg-[linear-gradient(135deg,#D63A0E_0%,#C2185B_55%,#7A1FA2_100%)]";
+/* Palette bleu ciel : texte foncé sur le ciel clair, fonds pleins foncés (≥ 4,5:1 avec du blanc) */
+const HERO_BG = "bg-[linear-gradient(135deg,#E0F2FE_0%,#7DD3FC_55%,#38BDF8_100%)] text-[#0B1B2B]";
 const CTA_PRIMARY =
-  "inline-flex items-center justify-center gap-2 min-h-[56px] px-6 rounded-2xl bg-[#FFD23F] text-[#18181B] text-base font-bold whitespace-nowrap hover:bg-[#FFC300] focus-visible:outline-white";
+  "inline-flex items-center justify-center gap-2 min-h-[56px] px-6 rounded-2xl bg-[#0B1B2B] text-white text-base font-bold whitespace-nowrap hover:bg-[#1E3A5F] focus-visible:outline-[#0B1B2B]";
 const CTA_GHOST =
-  "inline-flex items-center justify-center gap-2 min-h-[56px] px-6 rounded-2xl border-2 border-white/70 text-white text-base font-semibold whitespace-nowrap hover:bg-white/10 focus-visible:outline-white";
+  "inline-flex items-center justify-center gap-2 min-h-[56px] px-6 rounded-2xl border-2 border-[#0B1B2B] text-[#0B1B2B] text-base font-semibold whitespace-nowrap hover:bg-white/40 focus-visible:outline-[#0B1B2B]";
 
 const WAVE = [
   0.32, 0.5, 0.42, 0.66, 0.58, 0.8, 0.46, 0.72, 0.9, 0.62, 0.54, 0.76, 0.4, 0.68, 0.84, 0.6, 0.44, 0.7, 0.56, 0.88, 0.64, 0.48,
@@ -61,19 +61,19 @@ function HeroMock() {
         </div>
 
         <div className="mt-5 flex items-center gap-3">
-          <span className="w-12 h-12 rounded-full bg-[linear-gradient(135deg,#FF4D1C,#C2185B)] text-white grid place-items-center shrink-0">
+          <span className="w-12 h-12 rounded-full bg-[linear-gradient(135deg,#38BDF8,#0369A1)] text-white grid place-items-center shrink-0">
             <Play className="w-5 h-5 ml-0.5" />
           </span>
           <div className="relative flex-1 h-16 flex items-center gap-[3px]">
             {WAVE.map((h, i) => (
               <span
                 key={i}
-                className={`flex-1 rounded-sm ${i < 13 ? "bg-[linear-gradient(180deg,#FF7A3D,#E0246E)]" : "bg-stoneStrong/40"}`}
+                className={`flex-1 rounded-sm ${i < 13 ? "bg-[linear-gradient(180deg,#38BDF8,#2F5BEA)]" : "bg-stoneStrong/40"}`}
                 style={{ height: `${h * 100}%` }}
               />
             ))}
             <span className="absolute -top-2 left-[22%] w-3.5 h-3.5 rounded-full bg-[#2F5BEA] ring-2 ring-surface" />
-            <span className="absolute -top-2 left-[61%] w-3.5 h-3.5 rounded-full bg-[#FFB800] ring-2 ring-surface" />
+            <span className="absolute -top-2 left-[61%] w-3.5 h-3.5 rounded-full bg-[#F59E0B] ring-2 ring-surface" />
           </div>
         </div>
 
@@ -89,7 +89,7 @@ function HeroMock() {
 
         <div className="mt-3 flex items-center justify-between gap-3 p-3 rounded-2xl border border-stone">
           <span className="inline-flex items-center gap-2 text-sm font-semibold">
-            <Lock className="w-4 h-4 text-vermilionDeep" /> Master sans bip
+            <Lock className="w-4 h-4 text-[#0369A1]" /> Master sans bip
           </span>
           <span className="px-3 py-1.5 rounded-xl bg-[#18181B] text-white text-sm font-bold whitespace-nowrap">Régler 150 €</span>
         </div>
@@ -102,18 +102,18 @@ function HeroMock() {
 }
 
 const STEPS = [
-  { Icon: Upload, color: "bg-[#D63A0E]", title: "Déposez votre mix", text: "WAV ou MP3. L’écoute protégée par bip est créée toute seule." },
-  { Icon: Link2, color: "bg-[#C2185B]", title: "Envoyez le lien", text: "Votre client l’ouvre sur son téléphone, sans compte." },
-  { Icon: MessageSquareText, color: "bg-[#2F5BEA]", title: "Il note et valide", text: "Retours à la seconde, nouvelles versions, puis validation." },
+  { Icon: Upload, color: "bg-[#0369A1]", title: "Déposez votre mix", text: "WAV ou MP3. L’écoute protégée par bip est créée toute seule." },
+  { Icon: Link2, color: "bg-[#2F5BEA]", title: "Envoyez le lien", text: "Votre client l’ouvre sur son téléphone, sans compte." },
+  { Icon: MessageSquareText, color: "bg-[#0E7490]", title: "Il note et valide", text: "Retours à la seconde, nouvelles versions, puis validation." },
   { Icon: CreditCard, color: "bg-[#047857]", title: "Il paie, il télécharge", text: "Le master sans bip se débloque au paiement." },
 ];
 
 const FEATURES = [
-  { Icon: MessageSquareText, tint: "#2F5BEA", title: "Notes à la seconde", text: "Le client touche la forme d’onde et écrit. Vous répondez et marquez « Corrigé en V3 »." },
-  { Icon: GitCompare, tint: "#7A1FA2", title: "Versions comparées", text: "V1, V2, V3 au même endroit, au même volume, sans coupure." },
-  { Icon: ShieldCheck, tint: "#D63A0E", title: "Écoute protégée", text: "Le bip est incrusté côté serveur. L’original reste privé jusqu’au paiement." },
+  { Icon: MessageSquareText, tint: "#0369A1", title: "Notes à la seconde", text: "Le client touche la forme d’onde et écrit. Vous répondez et marquez « Corrigé en V3 »." },
+  { Icon: GitCompare, tint: "#2F5BEA", title: "Versions comparées", text: "V1, V2, V3 au même endroit, au même volume, sans coupure." },
+  { Icon: ShieldCheck, tint: "#0E7490", title: "Écoute protégée", text: "Le bip est incrusté côté serveur. L’original reste privé jusqu’au paiement." },
   { Icon: BadgeCheck, tint: "#047857", title: "Validation signée", text: "Nom, version et date enregistrés : une preuve claire en cas de désaccord." },
-  { Icon: CreditCard, tint: "#C2185B", title: "Paiement Stripe", text: "Carte bancaire, versée sur votre propre compte, au prix de chaque projet." },
+  { Icon: CreditCard, tint: "#4F46E5", title: "Paiement Stripe", text: "Carte bancaire, versée sur votre propre compte, au prix de chaque projet." },
   { Icon: MessagesSquare, tint: "#B45309", title: "Messages et alertes", text: "Une conversation par projet, et un e-mail à chaque note, validation ou paiement." },
 ];
 
@@ -138,7 +138,7 @@ export default function LandingPage() {
       <header className="sticky top-0 z-30 bg-canvas/90 backdrop-blur border-b border-stone">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-3">
           <Link href="/" className="flex items-center gap-2.5 min-h-[44px]" aria-label="TrackPin, accueil">
-            <span className="w-9 h-9 rounded-xl bg-[linear-gradient(135deg,#FF4D1C,#C2185B)] text-white grid place-items-center" aria-hidden="true">
+            <span className="w-9 h-9 rounded-xl bg-[linear-gradient(135deg,#38BDF8,#0369A1)] text-white grid place-items-center" aria-hidden="true">
               <Disc3 className="w-5 h-5" />
             </span>
             <span className="font-extrabold text-lg text-ink">TrackPin</span>
@@ -172,14 +172,14 @@ export default function LandingPage() {
 
       <main id="contenu" className="flex-1">
         {/* Accroche : un grand aplat coloré, le message, deux boutons, l'aperçu du lien client */}
-        <section className={`${HERO_BG} text-white`}>
+        <section className={HERO_BG}>
           <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-20 sm:pb-24 grid gap-12 lg:grid-cols-[1.1fr_1fr] lg:items-center">
             <div>
-              <p className="text-sm font-semibold text-white/85">Pour les ingés son, beatmakers et studios</p>
+              <p className="text-sm font-semibold text-[#0B1B2B]/80">Pour les ingés son, beatmakers et studios</p>
               <h1 className="mt-4 text-[2.5rem] sm:text-6xl font-extrabold tracking-tight leading-[1.04]">
                 Faites valider vos mixs. Encaissez avant de livrer.
               </h1>
-              <p className="mt-5 text-lg sm:text-xl text-white/90 leading-relaxed max-w-xl">
+              <p className="mt-5 text-lg sm:text-xl text-[#0B1B2B]/85 leading-relaxed max-w-xl">
                 Un lien, sans compte pour votre client : il écoute, note à la seconde et valide. Le master sans bip se débloque dès qu’il a payé.
               </p>
               <div className="mt-8 flex flex-col sm:flex-row gap-3">
@@ -190,7 +190,7 @@ export default function LandingPage() {
                   <Play className="w-5 h-5" aria-hidden="true" /> Voir la démo client
                 </Link>
               </div>
-              <p className="mt-5 text-sm text-white/85">Gratuit pendant la bêta · sans carte bancaire</p>
+              <p className="mt-5 text-sm text-[#0B1B2B]/80">Gratuit pendant la bêta · sans carte bancaire</p>
             </div>
             <HeroMock />
           </div>
@@ -248,7 +248,7 @@ export default function LandingPage() {
                 Tout est inclus. Vous ne payez que les frais Stripe sur les paiements de vos clients. Une offre Pro arrivera ensuite (stockage étendu, plusieurs membres) : vous serez prévenu avant tout changement.
               </p>
             </div>
-            <div className="p-[3px] rounded-[1.75rem] bg-[linear-gradient(135deg,#FF4D1C,#C2185B,#2F5BEA)]">
+            <div className="p-[3px] rounded-[1.75rem] bg-[linear-gradient(135deg,#7DD3FC,#38BDF8,#2F5BEA)]">
               <div className="p-6 sm:p-8 rounded-[1.6rem] bg-surface">
                 <p className="flex items-baseline gap-2">
                   <span className="text-5xl font-extrabold text-ink">0 €</span>
@@ -279,7 +279,7 @@ export default function LandingPage() {
                   <summary className="flex items-center justify-between gap-4 min-h-[64px] py-3 cursor-pointer list-none text-base sm:text-lg font-semibold text-ink [&::-webkit-details-marker]:hidden">
                     {q}
                     <span
-                      className="w-8 h-8 shrink-0 rounded-full bg-[#C2185B] text-white grid place-items-center text-lg leading-none group-open:rotate-45 transition"
+                      className="w-8 h-8 shrink-0 rounded-full bg-[#0369A1] text-white grid place-items-center text-lg leading-none group-open:rotate-45 transition"
                       aria-hidden="true"
                     >
                       +
@@ -293,11 +293,11 @@ export default function LandingPage() {
         </section>
 
         {/* Appel final */}
-        <section className={`${HERO_BG} text-white`}>
+        <section className={HERO_BG}>
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
             <div>
               <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Votre prochain mix, validé et payé.</h2>
-              <p className="mt-3 text-lg text-white/90">Créez votre studio en une minute. Votre client n’a rien à installer.</p>
+              <p className="mt-3 text-lg text-[#0B1B2B]/85">Créez votre studio en une minute. Votre client n’a rien à installer.</p>
             </div>
             <div className="flex flex-col sm:flex-row gap-3 shrink-0">
               <Link href={SIGNUP_HREF} className={CTA_PRIMARY}>
@@ -314,7 +314,7 @@ export default function LandingPage() {
       <footer className="bg-canvas">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
           <p className="flex items-center gap-2">
-            <Disc3 className="w-4 h-4 text-vermilionDeep" aria-hidden="true" /> TrackPin · {new Date().getFullYear()}
+            <Disc3 className="w-4 h-4 text-[#0369A1]" aria-hidden="true" /> TrackPin · {new Date().getFullYear()}
           </p>
           <nav aria-label="Liens du pied de page" className="flex flex-wrap gap-1">
             <Link href={LOGIN_HREF} className="min-h-[44px] inline-flex items-center px-2 hover:text-ink">
