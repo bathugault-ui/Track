@@ -113,7 +113,7 @@ L'ancienne adresse `/studio` redirige vers `/dashboard`. Sans Supabase configur�
 1. *Connect › Commencer* : activez Connect avec des comptes **Express**, remplissez le profil de la plateforme.
 2. *Développeurs › Clés API* : copiez la clé secrète dans `STRIPE_SECRET_KEY`.
 3. *Développeurs › Webhooks* : URL `https://VOTRE-DOMAINE/api/webhooks/payment`, événements `checkout.session.completed` et `checkout.session.async_payment_succeeded` → secret dans `STRIPE_WEBHOOK_SECRET`.
-4. Facultatif : 2e webhook sur les **comptes connectés**, même URL, événement `account.updated` → `STRIPE_CONNECT_WEBHOOK_SECRET`.
+4. Facultatif : 2e webhook sur les **comptes connectés**, même URL, événements `v2.core.account[configuration.merchant].capability_status_updated` et `v2.core.account[requirements].updated` → `STRIPE_CONNECT_WEBHOOK_SECRET`.
 5. `PLATFORM_FEE_PERCENT` : votre commission (0 par défaut). Redéployez.
 
 Côté studio : bouton **Paiements** du tableau de bord → pays → inscription Stripe (identité, IBAN, ~5 min) → retour sur TrackPin. Tant que ce n'est pas fait, la page client affiche « paiement pas encore ouvert » au lieu du bouton Régler.

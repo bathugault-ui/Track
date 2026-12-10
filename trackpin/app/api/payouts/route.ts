@@ -121,7 +121,8 @@ export async function POST(req: Request) {
   if (!row) {
     const country = (typeof body.country === "string" ? body.country.toUpperCase() : "FR") as PayoutCountry;
     if (!PAYOUT_COUNTRIES.includes(country)) return NextResponse.json({ error: "Pays non pris en charge" }, { status: 400 });
-    const created = await createExpressAccount({ userId: user.id, email: user.email, country });
+    const { data: profile } = await admin.from("profiles").select("studio_name").eq("id", user.id).maybeSingle();
+    const created = await createExpressAccount({ userId: user.id, email: user.email, country, displayName: profile?.studio_name });
     if (!created.ok || !created.data.id) {
       return NextResponse.json({ error: explainStripe("création du compte", created.status, created.error) }, { status: 502 });
     }

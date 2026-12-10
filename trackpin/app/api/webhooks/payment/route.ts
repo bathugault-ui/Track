@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { appUrl, notifyClient, PROJECT_FIELDS, type NotifyProject } from "@/lib/server/notifications";
 import { notifyStudio } from "@/lib/server/studioAlerts";
-import { accountSnapshot, stripeConfig, verifyStripeSignature, type StripeAccount } from "@/lib/server/stripe";
+import { accountSnapshot, retrieveAccount, stripeConfig, verifyStripeSignature } from "@/lib/server/stripe";
 
 export const runtime = "nodejs";
 
@@ -17,7 +17,8 @@ interface CheckoutSession {
 /**
  * Webhook Stripe (signé). Deux sources possibles, chacune avec son secret :
  *  - les paiements (checkout.session.completed / async_payment_succeeded) → débloque le master ;
- *  - les comptes des studios (account.updated, webhook « comptes connectés ») → met à jour leur statut.
+ *  - les comptes des studios (événements « légers » v2.core.account…, destination « comptes connectés »)
+ *    → relit le compte chez Stripe et met à jour son statut.
  */
 export async function POST(req: Request) {
   const secrets = [stripeConfig.webhookSecret, stripeConfig.connectWebhookSecret].filter(Boolean);
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Signature invalide" }, { status: 401 });
   }
 
-  let event: { id?: string; type?: string; data?: { object?: unknown } };
+  let event: { id?: string; type?: string; data?: { object?: unknown }; related_object?: { id?: string } };
   try {
     event = JSON.parse(rawBody);
   } catch {
@@ -45,11 +46,18 @@ export async function POST(req: Request) {
   }
   const admin = supabaseAdmin;
 
-  // --- Statut d'un compte studio
-  if (event.type === "account.updated") {
-    const account = event.data?.object as StripeAccount | undefined;
-    if (account?.id) {
-      await admin.from("studio_payment_accounts").update(accountSnapshot(account)).eq("stripe_account_id", account.id);
+  // --- Statut d'un compte studio (Accounts v2 : l'événement ne contient que l'identifiant, on relit le compte)
+  const accountId =
+    event.type?.startsWith("v2.core.account") ? event.related_object?.id
+    : event.type === "account.updated" ? (event.data?.object as { id?: string } | undefined)?.id
+    : undefined;
+  if (event.type?.startsWith("v2.core.account") || event.type === "account.updated") {
+    if (accountId && /^acct_[A-Za-z0-9]{6,64}$/.test(accountId)) {
+      const { data: known } = await admin.from("studio_payment_accounts").select("user_id").eq("stripe_account_id", accountId).maybeSingle();
+      if (known) {
+        const fresh = await retrieveAccount(accountId);
+        if (fresh.ok) await admin.from("studio_payment_accounts").update(accountSnapshot(fresh.data)).eq("stripe_account_id", accountId);
+      }
     }
     return NextResponse.json({ received: true });
   }

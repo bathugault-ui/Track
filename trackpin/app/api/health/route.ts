@@ -126,7 +126,7 @@ export async function GET(req: Request) {
       : "Absent : le statut d'un studio se met à jour quand il ouvre son tableau de bord.",
     fix: connectSecret
       ? undefined
-      : `Stripe › Webhooks : ajoutez un webhook « comptes connectés », même URL, événement account.updated ; secret dans STRIPE_CONNECT_WEBHOOK_SECRET.`,
+      : `Stripe › Webhooks : ajoutez un webhook « comptes connectés », même URL, événements v2.core.account[configuration.merchant].capability_status_updated et v2.core.account[requirements].updated ; secret dans STRIPE_CONNECT_WEBHOOK_SECRET.`,
   });
   add({
     id: "platform-fee", group: "Paiement", label: "Commission TrackPin",
