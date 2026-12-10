@@ -168,7 +168,7 @@ export default function CreatorDashboard({
           <button
             type="button"
             onClick={onEditAlerts}
-            aria-label={alertsOn ? "Mes alertes e-mail (activées)" : "Mes alertes e-mail (désactivées)"}
+            aria-label={alertsOn ? "Mes alertes (activées)" : "Mes alertes (désactivées)"}
             className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-full text-sm font-semibold text-ink hover:bg-surface transition"
           >
             {alertsOn ? <Bell className="w-5 h-5" aria-hidden="true" /> : <BellOff className="w-5 h-5 text-muted" aria-hidden="true" />}

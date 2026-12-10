@@ -3,6 +3,7 @@ import { Anton, Instrument_Serif, Plus_Jakarta_Sans, JetBrains_Mono } from "next
 import "./globals.css";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 import { TAP_FEEDBACK_SCRIPT } from "@/lib/tapFeedback";
+import AppInstall from "@/components/AppInstall";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -43,6 +44,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-canvas text-ink antialiased">
         {children}
+        <AppInstall />
       </body>
     </html>
   );

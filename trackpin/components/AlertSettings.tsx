@@ -1,5 +1,6 @@
 "use client";
 
+import PhoneNotifications from "@/components/PhoneNotifications";
 import React, { useEffect, useId, useMemo, useState } from "react";
 import { Eye } from "lucide-react";
 import Dialog from "@/components/Dialog";
@@ -92,10 +93,11 @@ export default function AlertSettings({ open, onClose, prefs, accountEmail, onSa
     <Dialog
       open={open}
       onClose={onClose}
-      title="Mes alertes e-mail"
-      description="Recevez un e-mail quand un client agit sur vos projets. Plusieurs retours rapprochés arrivent en un seul e-mail."
+      title="Mes alertes"
+      description="Soyez prévenu quand un client agit sur vos projets : notification sur le téléphone et e-mail. Plusieurs retours rapprochés arrivent en une seule alerte."
     >
       <form onSubmit={submit} noValidate className="space-y-5">
+        <PhoneNotifications />
         <fieldset>
           <legend className="block text-sm font-semibold text-ink mb-2">M’alerter quand…</legend>
           <ul className="bg-surface border border-stone rounded-2xl divide-y divide-stone">

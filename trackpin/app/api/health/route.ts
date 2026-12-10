@@ -1,3 +1,4 @@
+import { isPushConfigured } from "@/lib/server/push";
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { isStripeConfigured, listConnectedAccounts, platformFeePercent, stripeConfig, stripeMode } from "@/lib/server/stripe";
@@ -178,6 +179,30 @@ export async function GET(req: Request) {
       status: missing.length ? "error" : "ok",
       detail: missing.length ? `Table${missing.length > 1 ? "s" : ""} introuvable${missing.length > 1 ? "s" : ""} : ${missing.join(", ")}.` : "Disponible.",
       fix: missing.length ? "Relancez supabase/schema.sql dans le SQL Editor." : undefined,
+    });
+  }
+
+  // --- Notifications sur téléphone
+  {
+    const pushOn = isPushConfigured();
+    let table = true;
+    if (isAdminConfigured && supabaseAdmin) {
+      const { error } = await supabaseAdmin.from("push_subscriptions").select("id").limit(1);
+      table = !error;
+    }
+    add({
+      id: "push", group: "E-mails", label: "Notifications sur téléphone",
+      status: pushOn && table ? "ok" : "warn",
+      detail: !pushOn
+        ? "Non configurées : les alertes partent seulement par e-mail."
+        : table
+        ? "Configurées : le studio peut les activer dans « Mes alertes »."
+        : "Table push_subscriptions introuvable.",
+      fix: !pushOn
+        ? "Ajoutez NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY et VAPID_SUBJECT (npx web-push generate-vapid-keys)."
+        : table
+        ? undefined
+        : "Relancez supabase/schema.sql dans le SQL Editor.",
     });
   }
 

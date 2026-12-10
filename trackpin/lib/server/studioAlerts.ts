@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isEmailAddress } from "@/lib/emailTemplates";
 import { buildStudioAlert, studioLinks, type StudioAlertContext, type StudioAlertKind } from "@/lib/studioAlertTemplates";
 import { sendEmail } from "@/lib/server/email";
+import { sendPushToUser } from "@/lib/server/push";
 
 /** Au-delà, plus d'alerte pour ce projet pendant 24 h. */
 export const STUDIO_DAILY_LIMIT = 30;
@@ -48,7 +49,15 @@ export async function notifyStudio(
     const { data: user } = await admin.auth.admin.getUserById(project.user_id);
     to = (user.user?.email || "").trim();
   }
-  if (!to || !isEmailAddress(to)) return { status: "no_email" };
+  const hasEmail = Boolean(to) && isEmailAddress(to);
+  // Sans e-mail, on continue si le studio a un téléphone abonné aux notifications
+  if (!hasEmail) {
+    const { count: devices } = await admin
+      .from("push_subscriptions")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", project.user_id);
+    if (!devices) return { status: "no_email" };
+  }
 
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const { count } = await admin
@@ -75,14 +84,14 @@ export async function notifyStudio(
   let logRow: { id: string } | null = null;
   const inserted = await admin
     .from("studio_notifications")
-    .insert({ project_id: project.id, kind, ref_id: ref, recipient: to })
+    .insert({ project_id: project.id, kind, ref_id: ref, recipient: to || "notification" })
     .select("id")
     .single();
   if (inserted.data) logRow = inserted.data;
   else {
     const { data: retry } = await admin
       .from("studio_notifications")
-      .update({ status: "pending", error: null, recipient: to })
+      .update({ status: "pending", error: null, recipient: to || "notification" })
       .eq("project_id", project.id)
       .eq("kind", kind)
       .eq("ref_id", ref)
@@ -100,9 +109,21 @@ export async function notifyStudio(
     projectTitle: project.title,
     ...studioLinks(baseUrl, project.id, FOCUS[kind]),
   });
-  const result = await sendEmail({ to, ...email, studioName: "" });
+  const links = studioLinks(baseUrl, project.id, FOCUS[kind]);
+  const [result, pushed] = await Promise.all([
+    hasEmail
+      ? sendEmail({ to, ...email, studioName: "" })
+      : Promise.resolve({ ok: false as const, error: "Pas d’adresse e-mail", notConfigured: true }),
+    // Notification sur le téléphone : même texte que l'objet de l'e-mail, ouvre le projet au bon endroit
+    sendPushToUser(admin, project.user_id, {
+      title: `.wave · ${project.title}`,
+      body: email.subject,
+      url: links.projectUrl,
+      tag: `${project.id}-${kind}`,
+    }).catch(() => 0),
+  ]);
 
-  if (result.ok) {
+  if (result.ok || pushed > 0) {
     await admin.from("studio_notifications").update({ status: "sent" }).eq("id", logRow.id);
     return { status: "sent" };
   }
