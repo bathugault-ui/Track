@@ -17,6 +17,7 @@ import {
   LogOut,
   ShieldCheck,
   ArrowLeft,
+  Pencil,
 } from "lucide-react";
 import StudioPlayer, { type PlayerTab } from "@/components/StudioPlayer";
 import ClientNotifyPanel from "@/components/ClientNotifyPanel";
@@ -38,6 +39,8 @@ import { ClientActivity, ClientNotification, PreviewStatus, ProjectMessage, Proj
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { BrandMark } from "@/components/BrandLogo";
 import ShareDialog from "@/components/ShareDialog";
+import ProjectEditDialog, { type ProjectEditPayload } from "@/components/ProjectEditDialog";
+import { useStudioTasks } from "@/lib/studioTasks";
 import {
   BrowserAudio,
   createWatermarkedWavBlob,
@@ -291,6 +294,10 @@ export default function DashboardPage() {
   // Accès réservé aux créateurs connectés ; en Mode Démo (pas de base), le studio d'essai s'ouvre directement
   const [authChecked, setAuthChecked] = useState(!isSupabaseConfigured);
   const signedInUserRef = useRef<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const taskStore = useStudioTasks(isSupabaseConfigured ? userId : null);
+  const [editProject, setEditProject] = useState<TrackProject | null>(null);
+  const closeEditProject = useCallback(() => setEditProject(null), []);
 
   const [projects, setProjects] = useState<TrackProject[]>(
     isSupabaseConfigured ? [] : withDemoActivity([INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS])
@@ -482,6 +489,7 @@ export default function DashboardPage() {
   const handleSignedIn = (user: { id: string; email: string | null }) => {
     if (signedInUserRef.current === user.id) return;
     signedInUserRef.current = user.id;
+    setUserId(user.id);
     setUserEmail(user.email || "");
     setView("dashboard");
     loadUserProjects(user.id);
@@ -494,6 +502,7 @@ export default function DashboardPage() {
     signingOutRef.current = true;
     await supabase?.auth.signOut();
     signedInUserRef.current = null;
+    setUserId(null);
     setUserEmail(null);
     setProjects([]);
     router.replace(ROUTES.home);
@@ -1626,6 +1635,49 @@ export default function DashboardPage() {
     }
   };
 
+  const handleSaveProject = async (project: TrackProject, changes: ProjectEditPayload) => {
+    if (changes.client_email && !isEmailAddress(changes.client_email)) throw new Error("Adresse e-mail invalide.");
+    const emailChanged = (changes.client_email || null) !== (project.client_email || null);
+    const patch: Record<string, unknown> = { title: changes.title, bpm: changes.bpm };
+    if (emailChanged) {
+      patch.client_email = changes.client_email;
+      if (changes.client_email) patch.client_notify = true;
+    }
+    if (isRealProject(project)) {
+      const { error } = await supabase!.from("projects").update(patch).eq("id", project.id);
+      if (error) throw new Error("Enregistrement impossible. Réessayez.");
+    }
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === project.id
+          ? { ...p, ...patch, ...(emailChanged && changes.client_email ? { client_unsubscribed_at: null } : {}) }
+          : p
+      )
+    );
+    setStatusMessage(`Projet « ${changes.title} » enregistré.`);
+  };
+
+  const handleDeleteProject = async (project: TrackProject) => {
+    if (isRealProject(project)) {
+      const { data } = await supabase!.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error("Session expirée : reconnectez-vous.");
+      const res = await fetch("/api/projects", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ projectId: project.id }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || "Suppression impossible. Réessayez.");
+      }
+    }
+    taskStore.forgetProject(project.id);
+    setProjects((prev) => prev.filter((p) => p.id !== project.id));
+    if (activeProject?.id === project.id) backToDashboard();
+    setStatusMessage(`Projet « ${project.title} » supprimé.`);
+  };
+
   const closeNewModal = useCallback(() => {
     setShowNewModal(false);
     setCreateError("");
@@ -1715,6 +1767,8 @@ export default function DashboardPage() {
             alertsOn={alertPrefs.kinds.length > 0}
             onEditPayouts={() => setPayoutsOpen(true)}
             payoutState={payout.configured === false ? undefined : payout.state}
+            onEditProject={setEditProject}
+            taskStore={taskStore}
           />
         ) : (
         <>
@@ -1725,6 +1779,14 @@ export default function DashboardPage() {
             className="-ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Projets
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditProject(activeProject)}
+            aria-label={`Modifier ou supprimer : ${activeProject.title}`}
+            className="mr-auto inline-flex items-center gap-1.5 min-h-[44px] px-2.5 rounded-full text-sm font-semibold text-muted hover:text-ink hover:bg-surface"
+          >
+            <Pencil className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Modifier</span>
           </button>
           <div role="group" aria-label="Choisir la vue" className="flex bg-surface p-1 rounded-full border border-stone">
             {(
@@ -1885,6 +1947,7 @@ export default function DashboardPage() {
         {statusMessage}
       </p>
 
+      <ProjectEditDialog project={editProject} onClose={closeEditProject} onSave={handleSaveProject} onDelete={handleDeleteProject} />
       <ShareDialog
         project={activeProject}
         open={share.open}

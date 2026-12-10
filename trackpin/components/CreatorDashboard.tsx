@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   BadgeCheck,
   Bell,
+  ListTodo,
   BellOff,
   CheckCircle2,
   CreditCard,
@@ -15,9 +16,13 @@ import {
   Euro,
   EyeOff,
   Link2,
+  Check,
   Mail,
   MessageCircle,
+  Pencil,
   Plus,
+  Trash2,
+  X,
   Send,
   Upload,
   Wrench,
@@ -27,6 +32,7 @@ import { brandStyle, type StudioBrand } from "@/lib/brand";
 import { StudioLogo } from "@/components/StudioBrand";
 import { sinceLabel, summarizeActivity } from "@/lib/activity";
 import { PAYOUT_STATE_LABELS, type PayoutState } from "@/lib/payouts";
+import { hiddenTaskKey, type StudioTodo } from "@/lib/studioTasks";
 import { buildTasks, summarize, totals, type DashboardTask, type FocusTarget, type Stage, type TaskKind } from "@/lib/dashboard";
 
 interface CreatorDashboardProps {
@@ -42,7 +48,23 @@ interface CreatorDashboardProps {
   /** « Recevoir les paiements » : compte Stripe du studio. */
   onEditPayouts?: () => void;
   payoutState?: PayoutState;
+  /** Crayon sur une carte projet : nom, BPM, e-mail client, suppression. */
+  onEditProject?: (project: TrackProject) => void;
+  /** Tâches perso du studio + tâches automatiques masquées. */
+  taskStore?: TaskStore;
 }
+
+export interface TaskStore {
+  todos: StudioTodo[];
+  hidden: string[];
+  addTodo: (title: string, projectId: string | null) => Promise<void>;
+  updateTodo: (id: string, changes: { title?: string; project_id?: string | null }) => Promise<void>;
+  removeTodo: (id: string) => Promise<void>;
+  hideTask: (key: string) => Promise<void>;
+  showAll: (keys: string[]) => Promise<void>;
+}
+
+type Row = { type: "auto"; task: DashboardTask } | { type: "todo"; todo: StudioTodo };
 
 const euros = (cents: number) =>
   new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(cents / 100);
@@ -85,6 +107,8 @@ export default function CreatorDashboard({
   alertsOn = true,
   onEditPayouts,
   payoutState,
+  onEditProject,
+  taskStore,
 }: CreatorDashboardProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [guideOpen, setGuideOpen] = useState(false);
@@ -95,7 +119,41 @@ export default function CreatorDashboard({
     () => projects.map(summarize).sort((a, b) => b.lastActivity.localeCompare(a.lastActivity)),
     [projects]
   );
-  const tasks = useMemo(() => buildTasks(projects), [projects]);
+  const allTasks = useMemo(() => buildTasks(projects), [projects]);
+  const hiddenSet = useMemo(() => new Set(taskStore?.hidden || []), [taskStore?.hidden]);
+  const autoTasks = allTasks.filter((task) => !hiddenSet.has(hiddenTaskKey(task)));
+  const hiddenNow = allTasks.filter((task) => hiddenSet.has(hiddenTaskKey(task))).map(hiddenTaskKey);
+  const todos = (taskStore?.todos || []).filter((t) => !t.project_id || projects.some((p) => p.id === t.project_id));
+  const rows: Row[] = [...autoTasks.map((task) => ({ type: "auto" as const, task })), ...todos.map((todo) => ({ type: "todo" as const, todo }))];
+  const tasks = rows;
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ title: "", projectId: "" });
+  const [editing, setEditing] = useState<{ id: string; title: string; projectId: string } | null>(null);
+  const [taskError, setTaskError] = useState("");
+  const projectTitle = (id: string | null) => (id ? projects.find((p) => p.id === id)?.title || "" : "");
+  const attempt = async (fn: () => Promise<void>) => {
+    setTaskError("");
+    try {
+      await fn();
+      return true;
+    } catch (err) {
+      setTaskError(err instanceof Error ? err.message : "Action impossible. Réessayez.");
+      return false;
+    }
+  };
+  const submitDraft = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!taskStore || !draft.title.trim()) return;
+    if (await attempt(() => taskStore.addTodo(draft.title, draft.projectId || null))) {
+      setDraft({ title: "", projectId: draft.projectId });
+      setShowAllTasks(true);
+    }
+  };
+  const submitEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!taskStore || !editing) return;
+    if (await attempt(() => taskStore.updateTodo(editing.id, { title: editing.title, project_id: editing.projectId || null }))) setEditing(null);
+  };
   const t = useMemo(() => totals(projects), [projects]);
   const visible = summaries.filter((s) => filter === "all" || s.stage === filter);
   const count = (f: Filter) => (f === "all" ? summaries.length : summaries.filter((s) => s.stage === f).length);
@@ -294,23 +352,123 @@ export default function CreatorDashboard({
           ) : (
             <>
               <ul className="mt-3 bg-surface border border-stone rounded-2xl divide-y divide-stone">
-                {shownTasks.map((task) => {
-                  const { Icon, tone } = TASK_META[task.kind];
+                {shownTasks.map((row) => {
+                  if (row.type === "auto") {
+                    const task = row.task;
+                    const { Icon, tone } = TASK_META[task.kind];
+                    return (
+                      <li key={task.id} className="flex items-center gap-2 pl-3 pr-1.5 py-3 sm:pl-4">
+                        <Icon className={`w-5 h-5 shrink-0 ${tone}`} aria-hidden="true" />
+                        <div className="min-w-0 flex-1 ml-1">
+                          <p className="text-sm font-semibold text-ink leading-snug">{task.title}</p>
+                          <p className="text-sm text-muted truncate">{task.projectTitle}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => runTask(task)}
+                          className="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full border border-stone text-sm font-semibold text-ink hover:border-stoneStrong hover:bg-alabaster"
+                        >
+                          {(task.kind === "collect" || task.kind === "reapprove") && <Link2 className="w-4 h-4" aria-hidden="true" />}
+                          {task.action}
+                          <span className="sr-only"> : {task.projectTitle}</span>
+                        </button>
+                        {taskStore && (
+                          <button
+                            type="button"
+                            onClick={() => attempt(() => taskStore.hideTask(hiddenTaskKey(task)))}
+                            aria-label={`Masquer : ${task.title} (${task.projectTitle})`}
+                            title="Masquer"
+                            className="shrink-0 w-11 h-11 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-alabaster"
+                          >
+                            <X className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  }
+                  const todo = row.todo;
+                  const subtitle = projectTitle(todo.project_id);
+                  if (editing?.id === todo.id) {
+                    return (
+                      <li key={todo.id} className="px-3 py-3 sm:px-4">
+                        <form onSubmit={submitEdit} className="space-y-2">
+                          <label className="sr-only" htmlFor={`todo-edit-${todo.id}`}>Texte de la tâche</label>
+                          <input
+                            id={`todo-edit-${todo.id}`}
+                            autoFocus
+                            value={editing.title}
+                            maxLength={200}
+                            onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                            onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+                            className="w-full min-h-[44px] px-3 rounded-xl bg-canvas border border-stoneStrong/70 text-base text-ink focus:outline-none focus:ring-2 focus:ring-ink"
+                          />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="sr-only" htmlFor={`todo-project-${todo.id}`}>Projet lié</label>
+                            <select
+                              id={`todo-project-${todo.id}`}
+                              value={editing.projectId}
+                              onChange={(e) => setEditing({ ...editing, projectId: e.target.value })}
+                              className="min-w-0 flex-1 min-h-[44px] px-3 rounded-xl bg-canvas border border-stoneStrong/70 text-sm text-ink"
+                            >
+                              <option value="">Aucun projet</option>
+                              {projects.map((p) => (
+                                <option key={p.id} value={p.id}>{p.title}</option>
+                              ))}
+                            </select>
+                            <button type="button" onClick={() => setEditing(null)} className="min-h-[44px] px-3 rounded-full text-sm font-semibold text-muted hover:text-ink">
+                              Annuler
+                            </button>
+                            <button type="submit" className="min-h-[44px] px-4 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90">
+                              Enregistrer
+                            </button>
+                          </div>
+                        </form>
+                      </li>
+                    );
+                  }
                   return (
-                    <li key={task.id} className="flex items-center gap-3 px-3 py-3 sm:px-4">
-                      <Icon className={`w-5 h-5 shrink-0 ${tone}`} aria-hidden="true" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-ink leading-snug">{task.title}</p>
-                        <p className="text-sm text-muted truncate">{task.projectTitle}</p>
-                      </div>
+                    <li key={todo.id} className="flex items-center gap-1 pl-1.5 pr-1.5 py-2 sm:pl-2">
                       <button
                         type="button"
-                        onClick={() => runTask(task)}
-                        className="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full border border-stone text-sm font-semibold text-ink hover:border-stoneStrong hover:bg-alabaster"
+                        onClick={() => taskStore && attempt(() => taskStore.removeTodo(todo.id))}
+                        aria-label={`Marquer comme fait : ${todo.title}`}
+                        title="C’est fait"
+                        className="group shrink-0 w-11 h-11 grid place-items-center rounded-full hover:bg-alabaster"
                       >
-                        {(task.kind === "collect" || task.kind === "reapprove") && <Link2 className="w-4 h-4" aria-hidden="true" />}
-                        {task.action}
-                        <span className="sr-only"> : {task.projectTitle}</span>
+                        <span className="w-5 h-5 rounded-full border-2 border-stoneStrong grid place-items-center group-hover:border-emeraldDeep">
+                          <Check className="w-3 h-3 text-emeraldDeep opacity-0 group-hover:opacity-100" aria-hidden="true" />
+                        </span>
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-ink leading-snug break-words">{todo.title}</p>
+                        <p className="text-sm text-muted truncate">{subtitle || "Tâche perso"}</p>
+                      </div>
+                      {todo.project_id && subtitle && (
+                        <button
+                          type="button"
+                          onClick={() => onOpen(todo.project_id!)}
+                          className="shrink-0 min-h-[44px] px-3 rounded-full border border-stone text-sm font-semibold text-ink hover:border-stoneStrong hover:bg-alabaster"
+                        >
+                          Ouvrir<span className="sr-only"> : {subtitle}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setEditing({ id: todo.id, title: todo.title, projectId: todo.project_id || "" })}
+                        aria-label={`Modifier : ${todo.title}`}
+                        title="Modifier"
+                        className="shrink-0 w-11 h-11 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-alabaster"
+                      >
+                        <Pencil className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => taskStore && attempt(() => taskStore.removeTodo(todo.id))}
+                        aria-label={`Supprimer : ${todo.title}`}
+                        title="Supprimer"
+                        className="shrink-0 w-11 h-11 grid place-items-center rounded-full text-muted hover:text-vermilionInk hover:bg-alabaster"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </li>
                   );
@@ -327,6 +485,70 @@ export default function CreatorDashboard({
                 </button>
               )}
             </>
+          )}
+
+          {taskStore && (
+            <div className="mt-2">
+              {adding ? (
+                <form onSubmit={submitDraft} className="p-3 rounded-2xl bg-surface border border-stone space-y-2">
+                  <label htmlFor="todo-new" className="block text-sm font-semibold text-ink">Nouvelle tâche</label>
+                  <input
+                    id="todo-new"
+                    autoFocus
+                    value={draft.title}
+                    maxLength={200}
+                    placeholder="Ex. : envoyer la facture à Lucas"
+                    onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                    onKeyDown={(e) => e.key === "Escape" && setAdding(false)}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-canvas border border-stoneStrong/70 text-base text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ink"
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="sr-only" htmlFor="todo-new-project">Projet lié</label>
+                    <select
+                      id="todo-new-project"
+                      value={draft.projectId}
+                      onChange={(e) => setDraft({ ...draft, projectId: e.target.value })}
+                      className="min-w-0 flex-1 min-h-[44px] px-3 rounded-xl bg-canvas border border-stoneStrong/70 text-sm text-ink"
+                    >
+                      <option value="">Aucun projet</option>
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>{p.title}</option>
+                      ))}
+                    </select>
+                    <button type="button" onClick={() => setAdding(false)} className="min-h-[44px] px-3 rounded-full text-sm font-semibold text-muted hover:text-ink">
+                      Fermer
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={!draft.title.trim()}
+                      className="min-h-[44px] px-4 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-50"
+                    >
+                      Ajouter
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAdding(true)}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-1 text-sm font-semibold text-ink hover:underline underline-offset-2"
+                >
+                  <ListTodo className="w-4 h-4" aria-hidden="true" /> Ajouter une tâche
+                </button>
+              )}
+              {hiddenNow.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => attempt(() => taskStore.showAll(hiddenNow))}
+                  className="block min-h-[44px] px-1 text-sm text-muted underline underline-offset-2 hover:text-ink"
+                >
+                  {hiddenNow.length} tâche{hiddenNow.length > 1 ? "s" : ""} masquée{hiddenNow.length > 1 ? "s" : ""} · Réafficher
+                </button>
+              )}
+              {taskError && (
+                <p role="alert" className="mt-1 text-sm font-semibold text-vermilionInk">{taskError}</p>
+              )}
+            </div>
           )}
         </section>
 
@@ -377,7 +599,7 @@ export default function CreatorDashboard({
                   p.price_cents > 0 && p.has_master === false ? "master manquant" : "",
                 ].filter(Boolean);
                 return (
-                  <li key={p.id} className="min-w-0">
+                  <li key={p.id} className="relative min-w-0">
                     <button
                       type="button"
                       onClick={() => onOpen(p.id)}
@@ -395,11 +617,22 @@ export default function CreatorDashboard({
                           {flags.length > 0 && <span className="text-vermilionInk"> · {flags.join(" · ")}</span>}
                         </span>
                       </span>
-                      <span className="order-first w-full flex items-center justify-between gap-3">
+                      <span className={`order-first w-full flex items-center justify-between gap-3 `}>
                         <span className={`px-2.5 py-1 rounded-full text-xs font-bold text-jet ${STAGE_CHIP[s.stage]}`}>{s.stageLabel}</span>
-                        <ChevronRight className="w-5 h-5 shrink-0 text-muted" aria-hidden="true" />
+                        {!onEditProject && <ChevronRight className="w-5 h-5 shrink-0 text-muted" aria-hidden="true" />}
                       </span>
                     </button>
+                    {onEditProject && (
+                      <button
+                        type="button"
+                        onClick={() => onEditProject(p)}
+                        aria-label={`Modifier ou supprimer : ${p.title}`}
+                        title="Modifier"
+                        className="absolute top-2.5 right-2.5 sm:top-3.5 sm:right-3.5 w-11 h-11 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-alabaster"
+                      >
+                        <Pencil className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    )}
                   </li>
                 );
               })}
