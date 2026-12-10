@@ -17,6 +17,8 @@ export const stripeConfig = {
   secretKey: process.env.STRIPE_SECRET_KEY || "",
   webhookSecret: process.env.STRIPE_WEBHOOK_SECRET || "",
   connectWebhookSecret: process.env.STRIPE_CONNECT_WEBHOOK_SECRET || "",
+  /** Clé publiable (pk_…) : obligatoire en mode réel pour créer les jetons de compte. */
+  publishableKey: process.env.STRIPE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "",
 };
 
 export const isStripeConfigured = () => /^(sk|rk)_(test|live)_/.test(stripeConfig.secretKey);
@@ -97,14 +99,15 @@ async function stripeV2<T = Record<string, unknown>>(
   method: "GET" | "POST",
   path: string,
   params?: Params,
-  idempotencyKey?: string
+  idempotencyKey?: string,
+  apiKey = stripeConfig.secretKey
 ): Promise<StripeResult<T>> {
   const query = params && method === "GET" ? `?${toForm(params).toString()}` : "";
   try {
     const res = await fetch(`${API}/v2${path}${query}`, {
       method,
       headers: {
-        Authorization: `Bearer ${stripeConfig.secretKey}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
         "Stripe-Version": STRIPE_VERSION,
         ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
@@ -163,15 +166,48 @@ export function accountSnapshot(a: StripeAccount) {
   };
 }
 
-export function createExpressAccount(opts: { userId: string; email?: string | null; country: PayoutCountry; displayName?: string | null }) {
+/**
+ * Clé utilisée pour les jetons de compte : la clé publiable si elle est fournie ;
+ * à défaut, la clé secrète, que Stripe accepte seulement en mode test.
+ */
+function accountTokenKey(): string | null {
+  if (/^pk_(test|live)_/.test(stripeConfig.publishableKey)) {
+    // Ne jamais mélanger une clé publiable de test et une clé secrète réelle (ou l'inverse)
+    const pkMode = stripeConfig.publishableKey.includes("_live_") ? "live" : "test";
+    return pkMode === stripeMode() ? stripeConfig.publishableKey : null;
+  }
+  return stripeMode() === "test" ? stripeConfig.secretKey : null;
+}
+
+export const ACCOUNT_TOKEN_KEY_MISSING = "missing_publishable_key";
+
+/**
+ * Plateformes basées en France : l'identité du studio (pays, e-mail, nom) doit passer
+ * par un jeton de compte (/v2/core/account_tokens), pas directement par /v2/core/accounts.
+ */
+export function createAccountToken(opts: { email?: string | null; country: PayoutCountry; displayName?: string | null }) {
+  const key = accountTokenKey();
+  if (!key) return Promise.resolve<StripeResult<{ id?: string }>>({ ok: false, status: 0, data: {}, error: ACCOUNT_TOKEN_KEY_MISSING });
+  return stripeV2<{ id?: string }>(
+    "POST",
+    "/core/account_tokens",
+    {
+      contact_email: opts.email || undefined,
+      display_name: opts.displayName ? opts.displayName.slice(0, 100) : undefined,
+      identity: { country: opts.country },
+    },
+    undefined,
+    key
+  );
+}
+
+export function createExpressAccount(opts: { userId: string; country: PayoutCountry; accountToken: string }) {
   return stripeV2<StripeAccount>(
     "POST",
     "/core/accounts",
     {
-      contact_email: opts.email || undefined,
-      display_name: opts.displayName ? opts.displayName.slice(0, 100) : undefined,
+      account_token: opts.accountToken,
       dashboard: "express",
-      identity: { country: opts.country },
       configuration: {
         // Le studio encaisse lui-même (charge destination avec on_behalf_of)
         merchant: { capabilities: { card_payments: { requested: true } }, mcc: "7929" },
@@ -186,8 +222,8 @@ export function createExpressAccount(opts: { userId: string; email?: string | nu
       include: ACCOUNT_INCLUDE,
       metadata: { trackpin_user_id: opts.userId },
     },
-    // Deux clics rapprochés ne créent qu'un seul compte
-    `acct-v2-${opts.userId}-${opts.country}`
+    // Deux clics rapprochés ne créent qu'un seul compte (même jeton = même demande)
+    `acct-v2-${opts.userId}-${opts.accountToken}`
   );
 }
 

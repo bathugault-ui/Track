@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import {
   accountSnapshot,
+  ACCOUNT_TOKEN_KEY_MISSING,
+  createAccountToken,
   createDashboardLink,
   createExpressAccount,
   createOnboardingLink,
@@ -122,7 +124,18 @@ export async function POST(req: Request) {
     const country = (typeof body.country === "string" ? body.country.toUpperCase() : "FR") as PayoutCountry;
     if (!PAYOUT_COUNTRIES.includes(country)) return NextResponse.json({ error: "Pays non pris en charge" }, { status: 400 });
     const { data: profile } = await admin.from("profiles").select("studio_name").eq("id", user.id).maybeSingle();
-    const created = await createExpressAccount({ userId: user.id, email: user.email, country, displayName: profile?.studio_name });
+    const token = await createAccountToken({ email: user.email, country, displayName: profile?.studio_name });
+    if (!token.ok || !token.data.id) {
+      if (token.error === ACCOUNT_TOKEN_KEY_MISSING) {
+        console.error("[payouts] clé publiable Stripe absente ou d'un autre mode que la clé secrète");
+        return NextResponse.json(
+          { error: "Il manque la clé publiable Stripe (pk_live_…) dans Vercel : STRIPE_PUBLISHABLE_KEY." },
+          { status: 503 }
+        );
+      }
+      return NextResponse.json({ error: explainStripe("jeton de compte", token.status, token.error) }, { status: 502 });
+    }
+    const created = await createExpressAccount({ userId: user.id, country, accountToken: token.data.id });
     if (!created.ok || !created.data.id) {
       return NextResponse.json({ error: explainStripe("création du compte", created.status, created.error) }, { status: 502 });
     }

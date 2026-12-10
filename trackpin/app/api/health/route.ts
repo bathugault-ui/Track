@@ -100,6 +100,18 @@ export async function GET(req: Request) {
       : "Stripe › Développeurs › Clés API : copiez la clé secrète dans STRIPE_SECRET_KEY (Vercel › Settings › Environment Variables).",
   });
   if (isStripeConfigured()) {
+    const pk = stripeConfig.publishableKey;
+    const pkOk = /^pk_(test|live)_/.test(pk) && (pk.includes("_live_") ? "live" : "test") === mode;
+    add({
+      id: "stripe-publishable", group: "Paiement", label: "Clé publiable Stripe",
+      status: pkOk ? "ok" : mode === "live" ? "error" : "ok",
+      detail: pkOk
+        ? "Renseignée."
+        : mode === "live"
+          ? "Absente (ou d'un autre mode) : les studios ne peuvent pas ouvrir leur compte de paiement."
+          : "Facultative en mode test.",
+      fix: pkOk || mode !== "live" ? undefined : "Stripe › Développeurs › Clés API : copiez la clé publiable pk_live_… dans STRIPE_PUBLISHABLE_KEY.",
+    });
     const connect = await listConnectedAccounts();
     add({
       id: "stripe-connect", group: "Paiement", label: "Stripe Connect (paiement des studios)",
