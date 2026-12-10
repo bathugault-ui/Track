@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import LegalPage, { L, Section } from "@/components/LegalPage";
-import { LEGAL, PROCESSORS } from "@/lib/legal";
+import { LEGAL, PROCESSORS, isNonProfessional } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Confidentialité · TrackPin" };
 
@@ -14,7 +14,15 @@ export default function Confidentialite() {
     >
       <Section title="Responsable du traitement">
         <p>
-          <L field="publisher" />, <L field="address" />. Contact : <L field="contactEmail" />.
+          {isNonProfessional() ? (
+            <>
+              <L field="publisher" /> (pseudonyme de l’éditeur, particulier). Contact : <L field="contactEmail" />.
+            </>
+          ) : (
+            <>
+              <L field="publisher" />, <L field="address" />. Contact : <L field="contactEmail" />.
+            </>
+          )}
         </p>
         <p>
           Pour les données des clients d’un studio (nom, notes, adresse e-mail), le <strong>studio</strong> décide de leur usage et en

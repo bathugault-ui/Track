@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import LegalPage, { L, Section } from "@/components/LegalPage";
+import { isNonProfessional } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Conditions d’utilisation · TrackPin" };
 
@@ -82,8 +83,11 @@ export default function CGU() {
 
       <Section title="9. Droit applicable">
         <p>
-          Ces conditions sont soumises au droit français. En cas de litige, une solution amiable sera recherchée avant toute action ;
-          le consommateur peut recourir gratuitement à un médiateur de la consommation. Éditeur : <L field="publisher" />.
+          Ces conditions sont soumises au droit français. En cas de litige, une solution amiable sera recherchée avant toute action
+          {isNonProfessional() ? "" : " ; le consommateur peut recourir gratuitement à un médiateur de la consommation"}. Éditeur :{" "}
+          <L field="publisher" />
+          {isNonProfessional() ? " (pseudonyme), particulier éditant TrackPin à titre non professionnel" : ""}. Contact :{" "}
+          <L field="contactEmail" />.
         </p>
       </Section>
     </LegalPage>

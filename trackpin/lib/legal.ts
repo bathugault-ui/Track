@@ -4,8 +4,14 @@
  * l'affichent surligné « à compléter » (et /diagnostic le signale).
  */
 export const LEGAL = {
-  /** Nom et prénom (entreprise individuelle / micro-entreprise) ou raison sociale. */
-  publisher: "",
+  /**
+   * « particulier » : éditeur non professionnel sous pseudonyme (art. 6, III-2 de la LCEN) ;
+   * son identité est communiquée à l'hébergeur, ni SIRET ni adresse ne sont publiés.
+   * Passer à « professionnel » dès la création d'une micro-entreprise ou d'une société.
+   */
+  status: "particulier" as "particulier" | "professionnel",
+  /** Nom et prénom (entreprise individuelle / micro-entreprise), raison sociale, ou pseudonyme pour un particulier. */
+  publisher: "Tisba",
   /** Ex : « Micro-entreprise », « SAS au capital de 1 000 € ». */
   legalForm: "",
   /** SIRET (14 chiffres) ou RCS. */
@@ -15,18 +21,22 @@ export const LEGAL = {
   /** E-mail de contact affiché publiquement. */
   contactEmail: "",
   /** Directeur de la publication (souvent le même que l'éditeur). */
-  publicationDirector: "",
+  publicationDirector: "Tisba",
   /** TVA intracommunautaire, si l'entreprise en a un (sinon : « TVA non applicable, art. 293 B du CGI »). */
   vat: "",
   /** Date de dernière mise à jour des documents. */
   updatedAt: "10 décembre 2026",
 } as const;
 
-export type LegalField = keyof typeof LEGAL;
+export type LegalField = Exclude<keyof typeof LEGAL, "status">;
+
+export const isNonProfessional = () => LEGAL.status === "particulier";
 
 /** Champs obligatoires encore vides. */
 export const missingLegalFields = () =>
-  (["publisher", "legalForm", "siret", "address", "contactEmail", "publicationDirector"] as LegalField[]).filter((k) => !LEGAL[k]);
+  ((isNonProfessional()
+    ? ["publisher", "contactEmail", "publicationDirector"]
+    : ["publisher", "legalForm", "siret", "address", "contactEmail", "publicationDirector"]) as LegalField[]).filter((k) => !LEGAL[k]);
 
 /** Prestataires (sous-traitants au sens du RGPD). */
 export const PROCESSORS = [
