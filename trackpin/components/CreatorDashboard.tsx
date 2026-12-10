@@ -11,11 +11,14 @@ import {
   Link2,
   MessageCircle,
   MessagesSquare,
+  Palette,
   Plus,
   Upload,
   Wrench,
 } from "lucide-react";
 import type { TrackProject } from "@/lib/types";
+import { brandStyle, type StudioBrand } from "@/lib/brand";
+import { StudioLogo } from "@/components/StudioBrand";
 import { buildTasks, summarize, totals, type DashboardTask, type FocusTarget, type Stage, type TaskKind } from "@/lib/dashboard";
 
 interface CreatorDashboardProps {
@@ -23,6 +26,8 @@ interface CreatorDashboardProps {
   onOpen: (projectId: string, focus?: FocusTarget) => void;
   onCopyLink: (project: TrackProject) => void;
   onNew: () => void;
+  studio?: StudioBrand;
+  onEditStudio?: () => void;
 }
 
 const euros = (cents: number) =>
@@ -62,7 +67,7 @@ const STAGE_ORDER: Record<Stage, number> = { review: 0, approved: 1, paid: 2 };
 
 type Filter = "all" | Stage;
 
-export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew }: CreatorDashboardProps) {
+export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew, studio, onEditStudio }: CreatorDashboardProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const summaries = useMemo(
     () => projects.map(summarize).sort((a, b) => b.lastActivity.localeCompare(a.lastActivity)),
@@ -105,11 +110,30 @@ export default function CreatorDashboard({ projects, onOpen, onCopyLink, onNew }
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Tableau de bord</h1>
-        <p className="mt-1 text-base text-muted">
-          {tasks.length === 0 ? "Tout est à jour." : `${tasks.length} chose${tasks.length > 1 ? "s" : ""} à faire sur ${t.total} projet${t.total > 1 ? "s" : ""}.`}
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">Tableau de bord</h1>
+          <p className="mt-1 text-base text-muted">
+            {tasks.length === 0 ? "Tout est à jour." : `${tasks.length} chose${tasks.length > 1 ? "s" : ""} à faire sur ${t.total} projet${t.total > 1 ? "s" : ""}.`}
+          </p>
+        </div>
+        {studio && onEditStudio && (
+          <button
+            type="button"
+            onClick={onEditStudio}
+            style={brandStyle(studio.accent)}
+            className="w-full sm:w-auto flex items-center gap-3 p-2.5 pr-4 rounded-2xl bg-white border border-stone shadow-card hover:border-stoneStrong text-left"
+          >
+            <StudioLogo studio={studio} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs text-muted">Ma page client</span>
+              <span className="block text-sm font-semibold text-ink truncate">{studio.name}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
+              <Palette className="w-4 h-4" aria-hidden="true" /> Personnaliser
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Chiffres clés */}

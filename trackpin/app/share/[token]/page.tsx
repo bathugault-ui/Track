@@ -2,8 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { CheckCircle2, Disc3, Loader2, UserX } from "lucide-react";
+import { CheckCircle2, Loader2 } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
+import { StudioFooter, StudioHeader } from "@/components/StudioBrand";
+import { brandStyle, type StudioBrand } from "@/lib/brand";
 import { ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { generateDeterministicPeaks } from "@/lib/audioUtils";
@@ -46,7 +48,18 @@ async function mapSharedProject(data: SharedProjectRow): Promise<TrackProject> {
     })
   );
 
-  return { ...data, bpm: Number(data.bpm), versions, comments: data.comments || [] };
+  const studio: StudioBrand = {
+    name: data.studio?.name || "Studio",
+    tagline: data.studio?.tagline,
+    contact: data.studio?.contact,
+    accent: data.studio?.accent,
+    logo_path: data.studio?.logo_path,
+    logo_url: data.studio?.logo_path
+      ? supabase!.storage.from("studio-logos").getPublicUrl(data.studio.logo_path).data.publicUrl
+      : null,
+  };
+
+  return { ...data, bpm: Number(data.bpm), versions, comments: data.comments || [], studio };
 }
 
 export default function ShareClientPage() {
@@ -112,6 +125,7 @@ export default function ShareClientPage() {
       // Fallback démo si lien test
       setProject({
         id: "shared-demo",
+        studio: { name: "Studio Lumen", tagline: "Mixage & mastering", contact: "contact@studio-lumen.fr", accent: "#4F46E5" },
         title: `Session Client — ${token}`,
         bpm: 124,
         share_token: token,
@@ -164,6 +178,10 @@ export default function ShareClientPage() {
     });
   };
 
+  useEffect(() => {
+    if (project) document.title = `${project.title} · ${project.studio?.name || "Studio"}`;
+  }, [project]);
+
   const handleApprove = async (name: string, versionLabel: string) => {
     if (!project) return;
     if (isSupabaseConfigured && supabase && project.id !== "shared-demo") {
@@ -211,40 +229,24 @@ export default function ShareClientPage() {
     return (
       <div className="min-h-screen grid place-items-center px-6" role="status">
         <div className="text-center">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-vermilion text-white grid place-items-center animate-pulse" aria-hidden="true">
-            <Disc3 className="w-6 h-6" />
-          </div>
+          <Loader2 className="w-10 h-10 mx-auto text-muted animate-spin" aria-hidden="true" />
           <p className="mt-3 text-base text-muted">Chargement de votre écoute…</p>
         </div>
       </div>
     );
   }
 
+  const studio: StudioBrand = project.studio || { name: "Studio" };
+
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col" style={brandStyle(studio.accent)}>
       <a
         href="#contenu"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:rounded-xl focus:bg-ink focus:text-white"
       >
         Aller au contenu
       </a>
-      <header className="bg-white border-b border-stone">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-vermilion text-white grid place-items-center" aria-hidden="true">
-              <Disc3 className="w-5 h-5" />
-            </div>
-            <div className="leading-tight">
-              <span className="block font-bold text-lg text-ink">TrackPin</span>
-              <span className="block text-xs text-muted">Espace d’écoute et de validation</span>
-            </div>
-          </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-alabaster border border-stone text-sm text-ink">
-            <UserX className="w-4 h-4 text-muted" aria-hidden="true" />
-            Aucun compte requis
-          </span>
-        </div>
-      </header>
+      <StudioHeader studio={studio} />
 
       <main id="contenu" className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
         {paymentReturn !== "idle" && (
@@ -276,6 +278,7 @@ export default function ShareClientPage() {
           onApprove={handleApprove}
         />
       </main>
+      <StudioFooter studio={studio} />
     </div>
   );
 }

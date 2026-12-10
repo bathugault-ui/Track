@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
 import CreatorDashboard from "@/components/CreatorDashboard";
+import StudioSettings, { type StudioSavePayload } from "@/components/StudioSettings";
+import { StudioHeader } from "@/components/StudioBrand";
+import { brandStyle, type StudioBrand } from "@/lib/brand";
 import type { FocusTarget } from "@/lib/dashboard";
 import Dialog from "@/components/Dialog";
 import { PreviewStatus, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
@@ -225,6 +228,14 @@ export default function DashboardPage() {
 
   const [projects, setProjects] = useState<TrackProject[]>([INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS]);
   const [view, setView] = useState<"dashboard" | "project">("dashboard");
+  const [studio, setStudio] = useState<StudioBrand>({
+    name: "Studio Lumen",
+    tagline: "Mixage & mastering",
+    contact: "contact@studio-lumen.fr",
+    accent: "#4F46E5",
+  });
+  const [studioSettingsOpen, setStudioSettingsOpen] = useState(false);
+  const closeStudioSettings = useCallback(() => setStudioSettingsOpen(false), []);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_DEMO_PROJECT.id);
   const [previewRole, setPreviewRole] = useState<"creator" | "client">("creator");
   const [copiedLink, setCopiedLink] = useState(false);
@@ -271,6 +282,7 @@ export default function DashboardPage() {
       if (data.user?.email) {
         setUserEmail(data.user.email);
         loadUserProjects(data.user.id);
+        loadStudio(data.user.id, data.user.email);
       }
     });
   }, []);
@@ -359,6 +371,71 @@ export default function DashboardPage() {
     }
   };
 
+  const loadStudio = async (userId: string, email?: string | null) => {
+    if (!supabase) return;
+    const { data } = await supabase
+      .from("profiles")
+      .select("studio_name, studio_tagline, studio_contact, studio_accent, studio_logo_path")
+      .eq("id", userId)
+      .single();
+    setStudio({
+      name: data?.studio_name || (email ? email.split("@")[0] : "Mon studio"),
+      tagline: data?.studio_tagline,
+      contact: data?.studio_contact,
+      accent: data?.studio_accent,
+      logo_path: data?.studio_logo_path,
+      logo_url: data?.studio_logo_path
+        ? supabase.storage.from("studio-logos").getPublicUrl(data.studio_logo_path).data.publicUrl
+        : null,
+    });
+  };
+
+  const handleSaveStudio = async ({ logo, ...fields }: StudioSavePayload) => {
+    const isLoggedIn = Boolean(isSupabaseConfigured && supabase && userEmail);
+    if (!isLoggedIn) {
+      // Démo : tout reste dans le navigateur
+      setStudio((prev) => ({
+        ...prev,
+        ...fields,
+        logo_url: logo === "remove" ? null : logo instanceof File ? URL.createObjectURL(logo) : prev.logo_url,
+      }));
+      setStatusMessage("Page client mise à jour.");
+      return;
+    }
+    const userId = await currentUserId();
+    if (!userId) throw new Error("Session expirée : reconnectez-vous.");
+    let logoPath = studio.logo_path ?? null;
+    if (logo instanceof File) {
+      const ext = logo.type === "image/png" ? "png" : logo.type === "image/webp" ? "webp" : "jpg";
+      const path = `${userId}/logo-${Date.now()}.${ext}`;
+      const { error } = await supabase!.storage.from("studio-logos").upload(path, logo, { contentType: logo.type, upsert: false });
+      if (error) throw new Error("Le logo n'a pas pu être envoyé (PNG, JPEG ou WebP, 1 Mo maximum).");
+      logoPath = path;
+    } else if (logo === "remove") {
+      logoPath = null;
+    }
+    const { error } = await supabase!
+      .from("profiles")
+      .update({
+        studio_name: fields.name,
+        studio_tagline: fields.tagline || null,
+        studio_contact: fields.contact || null,
+        studio_accent: fields.accent,
+        studio_logo_path: logoPath,
+      })
+      .eq("id", userId);
+    if (error) {
+      if (logo instanceof File && logoPath) await supabase!.storage.from("studio-logos").remove([logoPath]);
+      throw new Error("L'enregistrement a échoué. Vérifiez les champs.");
+    }
+    // L'ancien logo n'est plus utilisé
+    if (studio.logo_path && studio.logo_path !== logoPath) {
+      await supabase!.storage.from("studio-logos").remove([studio.logo_path]);
+    }
+    await loadStudio(userId, userEmail);
+    setStatusMessage("Page client mise à jour.");
+  };
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase) return;
@@ -388,7 +465,10 @@ export default function DashboardPage() {
         setAuthMessage("Mot de passe incorrect pour ce compte.");
       } else if (signUp.data.session) {
         setUserEmail(signUp.data.user?.email || null);
-        if (signUp.data.user) loadUserProjects(signUp.data.user.id);
+        if (signUp.data.user) {
+          loadUserProjects(signUp.data.user.id);
+          loadStudio(signUp.data.user.id, signUp.data.user.email);
+        }
       } else {
         setAuthMessage("Compte créé ! Ouvrez le lien de confirmation reçu par e-mail, puis connectez-vous.");
       }
@@ -397,6 +477,7 @@ export default function DashboardPage() {
     if (data.user) {
       setUserEmail(data.user.email || null);
       loadUserProjects(data.user.id);
+      loadStudio(data.user.id, data.user.email);
     }
   };
 
@@ -1009,6 +1090,8 @@ export default function DashboardPage() {
             onOpen={openProject}
             onCopyLink={(p) => copyShareUrl(p)}
             onNew={() => setShowNewModal(true)}
+            studio={studio}
+            onEditStudio={() => setStudioSettingsOpen(true)}
           />
         ) : (
         <>
@@ -1021,14 +1104,27 @@ export default function DashboardPage() {
         </button>
 
         {previewRole === "client" && (
-          <p className="mb-5 flex items-center gap-2 px-4 py-3 rounded-2xl bg-white border border-stone text-sm text-ink">
+          <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 rounded-2xl bg-white border border-stone text-sm text-ink">
             <ExternalLink className="w-4 h-4 text-vermilionDeep shrink-0" aria-hidden="true" />
-            Aperçu : voici exactement ce que voit votre client avec le lien partagé.
-          </p>
+            <span className="flex-1 min-w-[12rem]">Aperçu : voici exactement ce que voit votre client avec le lien partagé.</span>
+            <button
+              type="button"
+              onClick={() => setStudioSettingsOpen(true)}
+              className="min-h-[44px] px-3 rounded-xl text-sm font-semibold text-ink underline underline-offset-2"
+            >
+              Personnaliser
+            </button>
+          </div>
         )}
 
+        <div style={previewRole === "client" ? brandStyle(studio.accent) : undefined}>
+        {previewRole === "client" && (
+          <div className="mb-5 rounded-2xl overflow-hidden border border-stone shadow-card">
+            <StudioHeader studio={studio} />
+          </div>
+        )}
         <StudioPlayer
-          project={activeProject}
+          project={previewRole === "client" ? { ...activeProject, studio } : activeProject}
           mode={previewRole}
           onAddComment={handleAddComment}
           onToggleResolve={handleToggleResolve}
@@ -1039,6 +1135,7 @@ export default function DashboardPage() {
           onApprove={handleApprove}
           onReopenApproval={handleReopenApproval}
         />
+        </div>
         </>
         )}
 
@@ -1057,6 +1154,8 @@ export default function DashboardPage() {
           </div>
         )}
       </main>
+
+      <StudioSettings open={studioSettingsOpen} onClose={closeStudioSettings} studio={studio} onSave={handleSaveStudio} />
 
       <p className="sr-only" aria-live="polite">
         {statusMessage}

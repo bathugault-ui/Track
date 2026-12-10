@@ -13,6 +13,21 @@ create table if not exists public.profiles (
   created_at timestamptz default now()
 );
 
+-- Identité du studio affichée sur la page client (nom, slogan, contact, couleur, logo)
+alter table public.profiles add column if not exists studio_name text;
+alter table public.profiles add column if not exists studio_tagline text;
+alter table public.profiles add column if not exists studio_contact text;
+alter table public.profiles add column if not exists studio_accent text;
+alter table public.profiles add column if not exists studio_logo_path text;
+alter table public.profiles drop constraint if exists profiles_studio_check;
+alter table public.profiles add constraint profiles_studio_check check (
+  coalesce(char_length(studio_name), 0) <= 60
+  and coalesce(char_length(studio_tagline), 0) <= 120
+  and coalesce(char_length(studio_contact), 0) <= 120
+  and (studio_accent is null or studio_accent ~ '^#[0-9a-fA-F]{6}$')
+  and (studio_logo_path is null or studio_logo_path ~ '^[0-9a-f-]{36}/[A-Za-z0-9._-]{1,120}$')
+);
+
 alter table public.profiles enable row level security;
 
 drop policy if exists "Lecture profil par propriétaire" on public.profiles;
@@ -32,6 +47,24 @@ begin
   return new;
 end;
 $$ language plpgsql security definer;
+
+-- Le plan et l'identifiant client Lemon Squeezy ne se modifient que côté serveur
+create or replace function public.protect_profile_billing()
+returns trigger as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    new.plan := old.plan;
+    new.lemonsqueezy_customer_id := old.lemonsqueezy_customer_id;
+    new.id := old.id;
+  end if;
+  return new;
+end;
+$$ language plpgsql;
+
+drop trigger if exists lock_profile_billing on public.profiles;
+create trigger lock_profile_billing
+  before update on public.profiles
+  for each row execute procedure public.protect_profile_billing();
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
@@ -283,6 +316,16 @@ as $$
     'watermark_enabled', p.watermark_enabled,
     'watermark_interval_sec', p.watermark_interval_sec,
     'has_master', p.master_file_path is not null,
+    'studio', (
+      select jsonb_build_object(
+        'name', coalesce(nullif(trim(pr.studio_name), ''), 'Studio'),
+        'tagline', pr.studio_tagline,
+        'contact', pr.studio_contact,
+        'accent', pr.studio_accent,
+        'logo_path', pr.studio_logo_path
+      )
+      from public.profiles pr where pr.id = p.user_id
+    ),
     'approved_at', p.approved_at,
     'approved_by', p.approved_by,
     'approved_version', p.approved_version,
@@ -455,6 +498,13 @@ insert into storage.buckets (id, name, public)
 values ('locked-masters', 'locked-masters', false)
 on conflict (id) do update set public = false;
 
+-- studio-logos (PUBLIC) : logo du studio affiché au client. Images PNG, JPEG ou WebP, 1 Mo maximum
+-- (pas de SVG : il pourrait contenir du script).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('studio-logos', 'studio-logos', true, 1048576, array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do update
+  set public = true, file_size_limit = 1048576, allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp'];
+
 -- Anciennes règles de la version précédente (bucket audio-files, désormais inutilisé)
 drop policy if exists "Lecture publique audio-files" on storage.objects;
 drop policy if exists "Upload audio-files par utilisateur connecté" on storage.objects;
@@ -511,6 +561,24 @@ create policy "Suppression locked-masters par le créateur"
   on storage.objects for delete
   using (
     bucket_id = 'locked-masters'
+    and auth.role() = 'authenticated'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Upload studio-logos par le créateur" on storage.objects;
+create policy "Upload studio-logos par le créateur"
+  on storage.objects for insert
+  with check (
+    bucket_id = 'studio-logos'
+    and auth.role() = 'authenticated'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "Suppression studio-logos par le créateur" on storage.objects;
+create policy "Suppression studio-logos par le créateur"
+  on storage.objects for delete
+  using (
+    bucket_id = 'studio-logos'
     and auth.role() = 'authenticated'
     and (storage.foldername(name))[1] = auth.uid()::text
   );

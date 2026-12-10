@@ -3,6 +3,9 @@
 @tailwind utilities;
 
 :root {
+  /* Couleur du studio : vermillon TrackPin par défaut, remplacée sur la page client */
+  --brand: 255 77 28;
+  --brand-strong: 214 58 14;
   --bg-canvas: #F4F3EF;
   --text-ink: #18181B;
 }

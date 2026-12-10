@@ -1,3 +1,5 @@
+import type { StudioBrand } from "@/lib/brand";
+
 export type PreviewStatus = "none" | "pending" | "processing" | "ready" | "failed";
 
 export type CommentCategory = "mix" | "vocal" | "arrangement" | "approved";
@@ -60,6 +62,8 @@ export interface TrackProject {
   approved_at?: string | null;
   approved_by?: string | null;
   approved_version?: string | null;
+  /** Identité du studio affichée au client (nom, logo, couleur). */
+  studio?: StudioBrand | null;
   versions: ProjectVersion[];
   comments: TrackComment[];
 }

@@ -477,11 +477,14 @@ export default function StudioPlayer({
     const barWidth = Math.max(2, (rect.width - gap * (barCount - 1)) / barCount);
     const progressRatio = duration > 0 ? currentTime / duration : 0;
 
+    // Couleur du studio (variables CSS posées par la page client), vermillon sinon
+    const brandRgb = (getComputedStyle(canvas).getPropertyValue("--brand").trim() || "255 77 28").split(/\s+/).join(", ");
+
     // Zone boucle A-B
     if (loopEnabled && duration > 0) {
       const xA = (loopA / duration) * rect.width;
       const xB = (loopB / duration) * rect.width;
-      ctx.fillStyle = "rgba(255, 77, 28, 0.08)";
+      ctx.fillStyle = `rgba(${brandRgb}, 0.1)`;
       ctx.fillRect(xA, 0, Math.max(4, xB - xA), rect.height);
     }
 
@@ -494,7 +497,7 @@ export default function StudioPlayer({
       ctx.fillStyle =
         barRatio <= progressRatio
           ? isLocked
-            ? "#FF4D1C"
+            ? `rgb(${brandRgb})`
             : "#10B981"
           : "#C9C5BD";
 
@@ -507,7 +510,7 @@ export default function StudioPlayer({
     const playX = Math.min(rect.width - 1, Math.max(1, progressRatio * rect.width));
     ctx.fillStyle = "#18181B";
     ctx.fillRect(playX - 1, 4, 2, rect.height - 8);
-  }, [peaks, currentTime, duration, isLocked, loopEnabled, loopA, loopB]);
+  }, [peaks, currentTime, duration, isLocked, loopEnabled, loopA, loopB, project.studio?.accent]);
 
   const handleWaveformClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -761,7 +764,7 @@ export default function StudioPlayer({
       {mode === "client" && newestVersion && (
         <div className="flex flex-wrap items-center gap-3 p-4 rounded-2xl bg-white border border-stone shadow-card">
           <span className="w-10 h-10 shrink-0 rounded-xl bg-orange-50 border border-orange-200 grid place-items-center" aria-hidden="true">
-            <Sparkles className="w-5 h-5 text-vermilionDeep" />
+            <Sparkles className="w-5 h-5 text-brandStrong" />
           </span>
           <p className="flex-1 min-w-[12rem] text-sm text-ink">
             <span className="block font-semibold">Nouvelle version disponible : {newestVersion.label}</span>
@@ -838,7 +841,7 @@ export default function StudioPlayer({
             onClick={togglePlay}
             disabled={!effectiveAudioUrl}
             aria-label={isPlaying ? "Mettre en pause" : "Lancer la lecture"}
-            className="w-16 h-16 rounded-2xl bg-ink text-white grid place-items-center hover:bg-black active:scale-95 disabled:opacity-40 transition shrink-0 shadow-card"
+            className="w-16 h-16 rounded-2xl bg-brandStrong text-white grid place-items-center hover:bg-brandStrong/90 active:scale-95 disabled:opacity-40 transition shrink-0 shadow-card"
           >
             {isPlaying ? <Pause className="w-7 h-7" /> : <Play className="w-7 h-7 ml-1" />}
           </button>
@@ -974,7 +977,7 @@ export default function StudioPlayer({
       <section aria-labelledby="note-form-title" className="bg-white border border-stone rounded-3xl p-4 sm:p-7 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="note-form-title" className="flex items-center gap-2 text-lg font-bold text-ink">
-            <MessageSquarePlus className="w-5 h-5 text-vermilionDeep" aria-hidden="true" />
+            <MessageSquarePlus className="w-5 h-5 text-brandStrong" aria-hidden="true" />
             Ajouter une note
           </h2>
           <div className="flex items-center gap-2">
@@ -1015,7 +1018,7 @@ export default function StudioPlayer({
                 {(Object.keys(CATEGORY_META) as CommentCategory[]).map((cat) => (
                   <label
                     key={cat}
-                    className={`inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl border text-sm font-semibold cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
+                    className={`inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl border text-sm font-semibold cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
                       category === cat ? "bg-ink text-white border-ink" : "bg-white text-ink border-stone hover:border-stoneStrong"
                     }`}
                   >
@@ -1109,7 +1112,7 @@ export default function StudioPlayer({
                         type="button"
                         onClick={() => listenAt(item.version_label, item.timestamp_sec)}
                         aria-label={`Écouter ${item.version_label} à ${formatTimecode(item.timestamp_sec)}`}
-                        className="min-h-[44px] px-3 rounded-xl bg-alabaster border border-stone font-mono text-sm font-semibold text-ink hover:border-vermilionDeep hover:text-vermilionInk transition shrink-0 tabular-nums"
+                        className="min-h-[44px] px-3 rounded-xl bg-alabaster border border-stone font-mono text-sm font-semibold text-ink hover:border-brandStrong hover:text-brandStrong transition shrink-0 tabular-nums"
                       >
                         {formatTimecode(item.timestamp_sec)}
                       </button>
@@ -1282,7 +1285,7 @@ export default function StudioPlayer({
           className={`rounded-3xl p-4 sm:p-7 border shadow-card ${isApproved && !newerSinceApproval ? "bg-emerald-50 border-emerald-200" : "bg-white border-stone"}`}
         >
           <h2 id="approval-title" className="flex items-center gap-2 text-lg font-bold text-ink">
-            <BadgeCheck className={`w-5 h-5 ${isApproved ? "text-emeraldDeep" : "text-vermilionDeep"}`} aria-hidden="true" />
+            <BadgeCheck className={`w-5 h-5 ${isApproved ? "text-emeraldDeep" : "text-brandStrong"}`} aria-hidden="true" />
             Validation du mix
           </h2>
 
@@ -1412,7 +1415,7 @@ export default function StudioPlayer({
               type="button"
               onClick={handlePayNow}
               disabled={processingPay}
-              className="mt-5 w-full min-h-[56px] px-4 rounded-2xl bg-vermilionDeep text-white text-base font-bold hover:bg-vermilionInk active:scale-[0.99] disabled:opacity-60 transition shadow-card flex items-center justify-center gap-2"
+              className="mt-5 w-full min-h-[56px] px-4 rounded-2xl bg-brandStrong text-white text-base font-bold hover:bg-brandStrong/90 active:scale-[0.99] disabled:opacity-60 transition shadow-card flex items-center justify-center gap-2"
             >
               <Lock className="w-5 h-5" aria-hidden="true" />
               {processingPay ? "Paiement sécurisé…" : `Régler ${formatPrice(project.price_cents)}`}
@@ -1456,7 +1459,7 @@ export default function StudioPlayer({
                 </p>
               )}
               <label
-                className={`mt-3 w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
+                className={`mt-3 w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
                   hasMaster ? "bg-white border border-stone text-ink hover:border-stoneStrong" : "bg-ink text-white hover:bg-black"
                 } ${uploadingMaster ? "opacity-50 pointer-events-none" : ""}`}
               >
@@ -1564,11 +1567,11 @@ export default function StudioPlayer({
                 Fichier audio
               </span>
               <label
-                className={`flex flex-col items-center justify-center gap-1 p-6 rounded-2xl border-2 border-dashed cursor-pointer text-center transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
+                className={`flex flex-col items-center justify-center gap-1 p-6 rounded-2xl border-2 border-dashed cursor-pointer text-center transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
                   versionFile ? "border-emerald-300 bg-emerald-50" : "border-stoneStrong/60 bg-alabaster hover:border-stoneStrong"
                 }`}
               >
-                <Upload className="w-6 h-6 text-vermilionDeep" aria-hidden="true" />
+                <Upload className="w-6 h-6 text-brandStrong" aria-hidden="true" />
                 <span className="text-base font-semibold text-ink break-all">{versionFile ? versionFile.name : "Choisir un fichier"}</span>
                 <span className="text-sm text-muted">{versionFile ? formatSize(versionFile.size) : "WAV ou MP3"}</span>
                 <input
@@ -1595,7 +1598,7 @@ export default function StudioPlayer({
               <button
                 type="submit"
                 disabled={addingVersion}
-                className="min-h-[48px] px-6 rounded-xl bg-vermilionDeep text-white text-sm font-bold hover:bg-vermilionInk disabled:opacity-60"
+                className="min-h-[48px] px-6 rounded-xl bg-brandStrong text-white text-sm font-bold hover:bg-brandStrong/90 disabled:opacity-60"
               >
                 {addingVersion ? "Ajout en cours…" : "Ajouter la version"}
               </button>
