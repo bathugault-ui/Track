@@ -165,3 +165,20 @@ on conflict (id) do update
   set public = false, file_size_limit = 3145728,
       allowed_mime_types = array['audio/webm', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/mpeg', 'audio/wav'];
 
+
+-- Le studio peut épingler une note vocale sans texte
+drop policy if exists "Ajout commentaire par le créateur" on public.comments;
+create policy "Ajout commentaire par le créateur"
+  on public.comments for insert
+  with check (
+    char_length(content) <= 2000
+    -- Texte obligatoire, sauf pour une note vocale rangée dans le dossier du projet
+    and (char_length(trim(content)) >= 1 or voice_path like project_id::text || '/%')
+    and char_length(author_name) between 1 and 80
+    and (parent_id is null or public.is_root_comment_of(parent_id, project_id))
+    and exists (
+      select 1 from public.projects
+      where projects.id = comments.project_id
+      and projects.user_id = auth.uid()
+    )
+  );

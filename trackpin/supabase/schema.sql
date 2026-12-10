@@ -336,7 +336,9 @@ drop policy if exists "Ajout commentaire par le créateur" on public.comments;
 create policy "Ajout commentaire par le créateur"
   on public.comments for insert
   with check (
-    char_length(content) between 1 and 2000
+    char_length(content) <= 2000
+    -- Texte obligatoire, sauf pour une note vocale rangée dans le dossier du projet
+    and (char_length(trim(content)) >= 1 or voice_path like project_id::text || '/%')
     and char_length(author_name) between 1 and 80
     and (parent_id is null or public.is_root_comment_of(parent_id, project_id))
     and exists (
