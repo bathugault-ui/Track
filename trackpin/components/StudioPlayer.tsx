@@ -1522,7 +1522,15 @@ export default function StudioPlayer({
             </form>
           )}
 
-          {isLocked && !hasMaster ? null : isLocked && project.payments_ready === false ? (
+          {isLocked && !hasMaster ? null : isLocked && mode === "creator" ? (
+            <p className="mt-4 flex items-start gap-2 px-4 py-3 rounded-xl bg-alabaster border border-stone text-sm text-ink">
+              <Lock className="w-4 h-4 mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+              <span>
+                En attente du paiement du client. Il voit le bouton « Régler {formatPrice(project.price_cents)} » sur son lien ; le
+                master se débloque dès que Stripe confirme.
+              </span>
+            </p>
+          ) : isLocked && project.payments_ready === false ? (
             <p className="mt-4 px-4 py-3 rounded-xl bg-alabaster border border-stone text-sm text-ink">
               Le paiement en ligne n’est pas encore ouvert par le studio. Prévenez-le avec le bouton « Écrire » : il l’active en
               quelques minutes.
@@ -1548,7 +1556,7 @@ export default function StudioPlayer({
               {!hasMaster ? "Master pas encore déposé" : downloadingMaster ? "Préparation du fichier…" : "Télécharger le master"}
             </button>
           )}
-          {isLocked && hasMaster && project.payments_ready !== false && (
+          {isLocked && hasMaster && mode === "client" && project.payments_ready !== false && (
             <p className="mt-2 text-xs text-muted text-center">Paiement sécurisé par Stripe · aucun compte requis</p>
           )}
 
