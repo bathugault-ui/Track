@@ -257,6 +257,8 @@ export default function StudioPlayer({
   const theme = useTheme();
   const [category, setCategory] = useState<CommentCategory>("mix");
   const [content, setContent] = useState("");
+  // Le formulaire de note reste compact (texte + vocal) tant qu'on n'a pas commencé à écrire
+  const [noteOpen, setNoteOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [noteError, setNoteError] = useState("");
   // Le nom pré-rempli suit la vue : « Ingé Son » côté créateur, vide côté client
@@ -717,6 +719,7 @@ export default function StudioPlayer({
         ...voice,
       });
       setContent("");
+      setNoteOpen(false);
       setVoiceDraft(null);
       setDraftTime(null);
       if (mode === "client") setClientNoteSent(true);
@@ -1427,6 +1430,7 @@ export default function StudioPlayer({
               placeholder={onUploadVoice ? "Écrivez votre retour, ou dites-le en vocal" : "Votre retour, ex : remonter la voix sur le refrain"}
               value={content}
               onChange={(e) => setContent(e.target.value)}
+              onFocus={() => setNoteOpen(true)}
               className="w-full px-3.5 py-3 rounded-xl bg-surface border border-stoneStrong text-ink placeholder:text-muted resize-y"
             />
           </div>
@@ -1442,6 +1446,8 @@ export default function StudioPlayer({
               simulate={voiceDemo}
             />
           )}
+          {(noteOpen || content.trim() || voiceDraft || voiceRecording) && (
+          <>
           <fieldset>
             <legend className="sr-only">Sujet</legend>
             <div className="flex flex-wrap gap-1.5">
@@ -1499,6 +1505,8 @@ export default function StudioPlayer({
               {submitting ? "Envoi…" : "Épingler la note"}
             </button>
           </div>
+          </>
+          )}
           {noteError && (
             <p role="alert" className="text-sm text-vermilionInk">
               {noteError}

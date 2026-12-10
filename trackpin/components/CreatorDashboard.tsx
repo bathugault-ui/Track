@@ -122,8 +122,6 @@ export default function CreatorDashboard({
   const kpis = [
     { label: "Encaissé", value: euros(t.paidCents), bg: "bg-lime" },
     { label: "À encaisser", value: euros(t.pendingCents), bg: "bg-sun" },
-    { label: "Notes à traiter", value: String(t.openNotes), bg: "bg-pop" },
-    { label: "Validés", value: `${t.approved}/${t.total}`, bg: "bg-tang" },
   ];
   const shownTasks = showAllTasks ? tasks : tasks.slice(0, 3);
   const activeSection = section ?? (tasks.length > 0 ? "todo" : "projects");
@@ -215,11 +213,11 @@ export default function CreatorDashboard({
 
       {/* Chiffres clés */}
       <section aria-label="Chiffres clés">
-        <dl className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+        <dl className="grid grid-cols-2 gap-2 sm:gap-3 lg:max-w-2xl">
           {kpis.map(({ label, value, bg }) => (
-            <div key={label} className={`${bg} rounded-2xl px-4 py-4 sm:px-5 sm:py-5 flex flex-col justify-between min-h-[112px]`}>
+            <div key={label} className={`${bg} rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col justify-between min-h-[92px]`}>
               <dt className="text-sm font-semibold text-jet/80">{label}</dt>
-              <dd className="mt-3 font-display text-4xl sm:text-5xl leading-none text-jet tabular-nums whitespace-nowrap">{value}</dd>
+              <dd className="mt-2 font-display text-4xl sm:text-5xl leading-none text-jet tabular-nums whitespace-nowrap">{value}</dd>
             </div>
           ))}
         </dl>

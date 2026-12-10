@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DEMO_STUDIO_KEY, ROUTES, loginUrl } from "@/lib/routes";
 import {
+  ChevronDown,
   Plus,
   Share2,
   Check,
@@ -365,6 +366,18 @@ export default function DashboardPage() {
   const [createError, setCreateError] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
+  // Choix du fichier : le titre (et le tempo s'il figure dans le nom) se remplissent tout seuls
+  const pickNewFile = (file: File | null) => {
+    setNewFile(file);
+    if (!file) return;
+    const base = file.name.replace(/\.[a-z0-9]{2,5}$/i, "");
+    const bpm = base.match(/(\d{2,3})\s*bpm/i);
+    if (bpm && +bpm[1] >= 40 && +bpm[1] <= 260) setNewBpm(+bpm[1]);
+    if (!newTitle.trim()) {
+      const clean = base.replace(/(\d{2,3})\s*bpm/i, "").replace(/[_]+/g, " ").replace(/\s+-\s+|\s{2,}/g, " — ").replace(/\s+/g, " ").trim();
+      setNewTitle(clean.slice(0, 120));
+    }
+  };
 
   const activeProject: TrackProject | undefined =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
@@ -1785,9 +1798,51 @@ export default function DashboardPage() {
         open={showNewModal}
         onClose={closeNewModal}
         title="Nouveau projet"
-        description="Importez votre mix, fixez le prix du master : le lien client est prêt en quelques secondes."
+        description="Déposez votre mix et fixez votre prix : le lien client est prêt."
       >
         <form onSubmit={handleCreateProject} className="space-y-5">
+          <div>
+            <span id="new-file-label" className="sr-only">
+              Fichier audio
+            </span>
+            <label
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file) pickNewFile(file);
+              }}
+              className={`flex flex-col items-center justify-center gap-1 p-6 rounded-2xl border-2 border-dashed cursor-pointer text-center transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
+                dragOver ? "border-vermilionDeep bg-orange-50" : newFile ? "border-emerald-300 bg-emerald-50" : "border-stoneStrong/60 bg-alabaster hover:border-stoneStrong"
+              }`}
+            >
+              {newFile ? (
+                <Check className="w-6 h-6 text-emeraldDeep" aria-hidden="true" />
+              ) : (
+                <Upload className="w-6 h-6 text-vermilionDeep" aria-hidden="true" />
+              )}
+              <span className="text-base font-semibold text-ink break-all">
+                {newFile ? newFile.name : "Choisir votre mix"}
+              </span>
+              <span className="text-sm text-muted">
+                {newFile ? `${(newFile.size / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo · touchez pour changer` : "WAV ou MP3 · ou glissez-le ici"}
+              </span>
+              <input
+                type="file"
+                accept=".wav,.mp3,audio/wav,audio/mpeg"
+                aria-labelledby="new-file-label"
+                className="sr-only"
+                onChange={(e) => pickNewFile(e.target.files?.[0] || null)}
+              />
+            </label>
+          </div>
+
+
           <div>
             <label htmlFor="new-title" className="block text-sm font-semibold text-ink mb-1.5">
               Titre du morceau
@@ -1803,72 +1858,25 @@ export default function DashboardPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="new-bpm" className="block text-sm font-semibold text-ink mb-1.5">
-                Tempo (BPM)
-              </label>
-              <input
-                id="new-bpm"
-                type="number"
-                inputMode="numeric"
-                min={40}
-                max={260}
-                value={newBpm}
-                onChange={(e) => setNewBpm(Number(e.target.value))}
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong font-mono"
-              />
-            </div>
-            <div>
+          <div>
               <label htmlFor="new-price" className="block text-sm font-semibold text-ink mb-1.5">
-                Prix du master (€)
-              </label>
-              <input
-                id="new-price"
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step={5}
-                value={newPriceEur}
-                onChange={(e) => setNewPriceEur(Number(e.target.value))}
-                aria-describedby="new-price-hint"
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong font-mono"
-              />
-            </div>
-            <p id="new-price-hint" className="col-span-2 -mt-1 text-sm text-muted">
+              Prix du master (€)
+            </label>
+            <input
+              id="new-price"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step={5}
+              value={newPriceEur}
+              onChange={(e) => setNewPriceEur(Number(e.target.value))}
+              aria-describedby="new-price-hint"
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong font-mono"
+            />
+            <p id="new-price-hint" className="mt-1 text-sm text-muted">
               {newPriceEur > 0
                 ? "Avant paiement, le client écoute une copie sans pouvoir la télécharger."
                 : "0 € : livraison gratuite, sans bip."}
-            </p>
-            {newPriceEur > 0 && (
-              <label className="col-span-2 flex items-center gap-3 min-h-[44px] cursor-pointer">
-                <input type="checkbox" checked={newBeep} onChange={(e) => setNewBeep(e.target.checked)} className="w-5 h-5 accent-sky-600" />
-                <span className="text-sm text-ink">Ajouter un bip régulier sur l’écoute du client</span>
-              </label>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="new-rounds" className="block text-sm font-semibold text-ink mb-1.5">
-              Tours de révision inclus
-            </label>
-            <select
-              id="new-rounds"
-              value={newRounds === null ? "" : String(newRounds)}
-              onChange={(e) => setNewRounds(e.target.value === "" ? null : Number(e.target.value))}
-              aria-describedby="new-rounds-hint"
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong text-ink"
-            >
-              {ROUND_CHOICES.map((n) => (
-                <option key={String(n)} value={n === null ? "" : String(n)}>
-                  {roundChoiceLabel(n)}
-                </option>
-              ))}
-            </select>
-            <p id="new-rounds-hint" className="mt-1 text-sm text-muted">
-              {newRounds
-                ? `Le client voit « Tour 1 sur ${newRounds} » et vous envoie ses retours d’un coup à chaque tour.`
-                : "Sans limite : le client peut demander autant de corrections qu’il veut. Modifiable plus tard."}
             </p>
           </div>
 
@@ -1888,7 +1896,7 @@ export default function DashboardPage() {
               className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong placeholder:text-muted"
             />
             <p id="new-client-email-hint" className="mt-1 text-sm text-muted">
-              Il sera prévenu par e-mail des nouvelles versions, de vos réponses et quand le master est prêt.
+              Il recevra le lien et sera prévenu de chaque nouveauté.
             </p>
             {newClientEmail.trim() && (
               <label className="mt-2 flex items-center gap-3 min-h-[44px] cursor-pointer">
@@ -1898,46 +1906,62 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <div>
-            <span id="new-file-label" className="block text-sm font-semibold text-ink mb-1.5">
-              Fichier audio
-            </span>
-            <label
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                const file = e.dataTransfer.files?.[0];
-                if (file) setNewFile(file);
-              }}
-              className={`flex flex-col items-center justify-center gap-1 p-6 rounded-2xl border-2 border-dashed cursor-pointer text-center transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
-                dragOver ? "border-vermilionDeep bg-orange-50" : newFile ? "border-emerald-300 bg-emerald-50" : "border-stoneStrong/60 bg-alabaster hover:border-stoneStrong"
-              }`}
-            >
-              {newFile ? (
-                <Check className="w-6 h-6 text-emeraldDeep" aria-hidden="true" />
-              ) : (
-                <Upload className="w-6 h-6 text-vermilionDeep" aria-hidden="true" />
-              )}
-              <span className="text-base font-semibold text-ink break-all">
-                {newFile ? newFile.name : "Choisir un fichier"}
+          <details className="group rounded-2xl border border-stone">
+            <summary className="flex items-center justify-between gap-3 min-h-[52px] px-4 cursor-pointer list-none rounded-2xl">
+              <span>
+                <span className="block text-sm font-semibold text-ink">Plus d’options</span>
+                <span className="block text-xs text-muted">{[`Tempo ${newBpm}`, newPriceEur > 0 ? (newBeep ? "bip activé" : "sans bip") : null, newRounds ? `${newRounds} tour${newRounds > 1 ? "s" : ""}` : "tours sans limite"].filter(Boolean).join(" · ")}</span>
               </span>
-              <span className="text-sm text-muted">
-                {newFile ? `${(newFile.size / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo · touchez pour changer` : "WAV ou MP3 · ou glissez-le ici"}
-              </span>
+              <ChevronDown className="w-4 h-4 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="px-4 pt-2 pb-4 space-y-4 border-t border-stone">
+            <div className="max-w-[12rem]">
+              <label htmlFor="new-bpm" className="block text-sm font-semibold text-ink mb-1.5">
+                Tempo (BPM)
+              </label>
               <input
-                type="file"
-                accept=".wav,.mp3,audio/wav,audio/mpeg"
-                aria-labelledby="new-file-label"
-                className="sr-only"
-                onChange={(e) => setNewFile(e.target.files?.[0] || null)}
+                id="new-bpm"
+                type="number"
+                inputMode="numeric"
+                min={40}
+                max={260}
+                value={newBpm}
+                onChange={(e) => setNewBpm(Number(e.target.value))}
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong font-mono"
               />
-            </label>
-          </div>
+            </div>
+            {newPriceEur > 0 && (
+              <label className="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                <input type="checkbox" checked={newBeep} onChange={(e) => setNewBeep(e.target.checked)} className="w-5 h-5 accent-sky-600" />
+                <span className="text-sm text-ink">Ajouter un bip régulier sur l’écoute du client</span>
+              </label>
+            )}
+            <div>
+              <label htmlFor="new-rounds" className="block text-sm font-semibold text-ink mb-1.5">
+                Tours de révision inclus
+              </label>
+              <select
+                id="new-rounds"
+                value={newRounds === null ? "" : String(newRounds)}
+                onChange={(e) => setNewRounds(e.target.value === "" ? null : Number(e.target.value))}
+                aria-describedby="new-rounds-hint"
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong text-ink"
+              >
+                {ROUND_CHOICES.map((n) => (
+                  <option key={String(n)} value={n === null ? "" : String(n)}>
+                    {roundChoiceLabel(n)}
+                  </option>
+                ))}
+              </select>
+              <p id="new-rounds-hint" className="mt-1 text-sm text-muted">
+                {newRounds
+                  ? `Le client voit « Tour 1 sur ${newRounds} » et vous envoie ses retours d’un coup à chaque tour.`
+                  : "Sans limite : le client peut demander autant de corrections qu’il veut. Modifiable plus tard."}
+              </p>
+            </div>
+
+            </div>
+          </details>
 
           {createError && (
             <p role="alert" className="text-sm text-vermilionInk bg-orange-50 border border-orange-200 rounded-xl px-3.5 py-3">
