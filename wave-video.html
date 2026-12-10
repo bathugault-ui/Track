@@ -41,6 +41,9 @@ input[type=range]{flex:1;accent-color:#0EA5E9;height:44px;margin:0}
 .chaps i{flex:none;width:36px;height:36px;border-radius:999px;display:grid;place-items:center;font:500 12px JetBrains Mono,monospace;font-style:normal;color:#0B0B0C}
 .chaps small{margin-left:auto;font:500 12px JetBrains Mono,monospace;opacity:.7}
 @media(max-width:899px){.chaps{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}.chaps li{flex:none;scroll-snap-align:start}.chaps small{display:none}}
+.sndov{position:absolute;right:12px;top:12px;z-index:5;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:0;background:rgba(11,11,12,.78);color:#F2F1EC;font:700 14px Manrope,sans-serif;cursor:pointer;backdrop-filter:blur(6px)}
+.sndov svg,.btn svg{width:20px;height:20px}
+.sndov[hidden]{display:none}
 .note{font-size:13px;color:var(--mut);margin:14px 0 0}
 :focus-visible{outline:3px solid #0EA5E9;outline-offset:2px}
 
@@ -92,6 +95,7 @@ input[type=range]{flex:1;accent-color:#0EA5E9;height:44px;margin:0}
   </div>
   <section class="player" aria-label="Vidéo de présentation">
     <div class="vid" id="vid" role="img" aria-label="Animation : le logo vague de .wave apparaît, puis un studio dépose son mix, le client écoute et laisse des notes écrites et vocales, envoie ses retours pour le tour de révision, le studio corrige et compare avant et après, le client valide et paie, le master se débloque, le studio suit tout dans son tableau de bord. Le logo revient à la fin.">
+      <button type="button" class="sndov" id="sndov"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Activer le son</button>
       <div id="st">
         <div id="bg"></div>
 
@@ -103,7 +107,7 @@ input[type=range]{flex:1;accent-color:#0EA5E9;height:44px;margin:0}
         </div>
 
         <!-- 1. Le problème -->
-        <div class="a cap" id="c1"><h2 class="cream" style="font-size:94px">Le mix part.<br>Les retours<br>se perdent.</h2></div>
+        <div class="a cap" id="c1"><h2 class="cream" style="font-size:94px">Fini les<br>retours<br>clients<br>en vrac.</h2></div>
         <div class="a chaos" id="k1" style="left:56px;top:470px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>mix_v3_FINAL_ok2.wav</div>
         <div class="a chaos" id="k2" style="left:226px;top:572px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Re: Re: Re: tes retours ?</div>
         <div class="a chaos" id="k3" style="left:36px;top:682px">« La voix vers 1:30… ou 1:45 ? »</div>
@@ -256,6 +260,7 @@ input[type=range]{flex:1;accent-color:#0EA5E9;height:44px;margin:0}
     <div class="bar">
       <button class="btn" id="pp" type="button" aria-label="Pause"></button>
       <button class="btn ghost" id="rs" type="button" aria-label="Revoir depuis le début"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+      <button class="btn ghost" id="snd" type="button" aria-pressed="false" aria-label="Activer le son"></button>
       <input type="range" id="sk" min="0" max="64000" step="100" value="0" aria-label="Position dans la vidéo">
       <span class="time" id="tm">0:00 / 1:04</span>
     </div>
@@ -407,13 +412,19 @@ $('chaps').innerHTML=CH.map(([n,t,c],i)=>`<li><button type="button" data-t="${t}
 const btns=[...document.querySelectorAll('#chaps button')];
 const PLAY='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',PAUSE='<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>';
 let playing=false,raf=0,start=0,base=0;
+// son : piste calée sur la timeline, désactivée par défaut (lecture auto muette)
+const au=new Audio('wave-sound.mp3');au.preload='auto';let sound=false;
+const SON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>',MUET='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></svg>';
+function sync(t,force){if(!sound||!playing){if(!au.paused)au.pause();return;}if(force||Math.abs(au.currentTime*1000-t)>180){try{au.currentTime=t/1000;}catch(e){}}if(au.paused)au.play().catch(()=>{});}
+function setSound(on){sound=on;$('snd').innerHTML=on?SON:MUET;$('snd').setAttribute('aria-pressed',String(on));$('snd').setAttribute('aria-label',on?'Couper le son':'Activer le son');$('sndov').hidden=on;if(on){if(!playing)play();sync(now(),true);}else au.pause();}
 const now=()=>playing?Math.min(D,base+performance.now()-start):base;
-function seek(t){base=Math.max(0,Math.min(D,t));start=performance.now();T.forEach(a=>{a.currentTime=base;});ui(base);}
+function seek(t){base=Math.max(0,Math.min(D,t));start=performance.now();T.forEach(a=>{a.currentTime=base;});ui(base);sync(base,true);}
 function ui(t){$('sk').value=t;$('tm').textContent=fmt(t)+' / '+fmt(D);let k=0;CH.forEach(([,s],i)=>{if(t>=s)k=i;});btns.forEach((b,i)=>b.setAttribute('aria-current',i===k?'true':'false'));}
-function loop(){const t=now();T.forEach(a=>{a.currentTime=t;});ui(t);if(t>=D){pause();return;}raf=requestAnimationFrame(loop);}
-function play(){if(base>=D)base=0;playing=true;start=performance.now();$('pp').innerHTML=PAUSE;$('pp').setAttribute('aria-label','Pause');cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);}
-function pause(){base=now();playing=false;cancelAnimationFrame(raf);$('pp').innerHTML=PLAY;$('pp').setAttribute('aria-label','Lecture');}
+function loop(){const t=now();T.forEach(a=>{a.currentTime=t;});ui(t);sync(t);if(t>=D){pause();return;}raf=requestAnimationFrame(loop);}
+function play(){if(base>=D)base=0;playing=true;start=performance.now();$('pp').innerHTML=PAUSE;$('pp').setAttribute('aria-label','Pause');cancelAnimationFrame(raf);raf=requestAnimationFrame(loop);sync(base,true);}
+function pause(){base=now();playing=false;cancelAnimationFrame(raf);$('pp').innerHTML=PLAY;$('pp').setAttribute('aria-label','Lecture');au.pause();}
 $('pp').addEventListener('click',()=>playing?pause():play());
+$('snd').addEventListener('click',()=>setSound(!sound));$('sndov').addEventListener('click',()=>{if(base>=D-100||now()>=D-100)seek(0);setSound(true);});setSound(false);
 $('rs').addEventListener('click',()=>{seek(0);play();});
 $('sk').addEventListener('input',e=>{seek(+e.target.value);});
 btns.forEach(b=>b.addEventListener('click',()=>{seek(+b.dataset.t);if(!playing)play();}));
