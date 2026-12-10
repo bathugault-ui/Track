@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import StudioPlayer from "@/components/StudioPlayer";
+import EmailPreferenceBanner from "@/components/EmailPreferenceBanner";
 import { StudioFooter, StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import { ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
@@ -72,9 +73,15 @@ export default function ShareClientPage() {
   const [notFound, setNotFound] = useState(false);
   // Retour de Lemon Squeezy (?paiement=ok) : le webhook peut arriver quelques secondes après le client
   const [paymentReturn, setPaymentReturn] = useState<"idle" | "waiting" | "done" | "late">("idle");
+  // Lien « Ne plus recevoir d'e-mails » (?emails=stop) reçu dans les notifications
+  const [emailPrefOpen, setEmailPrefOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (new URLSearchParams(window.location.search).get("emails") === "stop") {
+      setEmailPrefOpen(true);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
     if (new URLSearchParams(window.location.search).get("paiement") === "ok") {
       setPaymentReturn("waiting");
       window.history.replaceState(null, "", window.location.pathname);
@@ -259,6 +266,14 @@ export default function ShareClientPage() {
 
   const studio: StudioBrand = project.studio || { name: "Studio" };
 
+  const handleEmailPreference = async (enabled: boolean) => {
+    if (isSupabaseConfigured && supabase && token !== "demo") {
+      const { error } = await supabase.rpc("set_shared_email_notifications", { p_token: token, p_enabled: enabled });
+      if (error) throw new Error(error.message);
+    }
+    setProject((p) => (p ? { ...p, client_notify: enabled } : p));
+  };
+
   return (
     <div className="min-h-screen flex flex-col" style={brandStyle(studio.accent)}>
       <a
@@ -270,6 +285,14 @@ export default function ShareClientPage() {
       <StudioHeader studio={studio} actions={<ThemeToggle />} />
 
       <main id="contenu" className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
+        {emailPrefOpen && (
+          <EmailPreferenceBanner
+            projectTitle={project.title}
+            initiallyEnabled={project.client_notify !== false}
+            onChange={handleEmailPreference}
+            onClose={() => setEmailPrefOpen(false)}
+          />
+        )}
         {paymentReturn !== "idle" && (
           <div
             role="status"

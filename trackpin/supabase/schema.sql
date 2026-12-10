@@ -108,6 +108,43 @@ alter table public.projects add column if not exists approved_at timestamptz;
 alter table public.projects add column if not exists approved_by text;
 alter table public.projects add column if not exists approved_version text;
 
+-- Notifications e-mail au client (nouvelle version, réponse du studio, master prêt, paiement reçu).
+-- L'adresse n'est visible que du créateur : get_shared_project ne la renvoie jamais.
+-- client_notify passe à false quand le client clique « Ne plus recevoir d'e-mails ».
+alter table public.projects add column if not exists client_email text;
+alter table public.projects add column if not exists client_notify boolean not null default true;
+alter table public.projects add column if not exists client_unsubscribed_at timestamptz;
+alter table public.projects drop constraint if exists projects_client_email_check;
+alter table public.projects add constraint projects_client_email_check
+  check (
+    client_email is null
+    or (char_length(client_email) <= 254 and client_email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$')
+  );
+
+-- Le désabonnement est la décision du client : le créateur ne peut pas réactiver les e-mails
+-- pour la même adresse. Une nouvelle adresse (autre destinataire) repart de zéro.
+create or replace function public.protect_client_unsubscribe()
+returns trigger as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if tg_op = 'UPDATE' and new.client_email is not distinct from old.client_email then
+      new.client_unsubscribed_at := old.client_unsubscribed_at;
+      if old.client_unsubscribed_at is not null then
+        new.client_notify := false;
+      end if;
+    else
+      new.client_unsubscribed_at := null;
+    end if;
+  end if;
+  return new;
+end;
+$$ language plpgsql;
+
+drop trigger if exists lock_client_unsubscribe on public.projects;
+create trigger lock_client_unsubscribe
+  before insert or update on public.projects
+  for each row execute procedure public.protect_client_unsubscribe();
+
 -- Intervalle du bip anti-rip modifiable par le créateur (bouton « Régénérer l'écoute protégée »)
 alter table public.projects drop constraint if exists projects_watermark_interval_check;
 alter table public.projects add constraint projects_watermark_interval_check
@@ -300,6 +337,31 @@ create policy "Validation commentaire par le créateur"
     )
   );
 
+-- 4. ter Journal des e-mails envoyés au client.
+-- Écrit UNIQUEMENT par le serveur (clé service_role) : aucune politique d'insertion pour le navigateur.
+-- La contrainte unique (projet, type, référence) empêche d'envoyer deux fois le même e-mail.
+create table if not exists public.client_notifications (
+  id uuid default gen_random_uuid() primary key,
+  project_id uuid references public.projects(id) on delete cascade not null,
+  kind text not null check (kind in ('invite', 'new_version', 'reply', 'master_ready', 'paid')),
+  ref_id text not null check (char_length(ref_id) between 1 and 200),
+  recipient text not null,
+  status text not null default 'pending' check (status in ('pending', 'sent', 'failed', 'skipped')),
+  error text,
+  created_at timestamptz default now(),
+  unique (project_id, kind, ref_id)
+);
+
+create index if not exists client_notifications_project_idx
+  on public.client_notifications (project_id, created_at desc);
+
+alter table public.client_notifications enable row level security;
+
+drop policy if exists "Lecture des e-mails par le créateur" on public.client_notifications;
+create policy "Lecture des e-mails par le créateur"
+  on public.client_notifications for select
+  using (exists (select 1 from public.projects p where p.id = project_id and p.user_id = auth.uid()));
+
 -- 4 bis. Accès client par lien de partage (sans compte)
 -- Renvoie UN seul projet, uniquement si le token exact est fourni, sans les
 -- champs internes (user_id, payment_reference, file_path, master_file_path).
@@ -322,6 +384,8 @@ as $$
     'watermark_enabled', p.watermark_enabled,
     'watermark_interval_sec', p.watermark_interval_sec,
     'has_master', p.master_file_path is not null,
+    'has_client_email', p.client_email is not null,
+    'client_notify', p.client_notify,
     'studio', (
       select jsonb_build_object(
         'name', coalesce(nullif(trim(pr.studio_name), ''), 'Studio'),
@@ -480,12 +544,37 @@ begin
 end;
 $$;
 
+-- Désabonnement (ou réabonnement) du client depuis le lien reçu par e-mail : seul le token suffit.
+create or replace function public.set_shared_email_notifications(p_token text, p_enabled boolean)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_value boolean;
+begin
+  update public.projects
+  set client_notify = coalesce(p_enabled, false),
+      client_unsubscribed_at = case when coalesce(p_enabled, false) then null else now() end
+  where char_length(p_token) >= 16 and share_token = p_token
+  returning client_notify into v_value;
+
+  if not found then
+    raise exception 'Lien de partage invalide';
+  end if;
+  return v_value;
+end;
+$$;
+
 revoke all on function public.get_shared_project(text) from public;
 revoke all on function public.add_shared_comment(text, text, text, numeric, text, text, uuid) from public;
 revoke all on function public.approve_shared_project(text, text, text) from public;
 grant execute on function public.get_shared_project(text) to anon, authenticated;
 grant execute on function public.add_shared_comment(text, text, text, numeric, text, text, uuid) to anon, authenticated;
 grant execute on function public.approve_shared_project(text, text, text) to anon, authenticated;
+revoke all on function public.set_shared_email_notifications(text, boolean) from public;
+grant execute on function public.set_shared_email_notifications(text, boolean) to anon, authenticated;
 
 -- 5. Buckets de stockage Supabase Storage
 -- audio-originals (PRIVÉ)  : fichiers d'origine uploadés par le créateur, sans bip.

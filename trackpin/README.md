@@ -31,6 +31,23 @@ npm install
 - Le client n'écoute que cette copie tant que le coffret n'est pas réglé ; ensuite `/api/stream/<token>` lui donne l'original par un lien signé d'une heure.
 - Limite d'upload Supabase : 50 Mo par fichier sur le plan gratuit (*Storage > Settings*). Un WAV 24 bits stéréo de 5 min pèse environ 85 Mo.
 
+### 2 ter. E-mails au client (facultatif)
+
+Le client est prévenu par e-mail, aux couleurs du studio :
+
+| E-mail | Quand |
+| --- | --- |
+| Invitation à écouter | Bouton « Envoyer le lien par e-mail », ou à la création du projet |
+| Nouvelle version | Dès qu'une version est ajoutée (et que son écoute protégée est prête) |
+| Réponse du studio | Quand le studio répond à une note du client |
+| Master prêt | Quand le master est déposé (avec le montant à régler) |
+| Paiement reçu | Envoyé par le webhook Lemon Squeezy, avec le lien de téléchargement |
+
+- Envoi via [Resend](https://resend.com) : vérifiez votre domaine, puis ajoutez `RESEND_API_KEY` et `EMAIL_FROM` (voir `.env.example`). Sans elles, tout fonctionne mais aucun e-mail ne part (visible dans `/diagnostic`).
+- Le serveur (`/api/notifications`) vérifie que le projet appartient au créateur et que la version, la réponse ou le master vient bien d'être ajouté. Chaque e-mail est noté dans `client_notifications` : jamais deux fois le même, 20 au plus par projet et par jour.
+- Chaque e-mail contient « Ne plus recevoir d'e-mails » (`/share/<lien>?emails=stop`, avec confirmation). Après un désabonnement, seul le client peut réactiver les e-mails ; une nouvelle adresse repart de zéro.
+- L'adresse du client n'est jamais renvoyée à la page client. Les réponses du client partent vers le contact du studio (s'il s'agit d'un e-mail), jamais vers l'adresse du compte.
+
 ### 3. Lancer en local
 ```bash
 npm run dev

@@ -10,7 +10,7 @@ const STATUS = {
   error: { Icon: XCircle, color: "text-vermilionInk", label: "À corriger" },
 } as const;
 
-const GROUPS: DiagnosticCheck["group"][] = ["Supabase", "Stockage", "Paiement", "Application"];
+const GROUPS: DiagnosticCheck["group"][] = ["Supabase", "Stockage", "Paiement", "E-mails", "Application"];
 
 export default function DiagnosticReport({
   result,

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getLemonStore, isLemonApiConfigured, lemonConfig } from "@/lib/server/lemonsqueezy";
 import type { DiagnosticCheck, DiagnosticResult } from "@/lib/diagnostic";
+import { emailConfig, isEmailConfigured } from "@/lib/server/email";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -129,6 +130,30 @@ export async function GET(req: Request) {
     status: testMode && isProd ? "warn" : "ok",
     detail: testMode ? (isProd ? "Activé mais ignoré en production : mettez-le à false." : "Activé sur cet environnement de test.") : "Désactivé.",
   });
+
+  // --- E-mails au client
+  const mail = emailConfig();
+  add({
+    id: "email-provider", group: "E-mails", label: "Envoi des e-mails au client",
+    status: isEmailConfigured() ? "ok" : "warn",
+    detail: isEmailConfigured()
+      ? "Configuré : invitations, nouvelles versions, réponses, master prêt et paiement reçu."
+      : mail.apiKey
+      ? "Adresse d'expédition absente ou invalide : aucun e-mail ne part."
+      : "Non configuré : l'application fonctionne, mais le client n'est pas prévenu par e-mail.",
+    fix: isEmailConfigured()
+      ? undefined
+      : "Créez un compte resend.com, vérifiez votre domaine, puis ajoutez RESEND_API_KEY et EMAIL_FROM (ex : TrackPin <notifications@votre-domaine.fr>).",
+  });
+  if (isAdminConfigured && supabaseAdmin) {
+    const { error: logError } = await supabaseAdmin.from("client_notifications").select("id").limit(1);
+    add({
+      id: "email-log", group: "E-mails", label: "Journal des envois",
+      status: logError ? "error" : "ok",
+      detail: logError ? "Table client_notifications introuvable." : "Disponible.",
+      fix: logError ? "Relancez supabase/schema.sql dans le SQL Editor." : undefined,
+    });
+  }
 
   // --- Application
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "";

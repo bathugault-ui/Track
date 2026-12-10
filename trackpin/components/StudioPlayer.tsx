@@ -57,6 +57,8 @@ interface StudioPlayerProps {
   onAddVersion?: (label: string, file: File) => Promise<void>;
   /** Créateur : dépose (ou remplace) le master de livraison. */
   onUploadMaster?: (file: File) => Promise<void>;
+  /** Créateur : bloc affiché en tête de la colonne latérale (ex : carte « Client »). */
+  creatorPanel?: React.ReactNode;
 }
 
 const formatSize = (bytes?: number | null) =>
@@ -121,6 +123,7 @@ export default function StudioPlayer({
   onUploadMaster,
   onApprove,
   onReopenApproval,
+  creatorPanel,
 }: StudioPlayerProps) {
   const [activeVersionIndex, setActiveVersionIndex] = useState(
     Math.max(0, project.versions.length - 1)
@@ -1289,6 +1292,7 @@ export default function StudioPlayer({
         </section>
 
         <div className="h-fit bg-surface border border-stone rounded-2xl divide-y divide-stone overflow-hidden">
+        {mode === "creator" && creatorPanel}
         {/* Validation du mix */}
         <section
           aria-labelledby="approval-title"

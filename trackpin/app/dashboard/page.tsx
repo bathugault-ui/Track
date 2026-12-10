@@ -16,6 +16,8 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
+import ClientNotifyPanel from "@/components/ClientNotifyPanel";
+import { isEmailAddress, NOTIFICATION_LABELS, type NotificationKind } from "@/lib/emailTemplates";
 import ThemeToggle from "@/components/ThemeToggle";
 import CreatorDashboard from "@/components/CreatorDashboard";
 import StudioSettings, { type StudioSavePayload } from "@/components/StudioSettings";
@@ -23,7 +25,7 @@ import { StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import type { FocusTarget } from "@/lib/dashboard";
 import Dialog from "@/components/Dialog";
-import { PreviewStatus, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
+import { ClientNotification, PreviewStatus, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import {
   BrowserAudio,
@@ -41,6 +43,8 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
   created_at: "2026-12-02T10:00:00Z",
   bpm: 124,
   share_token: "demo-studio-2026",
+  client_email: "lucas@exemple.fr",
+  client_notify: true,
   price_cents: 15000,
   currency: "eur",
   is_paid: false,
@@ -158,6 +162,8 @@ const OTHER_DEMO_PROJECTS: TrackProject[] = [
     created_at: "2026-12-08T09:00:00Z",
     bpm: 96,
     share_token: "demo-pluie-2026",
+    client_email: "maya@exemple.fr",
+    client_notify: true,
     price_cents: 20000,
     currency: "eur",
     is_paid: false,
@@ -240,6 +246,33 @@ export default function DashboardPage() {
     contact: "contact@studio-lumen.fr",
     accent: "#4F46E5",
   });
+  // E-mails envoyés au client, par projet (Mode Démo : historique simulé)
+  const [notifications, setNotifications] = useState<Record<string, ClientNotification[]>>(() =>
+    isSupabaseConfigured
+      ? {}
+      : {
+          [INITIAL_DEMO_PROJECT.id]: [
+            {
+              id: "n-demo-2",
+              project_id: INITIAL_DEMO_PROJECT.id,
+              kind: "new_version",
+              recipient: "lucas@exemple.fr",
+              status: "sent",
+              created_at: new Date(Date.now() - 26 * 3600 * 1000).toISOString(),
+              demo: true,
+            },
+            {
+              id: "n-demo-1",
+              project_id: INITIAL_DEMO_PROJECT.id,
+              kind: "invite",
+              recipient: "lucas@exemple.fr",
+              status: "sent",
+              created_at: new Date(Date.now() - 4 * 24 * 3600 * 1000).toISOString(),
+              demo: true,
+            },
+          ],
+        }
+  );
   const [studioSettingsOpen, setStudioSettingsOpen] = useState(false);
   const closeStudioSettings = useCallback(() => setStudioSettingsOpen(false), []);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_DEMO_PROJECT.id);
@@ -251,6 +284,8 @@ export default function DashboardPage() {
   const [newTitle, setNewTitle] = useState("");
   const [newBpm, setNewBpm] = useState(120);
   const [newPriceEur, setNewPriceEur] = useState(150);
+  const [newClientEmail, setNewClientEmail] = useState("");
+  const [newInvite, setNewInvite] = useState(true);
   const [newFile, setNewFile] = useState<File | null>(null);
   const [creating, setCreating] = useState(false);
   const [createStep, setCreateStep] = useState("");
@@ -274,6 +309,11 @@ export default function DashboardPage() {
       (el || document.getElementById("track-title"))?.focus({ preventScroll: true });
     }, 80);
   };
+
+  useEffect(() => {
+    if (view === "project" && activeProject && isRealProject(activeProject)) void loadNotifications(activeProject.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, activeProject?.id]);
 
   const backToDashboard = () => {
     setView("dashboard");
@@ -404,6 +444,9 @@ export default function DashboardPage() {
         approved_at: r.approved_at,
         approved_by: r.approved_by,
         approved_version: r.approved_version,
+        client_email: r.client_email,
+        client_notify: r.client_notify,
+        client_unsubscribed_at: r.client_unsubscribed_at,
         // Versions dans l'ordre d'ajout : V1, V2, V3…
         versions: (
           await Promise.all(((r.project_versions || []) as Record<string, unknown>[]).map(mapOwnerVersion))
@@ -487,6 +530,11 @@ export default function DashboardPage() {
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
+    const clientEmail = newClientEmail.trim() || null;
+    if (clientEmail && !isEmailAddress(clientEmail)) {
+      setCreateError("L’adresse e-mail du client n’est pas valide.");
+      return;
+    }
     setCreateError("");
     setCreating(true);
 
@@ -520,6 +568,7 @@ export default function DashboardPage() {
               bpm: newBpm,
               price_cents: Math.round(newPriceEur * 100),
               watermark_enabled: newPriceEur > 0,
+              client_email: clientEmail,
             })
             .select()
             .single();
@@ -575,9 +624,13 @@ export default function DashboardPage() {
             setSelectedProjectId(created.id);
             setView("project");
             if (previewFailed) return; // la modale reste ouverte pour afficher l'erreur
+            if (clientEmail && newInvite) {
+              void notifyClient({ ...(created as TrackProject), versions: [], comments: [] }, "invite");
+            }
             setShowNewModal(false);
             setNewTitle("");
             setNewFile(null);
+            setNewClientEmail("");
             return;
           }
         }
@@ -595,6 +648,8 @@ export default function DashboardPage() {
         watermark_enabled: newPriceEur > 0,
         watermark_interval_sec: 15,
         has_master: false,
+        client_email: clientEmail,
+        client_notify: true,
         versions: [
           {
             id: `v-${Date.now()}`,
@@ -620,6 +675,8 @@ export default function DashboardPage() {
       setShowNewModal(false);
       setNewTitle("");
       setNewFile(null);
+      setNewClientEmail("");
+      if (clientEmail && newInvite) void notifyClient(createdLocal, "invite");
     } finally {
       setCreating(false);
       setCreateStep("");
@@ -642,6 +699,7 @@ export default function DashboardPage() {
               : p
           )
         );
+        if (isStudioReplyToClient(newComment)) void notifyClient(activeProject, "reply", (data as TrackComment).id);
         return;
       }
     }
@@ -658,7 +716,14 @@ export default function DashboardPage() {
           : p
       )
     );
+    if (isStudioReplyToClient(newComment)) void notifyClient(activeProject, "reply", localComment.id);
   };
+
+  /** Le studio répond à une note du client : le client est prévenu par e-mail. */
+  const isStudioReplyToClient = (c: Omit<TrackComment, "id">) =>
+    c.author_role === "creator" &&
+    Boolean(c.parent_id) &&
+    activeProject.comments.some((p) => p.id === c.parent_id && p.author_role === "client");
 
   const handleToggleResolve = async (commentId: string, resolved: boolean, fixedInVersion: string | null = null) => {
     const changes = { resolved, fixed_in_version: resolved ? fixedInVersion : null };
@@ -719,6 +784,109 @@ export default function DashboardPage() {
     return data.user.id;
   };
 
+  // ---------- E-mails au client ----------
+  const loadNotifications = async (projectId: string) => {
+    if (!supabase) return;
+    const { data } = await supabase
+      .from("client_notifications")
+      .select("id, project_id, kind, recipient, status, error, created_at")
+      .eq("project_id", projectId)
+      .order("created_at", { ascending: false })
+      .limit(10);
+    if (data) setNotifications((prev) => ({ ...prev, [projectId]: data as ClientNotification[] }));
+  };
+
+  /**
+   * Prévient le client après une action du studio. Ne bloque jamais l'action elle-même :
+   * renvoie un message à afficher (envoyé, désactivé, non configuré…).
+   */
+  const notifyClient = async (project: TrackProject, kind: NotificationKind, refId?: string): Promise<string> => {
+    const to = project.client_email;
+    if (!to) return kind === "invite" ? "Ajoutez d’abord l’adresse e-mail du client." : "";
+    if (project.client_notify === false || project.client_unsubscribed_at) return "";
+    const label = NOTIFICATION_LABELS[kind];
+
+    if (!isRealProject(project)) {
+      const entry: ClientNotification = {
+        id: `n-${Date.now()}`,
+        project_id: project.id,
+        kind,
+        recipient: to,
+        status: "sent",
+        created_at: new Date().toISOString(),
+        demo: true,
+      };
+      setNotifications((prev) => ({ ...prev, [project.id]: [entry, ...(prev[project.id] || [])] }));
+      const msg = `E-mail « ${label} » envoyé à ${to} (simulation de la démo).`;
+      setStatusMessage(msg);
+      return msg;
+    }
+
+    try {
+      const { data: session } = await supabase!.auth.getSession();
+      const res = await fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.session?.access_token ?? ""}` },
+        body: JSON.stringify({ projectId: project.id, kind, refId }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { status?: string; error?: string };
+      await loadNotifications(project.id);
+      const msg =
+        body.status === "sent"
+          ? `E-mail « ${label} » envoyé à ${to}.`
+          : body.status === "skipped"
+          ? "E-mail non envoyé : l’envoi d’e-mails n’est pas encore configuré (voir /diagnostic)."
+          : body.status === "limit"
+          ? "Limite atteinte : 20 e-mails par projet et par jour."
+          : body.status === "cooldown"
+          ? body.error || "Lien déjà envoyé il y a moins de 10 minutes."
+          : body.status === "failed"
+          ? "L’e-mail n’a pas pu partir. Réessayez dans un instant."
+          : "";
+      if (msg) setStatusMessage(msg);
+      return msg;
+    } catch {
+      return "L’e-mail n’a pas pu partir. Réessayez dans un instant.";
+    }
+  };
+
+  const updateClientFields = async (project: TrackProject, changes: Partial<Pick<TrackProject, "client_email" | "client_notify">>) => {
+    if (isRealProject(project)) {
+      const { data, error } = await supabase!
+        .from("projects")
+        .update(changes)
+        .eq("id", project.id)
+        .select("client_email, client_notify, client_unsubscribed_at")
+        .single();
+      if (error || !data) throw new Error("Enregistrement impossible. Vérifiez l’adresse.");
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, ...data } : p)));
+      return;
+    }
+    // Démo : une nouvelle adresse repart sans désabonnement, comme en base
+    const fresh = "client_email" in changes && changes.client_email !== project.client_email;
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === project.id ? { ...p, ...changes, ...(fresh ? { client_unsubscribed_at: null, client_notify: true } : {}) } : p
+      )
+    );
+  };
+
+  const handleSaveClientEmail = async (email: string | null) => {
+    if (email && !isEmailAddress(email)) throw new Error("Adresse e-mail invalide.");
+    const changed = email !== (activeProject.client_email || null);
+    await updateClientFields(activeProject, changed && email ? { client_email: email, client_notify: true } : { client_email: email });
+  };
+
+  const handleToggleClientNotify = async (enabled: boolean) => {
+    await updateClientFields(activeProject, { client_notify: enabled });
+  };
+
+  const handleInviteClient = async () => {
+    const msg = await notifyClient(activeProject, "invite");
+    if (!msg) throw new Error("Les e-mails sont désactivés pour ce client.");
+    return msg;
+  };
+
   // Nouvelle version (V2, V3…) : original privé + écoute protégée générée par le serveur
   const handleAddVersion = async (label: string, file: File) => {
     const project = activeProject;
@@ -745,6 +913,7 @@ export default function DashboardPage() {
       };
       setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, versions: [...p.versions, version] } : p)));
       setStatusMessage(`Version « ${label} » ajoutée.`);
+      void notifyClient(project, "new_version", version.id);
       return;
     }
 
@@ -775,6 +944,8 @@ export default function DashboardPage() {
     const previewError = watermark ? await requestPreview(version.id) : null;
     await loadUserProjects(userId);
     setStatusMessage(`Version « ${label} » ajoutée.`);
+    // Le client n'est prévenu que si son écoute est prête
+    if (!previewError) void notifyClient(project, "new_version", version.id);
     if (previewError) {
       throw new Error(
         `Version ajoutée, mais l'écoute protégée a échoué : ${previewError}. Utilisez « Régénérer l'écoute protégée ».`
@@ -796,6 +967,7 @@ export default function DashboardPage() {
         )
       );
       setStatusMessage("Master déposé.");
+      if (!project.is_paid) void notifyClient(project, "master_ready");
       return;
     }
 
@@ -828,6 +1000,7 @@ export default function DashboardPage() {
 
     await loadUserProjects(userId);
     setStatusMessage("Master déposé.");
+    if (!project.is_paid) void notifyClient(project, "master_ready");
   };
 
   const handleRegeneratePreview = async (intervalSec: number) => {
@@ -1094,6 +1267,16 @@ export default function DashboardPage() {
           onUploadMaster={handleUploadMaster}
           onApprove={handleApprove}
           onReopenApproval={handleReopenApproval}
+          creatorPanel={
+            <ClientNotifyPanel
+              project={activeProject}
+              studio={studio}
+              history={notifications[activeProject.id] || []}
+              onSaveEmail={handleSaveClientEmail}
+              onToggleNotify={handleToggleClientNotify}
+              onInvite={handleInviteClient}
+            />
+          }
         />
         </div>
         </>
@@ -1177,6 +1360,32 @@ export default function DashboardPage() {
                 ? "Tant que ce montant n’est pas réglé, le client entend un bip régulier."
                 : "0 € : livraison gratuite, sans bip."}
             </p>
+          </div>
+
+          <div>
+            <label htmlFor="new-client-email" className="block text-sm font-semibold text-ink mb-1.5">
+              E-mail du client <span className="font-normal text-muted">(facultatif)</span>
+            </label>
+            <input
+              id="new-client-email"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              placeholder="client@exemple.fr"
+              value={newClientEmail}
+              onChange={(e) => setNewClientEmail(e.target.value)}
+              aria-describedby="new-client-email-hint"
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong placeholder:text-muted"
+            />
+            <p id="new-client-email-hint" className="mt-1 text-sm text-muted">
+              Il sera prévenu par e-mail des nouvelles versions, de vos réponses et quand le master est prêt.
+            </p>
+            {newClientEmail.trim() && (
+              <label className="mt-2 flex items-center gap-3 min-h-[44px] cursor-pointer">
+                <input type="checkbox" checked={newInvite} onChange={(e) => setNewInvite(e.target.checked)} className="w-5 h-5 accent-emerald-600" />
+                <span className="text-sm text-ink">Lui envoyer le lien d’écoute dès la création</span>
+              </label>
+            )}
           </div>
 
           <div>

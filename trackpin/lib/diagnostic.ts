@@ -2,7 +2,7 @@ export type CheckStatus = "ok" | "warn" | "error";
 
 export interface DiagnosticCheck {
   id: string;
-  group: "Supabase" | "Stockage" | "Paiement" | "Application";
+  group: "Supabase" | "Stockage" | "Paiement" | "E-mails" | "Application";
   label: string;
   status: CheckStatus;
   detail: string;

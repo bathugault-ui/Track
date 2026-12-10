@@ -1,0 +1,117 @@
+import { NextResponse } from "next/server";
+import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
+import { appUrl, notifyClient, PROJECT_FIELDS, type NotifyProject } from "@/lib/server/notifications";
+import type { NotificationKind } from "@/lib/emailTemplates";
+
+export const runtime = "nodejs";
+
+/** Un événement plus ancien n'est plus « nouveau » : pas d'e-mail rétroactif. */
+const RECENT_MS = 30 * 60 * 1000;
+/** Invitation manuelle : une toutes les 10 minutes au plus par projet. */
+const INVITE_COOLDOWN_MS = 10 * 60 * 1000;
+
+const CREATOR_KINDS = new Set<NotificationKind>(["invite", "new_version", "reply", "master_ready"]);
+const isRecent = (iso?: string | null) => Boolean(iso) && Date.now() - new Date(iso!).getTime() < RECENT_MS;
+
+/**
+ * Prévient le client par e-mail après une action du créateur.
+ * Body : { projectId, kind: "invite" | "new_version" | "reply" | "master_ready", refId? }
+ * Header : Authorization: Bearer <access_token Supabase>
+ *
+ * Le serveur ne croit pas le navigateur sur parole : il vérifie que le projet appartient au créateur,
+ * que la version / la réponse / le master existe vraiment et vient d'être ajouté.
+ */
+export async function POST(req: Request) {
+  if (!isAdminConfigured || !supabaseAdmin) {
+    return NextResponse.json({ error: "Base de données non configurée" }, { status: 503 });
+  }
+  const admin = supabaseAdmin;
+
+  const accessToken = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!accessToken) return NextResponse.json({ error: "Connexion requise" }, { status: 401 });
+  const { data: userData } = await admin.auth.getUser(accessToken);
+  const user = userData.user;
+  if (!user) return NextResponse.json({ error: "Session invalide" }, { status: 401 });
+
+  let body: { projectId?: unknown; kind?: unknown; refId?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
+  }
+  const { projectId, kind, refId } = body;
+  if (typeof projectId !== "string" || typeof kind !== "string" || !CREATOR_KINDS.has(kind as NotificationKind)) {
+    return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
+  }
+
+  const { data: projectRow } = await admin
+    .from("projects")
+    .select(`${PROJECT_FIELDS}, is_paid, master_file_path`)
+    .eq("id", projectId)
+    .single();
+  if (!projectRow || projectRow.user_id !== user.id) {
+    return NextResponse.json({ error: "Projet introuvable" }, { status: 404 });
+  }
+  const project = projectRow as NotifyProject & { is_paid: boolean; master_file_path: string | null };
+  const baseUrl = appUrl(req);
+  const notFound = () => NextResponse.json({ error: "Élément introuvable" }, { status: 404 });
+
+  let result;
+  switch (kind as NotificationKind) {
+    case "invite": {
+      const { data: last } = await admin
+        .from("client_notifications")
+        .select("created_at")
+        .eq("project_id", project.id)
+        .eq("kind", "invite")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (last && Date.now() - new Date(last.created_at).getTime() < INVITE_COOLDOWN_MS) {
+        return NextResponse.json({ status: "cooldown", error: "Lien déjà envoyé il y a moins de 10 minutes." }, { status: 429 });
+      }
+      result = await notifyClient(admin, project, "invite", `invite-${Date.now()}`, { baseUrl });
+      break;
+    }
+    case "new_version": {
+      if (typeof refId !== "string") return notFound();
+      const { data: v } = await admin
+        .from("project_versions")
+        .select("id, project_id, label, created_at")
+        .eq("id", refId)
+        .single();
+      if (!v || v.project_id !== project.id) return notFound();
+      if (!isRecent(v.created_at)) return NextResponse.json({ status: "stale" });
+      result = await notifyClient(admin, project, "new_version", v.id, { baseUrl, versionLabel: v.label });
+      break;
+    }
+    case "reply": {
+      if (typeof refId !== "string") return notFound();
+      const { data: c } = await admin
+        .from("comments")
+        .select("id, project_id, content, author_role, parent_id, created_at")
+        .eq("id", refId)
+        .single();
+      if (!c || c.project_id !== project.id || c.author_role !== "creator" || !c.parent_id) return notFound();
+      if (!isRecent(c.created_at)) return NextResponse.json({ status: "stale" });
+      const { data: parent } = await admin.from("comments").select("content, author_role").eq("id", c.parent_id).single();
+      // Le studio qui répond à sa propre note : rien à signaler au client
+      if (parent?.author_role !== "client") return NextResponse.json({ status: "not_client_note" });
+      result = await notifyClient(admin, project, "reply", c.id, {
+        baseUrl,
+        replyExcerpt: c.content,
+        noteExcerpt: parent.content,
+      });
+      break;
+    }
+    case "master_ready": {
+      if (!project.master_file_path) return notFound();
+      if (project.is_paid) return NextResponse.json({ status: "already_paid" });
+      // Référence = fichier déposé : un remplacement du master prévient à nouveau
+      result = await notifyClient(admin, project, "master_ready", project.master_file_path, { baseUrl });
+      break;
+    }
+  }
+
+  return NextResponse.json(result);
+}

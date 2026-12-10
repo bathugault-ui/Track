@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
+import { appUrl, notifyClient, PROJECT_FIELDS, type NotifyProject } from "@/lib/server/notifications";
 
 /** Comparaison à temps constant : ne révèle pas, via le temps de réponse, combien de caractères sont corrects. */
 function isValidSignature(rawBody: string, signature: string, secret: string): boolean {
@@ -67,10 +68,24 @@ export async function POST(req: Request) {
   }
 
   if (!project.is_paid) {
-    await supabaseAdmin
+    const orderId = String(payload.data?.id || "ls_order");
+    const { data: updated } = await supabaseAdmin
       .from("projects")
-      .update({ is_paid: true, payment_reference: String(payload.data?.id || "ls_order") })
-      .eq("id", project.id);
+      .update({ is_paid: true, payment_reference: orderId })
+      .eq("id", project.id)
+      .eq("is_paid", false)
+      .select(PROJECT_FIELDS)
+      .maybeSingle();
+
+    // Le client reçoit son lien de téléchargement par e-mail (une seule fois par commande).
+    // Un échec d'e-mail ne doit jamais faire échouer le webhook : le paiement est déjà enregistré.
+    if (updated) {
+      try {
+        await notifyClient(supabaseAdmin, updated as NotifyProject, "paid", `order-${orderId}`, { baseUrl: appUrl(req) });
+      } catch {
+        /* journalisé dans client_notifications quand c'est possible */
+      }
+    }
   }
 
   return NextResponse.json({ received: true });

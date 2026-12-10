@@ -1,4 +1,5 @@
 import type { StudioBrand } from "@/lib/brand";
+import type { NotificationKind } from "@/lib/emailTemplates";
 
 export type PreviewStatus = "none" | "pending" | "processing" | "ready" | "failed";
 
@@ -62,8 +63,29 @@ export interface TrackProject {
   approved_at?: string | null;
   approved_by?: string | null;
   approved_version?: string | null;
+  /** Créateur uniquement : adresse du client pour les notifications (jamais renvoyée au client). */
+  client_email?: string | null;
+  /** Le client accepte les e-mails (false s'il s'est désabonné). */
+  client_notify?: boolean;
+  /** Créateur uniquement : date du désabonnement du client (lui seul peut réactiver). */
+  client_unsubscribed_at?: string | null;
+  /** Client uniquement : une adresse est enregistrée pour ce projet (sans la révéler). */
+  has_client_email?: boolean;
   /** Identité du studio affichée au client (nom, logo, couleur). */
   studio?: StudioBrand | null;
   versions: ProjectVersion[];
   comments: TrackComment[];
+}
+
+/** E-mail envoyé au client (journal client_notifications). */
+export interface ClientNotification {
+  id: string;
+  project_id: string;
+  kind: NotificationKind;
+  recipient: string;
+  status: "pending" | "sent" | "failed" | "skipped";
+  error?: string | null;
+  created_at: string;
+  /** Mode Démo : envoi simulé. */
+  demo?: boolean;
 }
