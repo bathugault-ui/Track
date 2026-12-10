@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     lang: "fr",
     display: "standalone",
     background_color: "#0F0F11",
-    theme_color: "#45A6EA",
+    theme_color: "#111111",
     icons: ICONS,
   };
   let manifest: Record<string, unknown> = {

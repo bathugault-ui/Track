@@ -181,7 +181,7 @@ export default function LandingPage() {
       <header className="sticky top-0 z-30 bg-canvas/90 backdrop-blur border-b border-stone">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center gap-3">
           <Link href="/" className="flex items-center min-h-[44px]" aria-label=".wave, accueil">
-            <BrandLogo markSize={36} textClass="text-3xl" />
+            <BrandLogo markSize={44} />
           </Link>
           <nav aria-label="Sections" className="hidden md:flex items-center gap-1 ml-6">
             {[
