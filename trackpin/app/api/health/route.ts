@@ -3,6 +3,7 @@ import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getLemonStore, isLemonApiConfigured, lemonConfig } from "@/lib/server/lemonsqueezy";
 import type { DiagnosticCheck, DiagnosticResult } from "@/lib/diagnostic";
 import { emailConfig, isEmailConfigured } from "@/lib/server/email";
+import { missingLegalFields } from "@/lib/legal";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -164,6 +165,16 @@ export async function GET(req: Request) {
     status: appUrlOk ? "ok" : isProd ? "error" : "warn",
     detail: appUrlOk ? `${appUrl}` : appUrl ? `${appUrl} (pas une adresse en ligne).` : "Absente.",
     fix: appUrlOk ? undefined : `NEXT_PUBLIC_APP_URL = ${origin} (le client revient ici après paiement).`,
+  });
+
+  const missingLegal = missingLegalFields();
+  add({
+    id: "legal", group: "Application", label: "Mentions légales et confidentialité",
+    status: missingLegal.length ? "warn" : "ok",
+    detail: missingLegal.length
+      ? `${missingLegal.length} information${missingLegal.length > 1 ? "s" : ""} de l'éditeur à compléter (nom, SIRET, adresse…).`
+      : "Pages /mentions-legales, /confidentialite et /cgu complètes.",
+    fix: missingLegal.length ? "Complétez lib/legal.ts (obligatoire avant de vendre)." : undefined,
   });
 
   const result: DiagnosticResult = { environment: env, checkedAt: new Date().toISOString(), checks };

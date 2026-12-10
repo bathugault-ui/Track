@@ -6,6 +6,7 @@ import { CheckCircle2, Disc3, Eye, EyeOff, Info, MailCheck } from "lucide-react"
 import ThemeToggle from "@/components/ThemeToggle";
 import { supabase } from "@/lib/supabase";
 import { ROUTES } from "@/lib/routes";
+import { LEGAL_ROUTES } from "@/lib/legal";
 
 export type AuthMode = "signup" | "login" | "forgot" | "recovery";
 type Mode = AuthMode;
@@ -310,6 +311,13 @@ export default function AuthScreen({ demo, initialMode = "signup", recovery, onS
                 </li>
               ))}
             </ul>
+          )}
+          {mode === "signup" && !sent && (
+            <p className="mt-4 text-xs text-muted leading-relaxed">
+              En créant un compte, vous acceptez les{" "}
+              <Link href={LEGAL_ROUTES.terms} className="underline underline-offset-2 hover:text-ink">conditions d’utilisation</Link> et la{" "}
+              <Link href={LEGAL_ROUTES.privacy} className="underline underline-offset-2 hover:text-ink">politique de confidentialité</Link>.
+            </p>
           )}
         </section>
 

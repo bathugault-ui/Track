@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import ThemeToggle from "@/components/ThemeToggle";
 import { ROUTES } from "@/lib/routes";
+import { LEGAL_ROUTES } from "@/lib/legal";
 import {
   ArrowRight,
   BadgeCheck,
@@ -363,6 +364,15 @@ export default function LandingPage() {
             <a href="#questions" className="min-h-[44px] inline-flex items-center px-2 hover:text-ink">
               Questions
             </a>
+            <Link href={LEGAL_ROUTES.notice} className="min-h-[44px] inline-flex items-center px-2 hover:text-ink">
+              Mentions légales
+            </Link>
+            <Link href={LEGAL_ROUTES.privacy} className="min-h-[44px] inline-flex items-center px-2 hover:text-ink">
+              Confidentialité
+            </Link>
+            <Link href={LEGAL_ROUTES.terms} className="min-h-[44px] inline-flex items-center px-2 hover:text-ink">
+              CGU
+            </Link>
           </nav>
         </div>
       </footer>

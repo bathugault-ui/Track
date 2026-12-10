@@ -3,6 +3,8 @@
 import React from "react";
 import { Mail, UserX } from "lucide-react";
 import { contactHref, initials, type StudioBrand } from "@/lib/brand";
+import Link from "next/link";
+import { LEGAL_ROUTES } from "@/lib/legal";
 
 /** Logo du studio : image déposée, sinon initiales sur la couleur du studio. */
 export function StudioLogo({ studio, size = "md" }: { studio: StudioBrand; size?: "sm" | "md" | "lg" }) {
@@ -64,7 +66,12 @@ export function StudioFooter({ studio }: { studio: StudioBrand }) {
         ) : (
           <span />
         )}
-        <p className="text-xs text-muted">Propulsé par TrackPin</p>
+        <p className="text-xs text-muted">
+          Propulsé par TrackPin ·{" "}
+          <Link href={LEGAL_ROUTES.privacy} className="underline underline-offset-2 hover:text-ink">
+            Confidentialité
+          </Link>
+        </p>
       </div>
     </footer>
   );
