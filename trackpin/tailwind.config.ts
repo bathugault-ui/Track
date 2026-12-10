@@ -43,6 +43,11 @@ const config: Config = {
         // Couleur du studio pour du texte sur le fond courant (éclaircie en thème sombre)
         brandText: "rgb(var(--brand-text) / <alpha-value>)",
       },
+      transitionProperty: {
+        // « scale » et « translate » en plus : animations au toucher (voir globals.css)
+        DEFAULT:
+          "color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, scale, translate",
+      },
       boxShadow: {
         card: "0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.14)",
       },

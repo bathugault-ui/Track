@@ -160,7 +160,7 @@ function PrimaryCta({ children }: { children: React.ReactNode }) {
   return (
     <Link href={SIGNUP_HREF} className={PILL_PRIMARY}>
       {children}
-      <span className="w-10 h-10 rounded-full bg-[#0B0B0C] text-white grid place-items-center" aria-hidden="true">
+      <span className="tp-arrow w-10 h-10 rounded-full bg-[#0B0B0C] text-white grid place-items-center" aria-hidden="true">
         <ArrowRight className="w-5 h-5" />
       </span>
     </Link>
