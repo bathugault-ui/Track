@@ -1379,6 +1379,54 @@ export default function DashboardPage() {
     if (failures.length) throw new Error(`Échec pour ${failures.join(" · ")}`);
   };
 
+  // Changement de prix (créateur). Projet devenu payant : écoutes protégées (bip) régénérées.
+  const handleUpdatePrice = async (priceCents: number) => {
+    const project = activeProject;
+    if (project.is_paid) throw new Error("Ce master est déjà payé : son prix ne peut plus changer.");
+    const watermark = priceCents > 0;
+    const becomesPaid = watermark && !(project.price_cents > 0 && project.watermark_enabled);
+    const label = priceCents === 0 ? "gratuit" : new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(priceCents / 100);
+
+    if (!isSupabaseConfigured || !supabase || project.id.startsWith("demo") || project.id.startsWith("local")) {
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, price_cents: priceCents, watermark_enabled: watermark } : p)));
+      setStatusMessage(`Prix enregistré : ${label}.`);
+      return;
+    }
+
+    const { error } = await supabase
+      .from("projects")
+      .update({ price_cents: priceCents, watermark_enabled: watermark })
+      .eq("id", project.id)
+      .eq("is_paid", false);
+    if (error) throw new Error("L’enregistrement du prix a échoué. Réessayez.");
+
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === project.id
+          ? {
+              ...p,
+              price_cents: priceCents,
+              watermark_enabled: watermark,
+              versions: becomesPaid ? p.versions.map((v) => ({ ...v, preview_status: "processing" as const })) : p.versions,
+            }
+          : p
+      )
+    );
+    setStatusMessage(`Prix enregistré : ${label}.`);
+
+    // Le client ne doit plus entendre la version propre : une écoute avec bip par version
+    if (becomesPaid) {
+      const failures: string[] = [];
+      for (const v of project.versions) {
+        const err = await requestPreview(v.id);
+        if (err) failures.push(`${v.label} : ${err}`);
+      }
+      const { data: userData } = await supabase.auth.getUser();
+      if (userData.user) await loadUserProjects(userData.user.id);
+      if (failures.length) throw new Error(`Prix enregistré, mais l’écoute protégée a échoué pour ${failures.join(" · ")}`);
+    }
+  };
+
   const handleUnlockPayment = async () => {
     const res = await fetch("/api/checkout", {
       method: "POST",
@@ -1579,6 +1627,7 @@ export default function DashboardPage() {
           onRegeneratePreview={handleRegeneratePreview}
           onAddVersion={handleAddVersion}
           onUploadMaster={handleUploadMaster}
+          onUpdatePrice={handleUpdatePrice}
           onApprove={handleApprove}
           onReopenApproval={handleReopenApproval}
           creatorPanel={

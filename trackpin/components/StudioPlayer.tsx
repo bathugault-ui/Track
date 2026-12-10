@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Play,
   Pause,
@@ -57,6 +57,8 @@ interface StudioPlayerProps {
   onAddVersion?: (label: string, file: File) => Promise<void>;
   /** Créateur : dépose (ou remplace) le master de livraison. */
   onUploadMaster?: (file: File) => Promise<void>;
+  /** Créateur : change le prix du master (en centimes ; 0 = gratuit). Impossible une fois payé. */
+  onUpdatePrice?: (priceCents: number) => Promise<void>;
   /** Créateur : bloc affiché en tête de la colonne latérale (ex : carte « Client »). */
   creatorPanel?: React.ReactNode;
   /** Client : appelé une fois par version, après 10 secondes d'écoute réelle (« Vu par le client »). */
@@ -123,6 +125,7 @@ export default function StudioPlayer({
   onRegeneratePreview,
   onAddVersion,
   onUploadMaster,
+  onUpdatePrice,
   onApprove,
   onReopenApproval,
   creatorPanel,
@@ -266,6 +269,41 @@ export default function StudioPlayer({
 
   // Paiement & Téléchargement
   const [processingPay, setProcessingPay] = useState(false);
+  // Modification du prix (créateur)
+  const [editingPrice, setEditingPrice] = useState(false);
+  const [priceDraft, setPriceDraft] = useState("");
+  const [savingPrice, setSavingPrice] = useState(false);
+  const [priceError, setPriceError] = useState("");
+  const priceInputId = useId();
+  const startPriceEdit = () => {
+    setPriceDraft(project.price_cents ? String(project.price_cents / 100).replace(".", ",") : "0");
+    setPriceError("");
+    setEditingPrice(true);
+  };
+  const submitPrice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onUpdatePrice) return;
+    const eur = Number(priceDraft.trim().replace(/\s/g, "").replace(",", "."));
+    if (!Number.isFinite(eur) || eur < 0 || eur > 10000) {
+      setPriceError("Indiquez un prix entre 0 et 10 000 €.");
+      return;
+    }
+    const cents = Math.round(eur * 100);
+    if (cents > 0 && cents < 50) {
+      setPriceError("Le minimum pour un paiement par carte est de 0,50 €.");
+      return;
+    }
+    setSavingPrice(true);
+    setPriceError("");
+    try {
+      await onUpdatePrice(cents);
+      setEditingPrice(false);
+    } catch (err) {
+      setPriceError(err instanceof Error ? err.message : "L’enregistrement a échoué.");
+    } finally {
+      setSavingPrice(false);
+    }
+  };
   const [downloadingMaster, setDownloadingMaster] = useState(false);
 
   // Refs Audio
@@ -1426,11 +1464,63 @@ export default function StudioPlayer({
                 {isLocked ? (hasMaster ? "Sans bip, débloqué au règlement." : "En préparation par le studio.") : "Prêt à télécharger, sans bip."}
               </p>
             </div>
-            <p className="shrink-0 font-mono text-2xl font-bold text-ink tabular-nums">
-              <span className="sr-only">Montant : </span>
-              {project.price_cents === 0 ? "Gratuit" : formatPrice(project.price_cents)}
-            </p>
+            <div className="shrink-0 text-right">
+              <p className="font-mono text-2xl font-bold text-ink tabular-nums">
+                <span className="sr-only">Montant : </span>
+                {project.price_cents === 0 ? "Gratuit" : formatPrice(project.price_cents)}
+              </p>
+              {mode === "creator" && onUpdatePrice && !project.is_paid && !editingPrice && (
+                <button
+                  type="button"
+                  onClick={startPriceEdit}
+                  className="mt-1 -mr-2 inline-flex items-center min-h-[44px] px-2 rounded-lg text-sm font-semibold text-ink underline underline-offset-4 hover:bg-alabaster"
+                >
+                  Modifier le prix
+                </button>
+              )}
+            </div>
           </div>
+
+          {mode === "creator" && editingPrice && (
+            <form onSubmit={submitPrice} noValidate className="mt-4 p-4 rounded-xl bg-surface border border-stone space-y-3">
+              <div>
+                <label htmlFor={priceInputId} className="block text-sm font-semibold text-ink">
+                  Prix du master (€)
+                </label>
+                <input
+                  id={priceInputId}
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={priceDraft}
+                  onChange={(e) => setPriceDraft(e.target.value)}
+                  aria-describedby={`${priceInputId}-hint`}
+                  aria-invalid={Boolean(priceError)}
+                  className="mt-1.5 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-stoneStrong text-base text-ink font-mono"
+                />
+                <p id={`${priceInputId}-hint`} className="mt-1 text-xs text-muted">
+                  0 = gratuit. Avec un prix, les écoutes du client passent en version protégée (bip) jusqu’au paiement.
+                </p>
+              </div>
+              {priceError && (
+                <p role="alert" className="text-sm text-vermilionInk">
+                  {priceError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setEditingPrice(false)} className="min-h-[44px] px-4 rounded-xl text-sm font-semibold text-muted hover:text-ink">
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPrice}
+                  className="min-h-[44px] px-5 rounded-xl bg-ink text-onInk text-sm font-semibold hover:bg-ink/90 disabled:opacity-60"
+                >
+                  {savingPrice ? "Enregistrement…" : "Enregistrer"}
+                </button>
+              </div>
+            </form>
+          )}
 
           {isLocked && !hasMaster ? null : isLocked && project.payments_ready === false ? (
             <p className="mt-4 px-4 py-3 rounded-xl bg-alabaster border border-stone text-sm text-ink">
