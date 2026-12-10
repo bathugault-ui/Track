@@ -71,7 +71,22 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
       timestamp_sec: 3.2,
       category: "vocal",
       content: "Top l'entrée de voix ici, est-ce qu'on peut ajouter un léger delay ?",
+      resolved: true,
+      fixed_in_version: "V2 · Master Final",
+      created_at: "2026-12-02T18:10:00Z",
+    },
+    {
+      id: "c1-r1",
+      project_id: "demo-project-1",
+      version_label: "V1 · Mix Brut",
+      author_name: "Ingé Son",
+      author_role: "creator",
+      timestamp_sec: 3.2,
+      category: "vocal",
+      content: "Delay 1/8 ajouté en V2, avec un peu de filtre pour qu'il reste discret.",
       resolved: false,
+      parent_id: "c1",
+      created_at: "2026-12-09T16:35:00Z",
     },
     {
       id: "c2",
@@ -83,6 +98,18 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
       category: "mix",
       content: "Le kick tape super propre sur ce passage, validé pour moi !",
       resolved: true,
+    },
+    {
+      id: "c3",
+      project_id: "demo-project-1",
+      version_label: "V2 · Master Final",
+      author_name: "Lucas (Artiste)",
+      author_role: "client",
+      timestamp_sec: 9.5,
+      category: "arrangement",
+      content: "Sur la fin, on peut ouvrir un peu plus les guitares ?",
+      resolved: false,
+      created_at: "2026-12-09T20:05:00Z",
     },
   ],
 };
@@ -189,6 +216,9 @@ export default function DashboardPage() {
         has_master: Boolean(r.master_file_path),
         master_file_name: r.master_file_name,
         master_size_bytes: r.master_size_bytes,
+        approved_at: r.approved_at,
+        approved_by: r.approved_by,
+        approved_version: r.approved_version,
         // Versions dans l'ordre d'ajout : V1, V2, V3…
         versions: (
           await Promise.all(((r.project_versions || []) as Record<string, unknown>[]).map(mapOwnerVersion))
@@ -383,11 +413,12 @@ export default function DashboardPage() {
 
   const handleAddComment = async (newComment: Omit<TrackComment, "id">) => {
     if (isSupabaseConfigured && supabase && !activeProject.id.startsWith("demo") && !activeProject.id.startsWith("local")) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("comments")
         .insert(newComment)
         .select()
         .single();
+      if (error) throw new Error("La note n'a pas pu être enregistrée.");
       if (data) {
         setProjects((prev) =>
           prev.map((p) =>
@@ -403,6 +434,7 @@ export default function DashboardPage() {
     const localComment: TrackComment = {
       ...newComment,
       id: `c-${Date.now()}`,
+      created_at: new Date().toISOString(),
     };
     setProjects((prev) =>
       prev.map((p) =>
@@ -413,23 +445,55 @@ export default function DashboardPage() {
     );
   };
 
-  const handleToggleResolve = async (commentId: string, resolved: boolean) => {
-    if (isSupabaseConfigured && supabase && !activeProject.id.startsWith("demo") && !activeProject.id.startsWith("local")) {
-      await supabase.from("comments").update({ resolved }).eq("id", commentId);
+  const handleToggleResolve = async (commentId: string, resolved: boolean, fixedInVersion: string | null = null) => {
+    const changes = { resolved, fixed_in_version: resolved ? fixedInVersion : null };
+    if (isRealProject(activeProject)) {
+      const { error } = await supabase!.from("comments").update(changes).eq("id", commentId);
+      if (error) {
+        setStatusMessage("La note n'a pas pu être mise à jour.");
+        return;
+      }
     }
     setProjects((prev) =>
       prev.map((p) =>
         p.id === activeProject.id
-          ? {
-              ...p,
-              comments: p.comments.map((c) =>
-                c.id === commentId ? { ...c, resolved } : c
-              ),
-            }
+          ? { ...p, comments: p.comments.map((c) => (c.id === commentId ? { ...c, ...changes } : c)) }
           : p
       )
     );
   };
+
+  // Validation : en vrai, seul le client peut valider (depuis son lien). L'aperçu du créateur ne fait que simuler.
+  const handleApprove = async (name: string, versionLabel: string) => {
+    if (isRealProject(activeProject)) {
+      throw new Error("Aperçu : la validation se fait par votre client, depuis son lien.");
+    }
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === activeProject.id
+          ? { ...p, approved_at: new Date().toISOString(), approved_by: name, approved_version: versionLabel }
+          : p
+      )
+    );
+  };
+
+  const handleReopenApproval = async () => {
+    if (isRealProject(activeProject)) {
+      const { error } = await supabase!
+        .from("projects")
+        .update({ approved_at: null, approved_by: null, approved_version: null })
+        .eq("id", activeProject.id);
+      if (error) {
+        setStatusMessage("La validation n'a pas pu être rouverte.");
+        return;
+      }
+    }
+    setProjects((prev) =>
+      prev.map((p) => (p.id === activeProject.id ? { ...p, approved_at: null, approved_by: null, approved_version: null } : p))
+    );
+    setStatusMessage("Validation rouverte.");
+  };
+
 
   const isRealProject = (p: TrackProject) =>
     Boolean(isSupabaseConfigured && supabase && !p.id.startsWith("demo") && !p.id.startsWith("local"));
@@ -806,7 +870,7 @@ export default function DashboardPage() {
             <h2 className="text-sm font-semibold text-muted mb-2">Vos projets</h2>
             <ul className="flex gap-3 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 snap-x">
               {projects.map((p) => {
-                const open = p.comments.filter((c) => !c.resolved).length;
+                const open = p.comments.filter((c) => !c.resolved && !c.parent_id).length;
                 const active = p.id === activeProject.id;
                 return (
                   <li key={p.id} className="snap-start shrink-0">
@@ -823,6 +887,9 @@ export default function DashboardPage() {
                         <span className="font-mono">{formatPrice(p.price_cents)}</span>
                         <span aria-hidden="true">·</span>
                         <span>{p.is_paid || p.price_cents === 0 ? "Livré" : "En attente de règlement"}</span>
+                      </span>
+                      <span className={`mt-1 block text-xs font-semibold ${p.approved_at ? "text-emeraldDeep" : "text-muted"}`}>
+                        {p.approved_at ? `Validé · ${p.approved_version}` : "Validation en attente"}
                       </span>
                       <span className="mt-2 block text-xs font-semibold text-ink">
                         {open === 0 ? "Aucune note à traiter" : `${open} note${open > 1 ? "s" : ""} à traiter`}
@@ -851,6 +918,8 @@ export default function DashboardPage() {
           onRegeneratePreview={handleRegeneratePreview}
           onAddVersion={handleAddVersion}
           onUploadMaster={handleUploadMaster}
+          onApprove={handleApprove}
+          onReopenApproval={handleReopenApproval}
         />
 
         {userEmail && supabase && (

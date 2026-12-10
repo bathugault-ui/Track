@@ -63,6 +63,12 @@ alter table public.projects add column if not exists master_file_path text;
 alter table public.projects add column if not exists master_file_name text;
 alter table public.projects add column if not exists master_size_bytes bigint;
 
+-- Validation finale du mix par le client (bouton « Je valide ce mix »).
+-- Écrite UNIQUEMENT par approve_shared_project (lien client) ; le créateur peut seulement l'effacer (rouvrir).
+alter table public.projects add column if not exists approved_at timestamptz;
+alter table public.projects add column if not exists approved_by text;
+alter table public.projects add column if not exists approved_version text;
+
 -- Intervalle du bip anti-rip modifiable par le créateur (bouton « Régénérer l'écoute protégée »)
 alter table public.projects drop constraint if exists projects_watermark_interval_check;
 alter table public.projects add constraint projects_watermark_interval_check
@@ -107,6 +113,31 @@ drop trigger if exists lock_is_paid_column on public.projects;
 create trigger lock_is_paid_column
   before update on public.projects
   for each row execute procedure public.protect_payment_status();
+
+-- La validation est la parole du client : depuis le navigateur du créateur (rôles anon / authenticated),
+-- on ne peut ni l'écrire ni la modifier, seulement l'effacer entièrement pour rouvrir la validation.
+create or replace function public.protect_client_approval()
+returns trigger as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if tg_op = 'INSERT' then
+      new.approved_at := null;
+      new.approved_by := null;
+      new.approved_version := null;
+    elsif not (new.approved_at is null and new.approved_by is null and new.approved_version is null) then
+      new.approved_at := old.approved_at;
+      new.approved_by := old.approved_by;
+      new.approved_version := old.approved_version;
+    end if;
+  end if;
+  return new;
+end;
+$$ language plpgsql;
+
+drop trigger if exists lock_client_approval on public.projects;
+create trigger lock_client_approval
+  before insert or update on public.projects
+  for each row execute procedure public.protect_client_approval();
 
 -- 3. Versions audio d'un projet (V1 Mix Brut, V2 Rev, V3 Master...)
 create table if not exists public.project_versions (
@@ -164,6 +195,12 @@ create table if not exists public.comments (
   created_at timestamptz default now()
 );
 
+-- Fil de discussion : une réponse pointe vers la note d'origine (un seul niveau).
+-- fixed_in_version : version dans laquelle le créateur a corrigé la note (ex : « V3 · Voix remontée »).
+alter table public.comments add column if not exists parent_id uuid references public.comments(id) on delete cascade;
+alter table public.comments add column if not exists fixed_in_version text;
+create index if not exists comments_parent_id_idx on public.comments(parent_id);
+
 alter table public.comments enable row level security;
 
 -- Plus de lecture ni d'écriture publique directe : les clients passent par
@@ -182,12 +219,30 @@ create policy "Lecture commentaires par le créateur"
     )
   );
 
+-- Une réponse doit viser une note d'origine (pas une réponse) du même projet.
+-- Fonction security definer : une politique de comments ne peut pas relire comments sans boucler.
+create or replace function public.is_root_comment_of(p_comment_id uuid, p_project_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.comments
+    where id = p_comment_id and project_id = p_project_id and parent_id is null
+  );
+$$;
+revoke all on function public.is_root_comment_of(uuid, uuid) from public;
+grant execute on function public.is_root_comment_of(uuid, uuid) to authenticated;
+
 drop policy if exists "Ajout commentaire par le créateur" on public.comments;
 create policy "Ajout commentaire par le créateur"
   on public.comments for insert
   with check (
     char_length(content) between 1 and 2000
     and char_length(author_name) between 1 and 80
+    and (parent_id is null or public.is_root_comment_of(parent_id, project_id))
     and exists (
       select 1 from public.projects
       where projects.id = comments.project_id
@@ -228,6 +283,9 @@ as $$
     'watermark_enabled', p.watermark_enabled,
     'watermark_interval_sec', p.watermark_interval_sec,
     'has_master', p.master_file_path is not null,
+    'approved_at', p.approved_at,
+    'approved_by', p.approved_by,
+    'approved_version', p.approved_version,
     'versions', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', v.id,
@@ -253,8 +311,10 @@ as $$
         'category', c.category,
         'content', c.content,
         'resolved', c.resolved,
+        'parent_id', c.parent_id,
+        'fixed_in_version', c.fixed_in_version,
         'created_at', c.created_at
-      ) order by c.timestamp_sec)
+      ) order by c.timestamp_sec, c.created_at)
       from public.comments c where c.project_id = p.id
     ), '[]'::jsonb)
   )
@@ -263,15 +323,18 @@ as $$
     and p.share_token = p_token;
 $$;
 
--- Ajout d'une note par un client sans compte : le projet est retrouvé via le token,
--- le rôle est forcé à 'client' et les longueurs sont bornées.
+-- Ajout d'une note (ou d'une réponse) par un client sans compte : le projet est retrouvé via le token,
+-- le rôle est forcé à 'client' et les longueurs sont bornées. Une réponse reprend le moment,
+-- la version et le sujet de la note d'origine, qui doit appartenir au même projet.
+drop function if exists public.add_shared_comment(text, text, text, numeric, text, text);
 create or replace function public.add_shared_comment(
   p_token text,
   p_version_label text,
   p_author_name text,
   p_timestamp_sec numeric,
   p_category text,
-  p_content text
+  p_content text,
+  p_parent_id uuid default null
 )
 returns jsonb
 language plpgsql
@@ -280,6 +343,7 @@ set search_path = public
 as $$
 declare
   v_project_id uuid;
+  v_parent public.comments;
   v_row public.comments;
 begin
   select id into v_project_id
@@ -288,6 +352,17 @@ begin
 
   if v_project_id is null then
     raise exception 'Lien de partage invalide';
+  end if;
+
+  if p_parent_id is not null then
+    select * into v_parent from public.comments
+    where id = p_parent_id and project_id = v_project_id and parent_id is null;
+    if v_parent.id is null then
+      raise exception 'Note introuvable';
+    end if;
+    p_version_label := v_parent.version_label;
+    p_timestamp_sec := v_parent.timestamp_sec;
+    p_category := v_parent.category;
   end if;
 
   if coalesce(char_length(trim(p_author_name)), 0) not between 1 and 80
@@ -299,19 +374,69 @@ begin
   end if;
 
   insert into public.comments
-    (project_id, version_label, author_name, author_role, timestamp_sec, category, content, resolved)
+    (project_id, version_label, author_name, author_role, timestamp_sec, category, content, resolved, parent_id)
   values
-    (v_project_id, p_version_label, trim(p_author_name), 'client', p_timestamp_sec, p_category, trim(p_content), false)
+    (v_project_id, p_version_label, trim(p_author_name), 'client', p_timestamp_sec, p_category, trim(p_content), false, p_parent_id)
   returning * into v_row;
 
   return to_jsonb(v_row);
 end;
 $$;
 
+-- Validation finale par le client : nom + version exacte, horodatée par le serveur.
+-- Si une version plus récente arrive, le client peut valider à nouveau la nouvelle version.
+create or replace function public.approve_shared_project(
+  p_token text,
+  p_name text,
+  p_version_label text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_project_id uuid;
+  v_row public.projects;
+begin
+  select id into v_project_id
+  from public.projects
+  where char_length(p_token) >= 16 and share_token = p_token;
+
+  if v_project_id is null then
+    raise exception 'Lien de partage invalide';
+  end if;
+
+  if coalesce(char_length(trim(p_name)), 0) not between 1 and 80 then
+    raise exception 'Nom invalide';
+  end if;
+
+  if not exists (
+    select 1 from public.project_versions
+    where project_id = v_project_id and label = p_version_label
+  ) then
+    raise exception 'Version introuvable';
+  end if;
+
+  update public.projects
+  set approved_at = now(), approved_by = trim(p_name), approved_version = p_version_label
+  where id = v_project_id
+  returning * into v_row;
+
+  return jsonb_build_object(
+    'approved_at', v_row.approved_at,
+    'approved_by', v_row.approved_by,
+    'approved_version', v_row.approved_version
+  );
+end;
+$$;
+
 revoke all on function public.get_shared_project(text) from public;
-revoke all on function public.add_shared_comment(text, text, text, numeric, text, text) from public;
+revoke all on function public.add_shared_comment(text, text, text, numeric, text, text, uuid) from public;
+revoke all on function public.approve_shared_project(text, text, text) from public;
 grant execute on function public.get_shared_project(text) to anon, authenticated;
-grant execute on function public.add_shared_comment(text, text, text, numeric, text, text) to anon, authenticated;
+grant execute on function public.add_shared_comment(text, text, text, numeric, text, text, uuid) to anon, authenticated;
+grant execute on function public.approve_shared_project(text, text, text) to anon, authenticated;
 
 -- 5. Buckets de stockage Supabase Storage
 -- audio-originals (PRIVÉ)  : fichiers d'origine uploadés par le créateur, sans bip.

@@ -12,6 +12,10 @@ export interface TrackComment {
   category: CommentCategory;
   content: string;
   resolved: boolean;
+  /** Réponse : identifiant de la note d'origine (un seul niveau de fil). */
+  parent_id?: string | null;
+  /** Version dans laquelle le créateur a corrigé la note, ex : « V3 · Voix remontée ». */
+  fixed_in_version?: string | null;
   created_at?: string;
 }
 
@@ -50,6 +54,10 @@ export interface TrackProject {
   /** Créateur uniquement : nom et taille du master déposé. */
   master_file_name?: string | null;
   master_size_bytes?: number | null;
+  /** Validation finale par le client (écrite uniquement par approve_shared_project). */
+  approved_at?: string | null;
+  approved_by?: string | null;
+  approved_version?: string | null;
   versions: ProjectVersion[];
   comments: TrackComment[];
 }

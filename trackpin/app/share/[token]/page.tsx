@@ -150,18 +150,33 @@ export default function ShareClientPage() {
         p_timestamp_sec: newComment.timestamp_sec,
         p_category: newComment.category,
         p_content: newComment.content,
+        p_parent_id: newComment.parent_id ?? null,
       });
       if (error || !data) {
-        alert("La note n'a pas pu être enregistrée. Vérifiez votre nom et votre message.");
-        return;
+        throw new Error("La note n'a pas pu être enregistrée. Vérifiez votre nom et votre message.");
       }
       setProject({ ...project, comments: [...project.comments, data as TrackComment] });
       return;
     }
     setProject({
       ...project,
-      comments: [...project.comments, { ...newComment, id: `c-${Date.now()}` }],
+      comments: [...project.comments, { ...newComment, id: `c-${Date.now()}`, created_at: new Date().toISOString() }],
     });
+  };
+
+  const handleApprove = async (name: string, versionLabel: string) => {
+    if (!project) return;
+    if (isSupabaseConfigured && supabase && project.id !== "shared-demo") {
+      const { data, error } = await supabase.rpc("approve_shared_project", {
+        p_token: token,
+        p_name: name,
+        p_version_label: versionLabel,
+      });
+      if (error || !data) throw new Error("La validation n'a pas pu être enregistrée. Réessayez.");
+      setProject({ ...project, ...(data as Pick<TrackProject, "approved_at" | "approved_by" | "approved_version">) });
+      return;
+    }
+    setProject({ ...project, approved_at: new Date().toISOString(), approved_by: name, approved_version: versionLabel });
   };
 
   const handleUnlockPayment = async () => {
@@ -258,6 +273,7 @@ export default function ShareClientPage() {
           mode="client"
           onAddComment={handleAddComment}
           onUnlockPayment={handleUnlockPayment}
+          onApprove={handleApprove}
         />
       </main>
     </div>

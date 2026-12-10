@@ -22,6 +22,9 @@ import {
   Upload,
   FileAudio,
   Sparkles,
+  Reply,
+  BadgeCheck,
+  CornerDownRight,
 } from "lucide-react";
 import { CommentCategory, TrackComment, TrackProject } from "@/lib/types";
 import {
@@ -40,7 +43,12 @@ interface StudioPlayerProps {
   project: TrackProject;
   mode: "creator" | "client";
   onAddComment: (comment: Omit<TrackComment, "id">) => Promise<void>;
-  onToggleResolve?: (commentId: string, resolved: boolean) => Promise<void>;
+  /** Créateur : marque une note corrigée (dans une version précise) ou la rouvre. */
+  onToggleResolve?: (commentId: string, resolved: boolean, fixedInVersion?: string | null) => Promise<void>;
+  /** Client : valide la version finale (nom + version exacte). */
+  onApprove?: (name: string, versionLabel: string) => Promise<void>;
+  /** Créateur : efface la validation pour la rouvrir. */
+  onReopenApproval?: () => Promise<void>;
   onUnlockPayment?: () => Promise<void>;
   /** Créateur : régénère l'écoute protégée de toutes les versions avec un nouvel intervalle de bip. */
   onRegeneratePreview?: (intervalSec: number) => Promise<void>;
@@ -110,6 +118,8 @@ export default function StudioPlayer({
   onRegeneratePreview,
   onAddVersion,
   onUploadMaster,
+  onApprove,
+  onReopenApproval,
 }: StudioPlayerProps) {
   const [activeVersionIndex, setActiveVersionIndex] = useState(
     Math.max(0, project.versions.length - 1)
@@ -198,6 +208,7 @@ export default function StudioPlayer({
   const [category, setCategory] = useState<CommentCategory>("mix");
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [noteError, setNoteError] = useState("");
   // Le nom pré-rempli suit la vue : « Ingé Son » côté créateur, vide côté client
   useEffect(() => {
     setAuthorName(mode === "creator" ? "Ingé Son" : "");
@@ -240,6 +251,8 @@ export default function StudioPlayer({
 
   // Refs Audio
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // Position à rejoindre dès que la nouvelle version est chargée (« Écouter en V3 »)
+  const pendingSeekRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const filterNodeRef = useRef<BiquadFilterNode | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
@@ -414,6 +427,10 @@ export default function StudioPlayer({
     };
 
     const onLoadedMetadata = () => {
+      if (pendingSeekRef.current !== null) {
+        el.currentTime = pendingSeekRef.current;
+        pendingSeekRef.current = null;
+      }
       if (el.duration && isFinite(el.duration)) {
         setDuration(el.duration);
         // Boucle par défaut : du quart aux trois cinquièmes du morceau (A toujours avant B)
@@ -502,6 +519,7 @@ export default function StudioPlayer({
     e.preventDefault();
     if (!content.trim()) return;
     setSubmitting(true);
+    setNoteError("");
     try {
       await onAddComment({
         project_id: project.id,
@@ -517,6 +535,8 @@ export default function StudioPlayer({
       setDraftTime(null);
       if (mode === "client") setClientNoteSent(true);
       setAnnounce(`Note épinglée à ${formatTimecode(draftTime ?? currentTime)}.`);
+    } catch (err) {
+      setNoteError(err instanceof Error ? err.message : "La note n'a pas pu être enregistrée.");
     } finally {
       setSubmitting(false);
     }
@@ -565,11 +585,117 @@ export default function StudioPlayer({
   const formatPosition = (sec: number) =>
     timeDisplayMode === "time" ? formatTimecode(sec) : formatBarsBeats(sec, project.bpm);
 
-  const openCount = project.comments.filter((c) => !c.resolved).length;
-  const resolvedCount = project.comments.length - openCount;
-  const visibleComments = [...project.comments]
+  const rootComments = project.comments.filter((c) => !c.parent_id);
+  const repliesByParent = useMemo(() => {
+    const map: Record<string, TrackComment[]> = {};
+    for (const c of project.comments) {
+      if (c.parent_id) (map[c.parent_id] ||= []).push(c);
+    }
+    for (const k of Object.keys(map)) map[k].sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""));
+    return map;
+  }, [project.comments]);
+  const openCount = rootComments.filter((c) => !c.resolved).length;
+  const resolvedCount = rootComments.length - openCount;
+  const visibleComments = rootComments
     .filter((c) => (commentFilter === "all" ? true : commentFilter === "open" ? !c.resolved : c.resolved))
     .sort((a, b) => a.timestamp_sec - b.timestamp_sec);
+
+  // Écouter une note dans une autre version, au même moment
+  const listenAt = (versionLabel: string, sec: number) => {
+    const idx = project.versions.findIndex((v) => v.label === versionLabel);
+    if (idx < 0 || idx === activeVersionIndex) {
+      seekTo(sec);
+    } else {
+      pendingSeekRef.current = sec;
+      setCurrentTime(sec);
+      setActiveVersionIndex(idx);
+      requestAnimationFrame(() => {
+        const el = audioRef.current;
+        if (el && el.readyState >= 1 && pendingSeekRef.current !== null) {
+          el.currentTime = pendingSeekRef.current;
+          pendingSeekRef.current = null;
+        }
+      });
+    }
+    setAnnounce(`Écoute de ${versionLabel} à ${formatTimecode(sec)}.`);
+    document.getElementById("track-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  // Réponses
+  const [replyOpenId, setReplyOpenId] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [replySending, setReplySending] = useState(false);
+  const [replyError, setReplyError] = useState("");
+  const openReply = (id: string) => {
+    setReplyOpenId(replyOpenId === id ? null : id);
+    setReplyText("");
+    setReplyError("");
+  };
+  const sendReply = async (e: React.FormEvent, parent: TrackComment) => {
+    e.preventDefault();
+    const name = authorName.trim();
+    if (!name) {
+      setReplyError("Indiquez votre nom.");
+      return;
+    }
+    if (!replyText.trim()) return;
+    setReplySending(true);
+    setReplyError("");
+    try {
+      await onAddComment({
+        project_id: project.id,
+        version_label: parent.version_label,
+        author_name: name,
+        author_role: mode,
+        timestamp_sec: parent.timestamp_sec,
+        category: parent.category,
+        content: replyText.trim(),
+        resolved: false,
+        parent_id: parent.id,
+      });
+      setReplyOpenId(null);
+      setReplyText("");
+      setAnnounce("Réponse envoyée.");
+    } catch (err) {
+      setReplyError(err instanceof Error ? err.message : "La réponse n'a pas pu être envoyée.");
+    } finally {
+      setReplySending(false);
+    }
+  };
+
+  // Corrigée dans quelle version (créateur)
+  const [fixChoice, setFixChoice] = useState<Record<string, string>>({});
+
+  // Validation finale
+  const isApproved = Boolean(project.approved_at);
+  const approvedIdx = project.approved_version ? project.versions.findIndex((v) => v.label === project.approved_version) : -1;
+  const newerSinceApproval = isApproved && approvedIdx >= 0 && approvedIdx < project.versions.length - 1;
+  const [approveConfirm, setApproveConfirm] = useState(false);
+  const [approving, setApproving] = useState(false);
+  const [approveError, setApproveError] = useState("");
+  const handleApprove = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onApprove || !currentVersion) return;
+    if (!authorName.trim()) {
+      setApproveError("Indiquez votre nom.");
+      return;
+    }
+    setApproving(true);
+    setApproveError("");
+    try {
+      await onApprove(authorName.trim(), currentVersion.label);
+      setApproveConfirm(false);
+      setAnnounce(`Mix validé : ${currentVersion.label}.`);
+    } catch (err) {
+      setApproveError(err instanceof Error ? err.message : "La validation n'a pas pu être enregistrée.");
+    } finally {
+      setApproving(false);
+    }
+  };
+  const formatStamp = (iso?: string | null) =>
+    iso
+      ? new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).replace(" ", " ")
+      : "";
   const noteTime = draftTime ?? currentTime;
 
   const latestVersion = project.versions[project.versions.length - 1];
@@ -584,6 +710,9 @@ export default function StudioPlayer({
   const clientSteps = [
     { done: hasListened, title: "Écoutez", text: "Lancez la lecture, changez de version pour comparer." },
     { done: clientNoteSent, title: "Notez un moment", text: "Touchez la forme d’onde à l’endroit voulu, puis écrivez votre retour." },
+    ...(onApprove || isApproved
+      ? [{ done: isApproved && !newerSinceApproval, title: "Validez", text: "Quand tout vous convient, validez la version finale." }]
+      : []),
     ...(project.price_cents > 0
       ? [{ done: !isLocked, title: "Réglez et téléchargez", text: "Le fichier final sans bip se débloque dès le paiement." }]
       : []),
@@ -925,6 +1054,11 @@ export default function StudioPlayer({
           >
             {submitting ? "Envoi…" : `Épingler la note à ${formatTimecode(noteTime)}`}
           </button>
+          {noteError && (
+            <p role="alert" className="text-sm text-vermilionInk">
+              {noteError}
+            </p>
+          )}
         </form>
       </section>
 
@@ -962,6 +1096,9 @@ export default function StudioPlayer({
             <ul className="mt-4 space-y-3">
               {visibleComments.map((item) => {
                 const meta = CATEGORY_META[item.category] || CATEGORY_META.mix;
+                const replies = repliesByParent[item.id] || [];
+                const fixedExists = item.fixed_in_version && project.versions.some((v) => v.label === item.fixed_in_version);
+                const fixValue = fixChoice[item.id] ?? latestVersion?.label ?? "";
                 return (
                   <li
                     key={item.id}
@@ -970,8 +1107,8 @@ export default function StudioPlayer({
                     <div className="flex items-start gap-3">
                       <button
                         type="button"
-                        onClick={() => seekTo(item.timestamp_sec)}
-                        aria-label={`Écouter à ${formatTimecode(item.timestamp_sec)}`}
+                        onClick={() => listenAt(item.version_label, item.timestamp_sec)}
+                        aria-label={`Écouter ${item.version_label} à ${formatTimecode(item.timestamp_sec)}`}
                         className="min-h-[44px] px-3 rounded-xl bg-alabaster border border-stone font-mono text-sm font-semibold text-ink hover:border-vermilionDeep hover:text-vermilionInk transition shrink-0 tabular-nums"
                       >
                         {formatTimecode(item.timestamp_sec)}
@@ -981,47 +1118,262 @@ export default function StudioPlayer({
                           <span className="text-sm font-semibold text-ink">{item.author_name}</span>
                           <span className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${meta.badge}`}>{meta.label}</span>
                           <span className="text-xs font-mono text-muted">{item.version_label}</span>
-                          {item.resolved && (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800">
-                              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> Corrigée
-                            </span>
-                          )}
                         </div>
-                        <p className={`mt-1 text-[15px] leading-relaxed break-words ${item.resolved ? "text-muted line-through decoration-stoneStrong/60" : "text-ink"}`}>
+                        <p className={`mt-1 text-[15px] leading-relaxed break-words ${item.resolved ? "text-muted" : "text-ink"}`}>
                           {item.content}
                         </p>
+                        {item.resolved && (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+                              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              {item.fixed_in_version ? `Corrigé en ${item.fixed_in_version}` : "Corrigée"}
+                            </span>
+                            {fixedExists && (
+                              <button
+                                type="button"
+                                onClick={() => listenAt(item.fixed_in_version!, item.timestamp_sec)}
+                                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-emerald-300 bg-white text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+                              >
+                                <Play className="w-4 h-4" aria-hidden="true" />
+                                Écouter la correction
+                                <span className="sr-only">
+                                  {" "}
+                                  dans {item.fixed_in_version} à {formatTimecode(item.timestamp_sec)}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
-                    {mode === "creator" && onToggleResolve && (
-                      <div className="mt-3 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onToggleResolve(item.id, !item.resolved);
-                            setAnnounce(item.resolved ? "Note rouverte." : "Note marquée comme corrigée.");
-                          }}
-                          className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-semibold border transition ${
-                            item.resolved
-                              ? "bg-white border-stone text-ink hover:border-stoneStrong"
-                              : "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100"
-                          }`}
-                        >
-                          {item.resolved ? (
-                            <>
-                              <RotateCcw className="w-4 h-4" aria-hidden="true" /> Rouvrir
-                            </>
-                          ) : (
-                            <>
-                              <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Marquer comme corrigée
-                            </>
-                          )}
-                        </button>
-                      </div>
+
+                    {replies.length > 0 && (
+                      <ul aria-label={`Réponses à ${item.author_name}`} className="mt-3 ml-3 sm:ml-14 pl-3 border-l-2 border-stone space-y-3">
+                        {replies.map((r) => (
+                          <li key={r.id}>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <CornerDownRight className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                              <span className="text-sm font-semibold text-ink">{r.author_name}</span>
+                              {r.author_role === "creator" && (
+                                <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-ink text-white">Studio</span>
+                              )}
+                              {r.created_at && <span className="text-xs text-muted">{formatStamp(r.created_at)}</span>}
+                            </div>
+                            <p className="mt-0.5 text-[15px] leading-relaxed text-ink break-words">{r.content}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        aria-expanded={replyOpenId === item.id}
+                        onClick={() => openReply(item.id)}
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-stone bg-white text-sm font-semibold text-ink hover:border-stoneStrong"
+                      >
+                        <Reply className="w-4 h-4" aria-hidden="true" /> Répondre
+                        {replies.length > 0 && <span className="text-muted font-normal">({replies.length})</span>}
+                      </button>
+                      {mode === "creator" && onToggleResolve && (
+                        item.resolved ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onToggleResolve(item.id, false, null);
+                              setAnnounce("Note rouverte.");
+                            }}
+                            className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-semibold border bg-white border-stone text-ink hover:border-stoneStrong"
+                          >
+                            <RotateCcw className="w-4 h-4" aria-hidden="true" /> Rouvrir
+                          </button>
+                        ) : (
+                          <div className="flex items-stretch gap-2 w-full sm:w-auto">
+                            <label className="sr-only" htmlFor={`fix-${item.id}`}>
+                              Corrigée dans la version
+                            </label>
+                            <select
+                              id={`fix-${item.id}`}
+                              value={fixValue}
+                              onChange={(e) => setFixChoice((f) => ({ ...f, [item.id]: e.target.value }))}
+                              className="min-h-[44px] flex-1 sm:flex-none sm:max-w-[11rem] px-3 rounded-xl bg-white border border-stoneStrong text-sm text-ink"
+                            >
+                              {project.versions.map((v) => (
+                                <option key={v.id || v.label} value={v.label}>
+                                  {v.label}
+                                </option>
+                              ))}
+                              <option value="">Sans version</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onToggleResolve(item.id, true, fixValue || null);
+                                setAnnounce(fixValue ? `Note corrigée en ${fixValue}.` : "Note marquée comme corrigée.");
+                              }}
+                              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-semibold border bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
+                            >
+                              <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Corrigée
+                            </button>
+                          </div>
+                        )
+                      )}
+                    </div>
+
+                    {replyOpenId === item.id && (
+                      <form onSubmit={(e) => sendReply(e, item)} className="mt-3 grid gap-2">
+                        {!authorName.trim() && (
+                          <div>
+                            <label htmlFor={`reply-name-${item.id}`} className="block text-sm font-semibold text-ink mb-1">
+                              Votre nom
+                            </label>
+                            <input
+                              id={`reply-name-${item.id}`}
+                              type="text"
+                              autoComplete="name"
+                              value={authorName}
+                              onChange={(e) => setAuthorName(e.target.value)}
+                              className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong text-ink"
+                            />
+                          </div>
+                        )}
+                        <label htmlFor={`reply-${item.id}`} className="text-sm font-semibold text-ink">
+                          Réponse à {item.author_name}
+                        </label>
+                        <textarea
+                          id={`reply-${item.id}`}
+                          rows={2}
+                          autoFocus
+                          value={replyText}
+                          onChange={(e) => setReplyText(e.target.value)}
+                          placeholder={mode === "creator" ? "Ex : c’est fait dans la V3, dis-moi si ça te va" : "Ex : parfait, merci !"}
+                          className="w-full px-3.5 py-3 rounded-xl bg-white border border-stoneStrong text-ink placeholder:text-muted resize-y"
+                        />
+                        {replyError && (
+                          <p role="alert" className="text-sm text-vermilionInk">
+                            {replyError}
+                          </p>
+                        )}
+                        <div className="flex justify-end gap-2">
+                          <button type="button" onClick={() => setReplyOpenId(null)} className="min-h-[44px] px-4 rounded-xl text-sm font-semibold text-muted hover:text-ink">
+                            Annuler
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={replySending || !replyText.trim()}
+                            className="min-h-[44px] px-5 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black disabled:opacity-40"
+                          >
+                            {replySending ? "Envoi…" : "Envoyer"}
+                          </button>
+                        </div>
+                      </form>
                     )}
                   </li>
                 );
               })}
             </ul>
+          )}
+        </section>
+
+        <div className="space-y-5 sm:space-y-6">
+        {/* Validation du mix */}
+        <section
+          aria-labelledby="approval-title"
+          className={`rounded-3xl p-4 sm:p-7 border shadow-card ${isApproved && !newerSinceApproval ? "bg-emerald-50 border-emerald-200" : "bg-white border-stone"}`}
+        >
+          <h2 id="approval-title" className="flex items-center gap-2 text-lg font-bold text-ink">
+            <BadgeCheck className={`w-5 h-5 ${isApproved ? "text-emeraldDeep" : "text-vermilionDeep"}`} aria-hidden="true" />
+            Validation du mix
+          </h2>
+
+          {isApproved && (
+            <div className="mt-3">
+              <p className="text-base font-semibold text-ink">
+                Validé par {project.approved_by}
+              </p>
+              <p className="text-sm text-muted">
+                {project.approved_version} · le {formatStamp(project.approved_at)}
+              </p>
+              {newerSinceApproval && (
+                <p className="mt-3 text-sm text-ink bg-orange-50 border border-orange-200 rounded-xl px-3 py-2">
+                  Une version plus récente ({latestVersion?.label}) a été ajoutée depuis cette validation.
+                </p>
+              )}
+            </div>
+          )}
+
+          {mode === "creator" && (
+            <>
+              {!isApproved && (
+                <p className="mt-2 text-sm text-muted leading-relaxed">
+                  En attente du client. Il verra un bouton « Valider ce mix » sur son lien, avec la version en écoute.
+                </p>
+              )}
+              {isApproved && onReopenApproval && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await onReopenApproval();
+                    setAnnounce("Validation rouverte.");
+                  }}
+                  className="mt-4 inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-stone bg-white text-sm font-semibold text-ink hover:border-stoneStrong"
+                >
+                  <RotateCcw className="w-4 h-4" aria-hidden="true" /> Rouvrir la validation
+                </button>
+              )}
+            </>
+          )}
+
+          {mode === "client" && onApprove && (!isApproved || newerSinceApproval) && (
+            <form onSubmit={handleApprove} className="mt-3 grid gap-3">
+              {!isApproved && (
+                <p className="text-sm text-muted leading-relaxed">
+                  Quand le mix vous convient, validez-le : le studio saura que c’est la version finale.
+                </p>
+              )}
+              {openCount > 0 && (
+                <p className="text-sm text-ink bg-alabaster border border-stone rounded-xl px-3 py-2">
+                  {openCount} note{openCount > 1 ? "s" : ""} encore à traiter. Vous pouvez valider quand même.
+                </p>
+              )}
+              <div>
+                <label htmlFor="approve-name" className="block text-sm font-semibold text-ink mb-1.5">
+                  Votre nom
+                </label>
+                <input
+                  id="approve-name"
+                  type="text"
+                  autoComplete="name"
+                  value={authorName}
+                  onChange={(e) => setAuthorName(e.target.value)}
+                  className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong text-ink"
+                />
+              </div>
+              <label className="flex items-start gap-3 p-3 rounded-xl border border-stone bg-alabaster cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={approveConfirm}
+                  onChange={(e) => setApproveConfirm(e.target.checked)}
+                  className="mt-0.5 w-6 h-6 shrink-0 accent-emerald-600"
+                />
+                <span className="text-sm text-ink">
+                  Je valide <strong className="font-semibold">{currentVersion?.label}</strong> comme version finale.
+                </span>
+              </label>
+              {approveError && (
+                <p role="alert" className="text-sm text-vermilionInk">
+                  {approveError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={!approveConfirm || approving || !authorName.trim()}
+                className="inline-flex items-center justify-center gap-2 min-h-[52px] px-5 rounded-xl bg-emerald-700 text-white text-base font-bold hover:bg-emerald-800 disabled:opacity-40"
+              >
+                <BadgeCheck className="w-5 h-5" aria-hidden="true" />
+                {approving ? "Validation…" : `Valider ${currentVersion?.label ?? "ce mix"}`}
+              </button>
+            </form>
           )}
         </section>
 
@@ -1041,7 +1393,7 @@ export default function StudioPlayer({
           <h2 id="delivery-title" className="mt-3 text-lg font-bold text-ink">Livraison du master</h2>
           <p className="mt-1 text-sm text-muted leading-relaxed">
             {isLocked
-              ? "L’écoute et les notes sont gratuites. Le WAV 24 bits sans bip se télécharge dès le règlement."
+              ? "L’écoute et les notes sont gratuites. Le fichier final sans bip se télécharge dès le règlement."
               : "Règlement confirmé : le bip est retiré et le master est prêt à télécharger."}
           </p>
 
@@ -1178,6 +1530,7 @@ export default function StudioPlayer({
             </div>
           )}
         </section>
+        </div>
       </div>
 
       {mode === "creator" && onAddVersion && (
