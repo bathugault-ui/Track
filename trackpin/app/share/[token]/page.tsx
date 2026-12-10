@@ -104,6 +104,7 @@ export default function ShareClientPage() {
   const [notFound, setNotFound] = useState(false);
   // Retour de la page de paiement Stripe (?paiement=ok) : le webhook peut arriver quelques secondes après le client
   const [paymentReturn, setPaymentReturn] = useState<"idle" | "waiting" | "done" | "late">("idle");
+  const checkoutSessionRef = useRef<string | null>(null);
   // Lien « Ne plus recevoir d'e-mails » (?emails=stop) reçu dans les notifications
   const [emailPrefOpen, setEmailPrefOpen] = useState(false);
 
@@ -125,6 +126,7 @@ export default function ShareClientPage() {
       window.history.replaceState(null, "", window.location.pathname);
     }
     if (new URLSearchParams(window.location.search).get("paiement") === "ok") {
+      checkoutSessionRef.current = new URLSearchParams(window.location.search).get("session_id");
       setPaymentReturn("waiting");
       window.history.replaceState(null, "", window.location.pathname);
     }
@@ -142,8 +144,11 @@ export default function ShareClientPage() {
     }
     let tries = 0;
     let cancelled = false;
+    // Sans attendre le webhook : le serveur demande à Stripe si ce paiement est bien passé
+    void confirmPayment(checkoutSessionRef.current).catch(() => false);
     const timer = window.setInterval(async () => {
       tries += 1;
+      if (tries === 4 || tries === 12) await confirmPayment(checkoutSessionRef.current).catch(() => false);
       const { data } = await supabase!.rpc("get_shared_project", { p_token: token });
       if (cancelled) return;
       if (data && (data as SharedProjectRow).is_paid) {
@@ -382,6 +387,24 @@ export default function ShareClientPage() {
     void pingStudio("approved");
   };
 
+  /** Demande au serveur de vérifier le paiement auprès de Stripe ; relit le projet s'il est payé. */
+  const confirmPayment = async (sessionId?: string | null): Promise<boolean> => {
+    const res = await fetch("/api/checkout/confirm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ shareToken: token, sessionId: sessionId || undefined }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!body.paid || !supabase) return false;
+    const { data } = await supabase.rpc("get_shared_project", { p_token: token });
+    if (data && (data as SharedProjectRow).is_paid) {
+      setProject(await mapSharedProject(data as SharedProjectRow));
+      setPaymentReturn("done");
+      return true;
+    }
+    return false;
+  };
+
   const handleUnlockPayment = async () => {
     if (!project) return;
     const res = await fetch("/api/checkout", {
@@ -489,6 +512,7 @@ export default function ShareClientPage() {
           mode="client"
           onAddComment={handleAddComment}
           onUnlockPayment={handleUnlockPayment}
+          onCheckPayment={isSupabaseConfigured ? () => confirmPayment(checkoutSessionRef.current) : undefined}
           onApprove={handleApprove}
           onListened={handleListened}
         />

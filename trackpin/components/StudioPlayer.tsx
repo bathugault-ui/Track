@@ -51,6 +51,8 @@ interface StudioPlayerProps {
   /** Créateur : efface la validation pour la rouvrir. */
   onReopenApproval?: () => Promise<void>;
   onUnlockPayment?: () => Promise<void>;
+  /** Client : « Déjà réglé ? » — le serveur vérifie le paiement auprès de Stripe. */
+  onCheckPayment?: () => Promise<boolean>;
   /** Créateur : régénère l'écoute protégée de toutes les versions avec un nouvel intervalle de bip. */
   onRegeneratePreview?: (intervalSec: number) => Promise<void>;
   /** Créateur : ajoute une version (V2, V3…) à partir d'un fichier WAV ou MP3. */
@@ -126,6 +128,7 @@ export default function StudioPlayer({
   onAddVersion,
   onUploadMaster,
   onUpdatePrice,
+  onCheckPayment,
   onApprove,
   onReopenApproval,
   creatorPanel,
@@ -269,6 +272,21 @@ export default function StudioPlayer({
 
   // Paiement & Téléchargement
   const [processingPay, setProcessingPay] = useState(false);
+  const [checkingPay, setCheckingPay] = useState(false);
+  const [checkPayResult, setCheckPayResult] = useState("");
+  const handleCheckPayment = async () => {
+    if (!onCheckPayment) return;
+    setCheckingPay(true);
+    setCheckPayResult("");
+    try {
+      const paid = await onCheckPayment();
+      setCheckPayResult(paid ? "Paiement retrouvé : le master est débloqué." : "Aucun paiement trouvé pour ce projet pour l’instant. Réessayez dans une minute.");
+    } catch {
+      setCheckPayResult("La vérification a échoué. Réessayez dans un instant.");
+    } finally {
+      setCheckingPay(false);
+    }
+  };
   // Modification du prix (créateur)
   const [editingPrice, setEditingPrice] = useState(false);
   const [priceDraft, setPriceDraft] = useState("");
@@ -1558,6 +1576,21 @@ export default function StudioPlayer({
           )}
           {isLocked && hasMaster && mode === "client" && project.payments_ready !== false && (
             <p className="mt-2 text-xs text-muted text-center">Paiement sécurisé par Stripe · aucun compte requis</p>
+          )}
+          {isLocked && hasMaster && mode === "client" && onCheckPayment && (
+            <div className="mt-1 text-center">
+              <button
+                type="button"
+                onClick={handleCheckPayment}
+                disabled={checkingPay}
+                className="inline-flex items-center min-h-[44px] px-3 rounded-lg text-sm font-semibold text-ink underline underline-offset-4 hover:bg-alabaster disabled:opacity-60"
+              >
+                {checkingPay ? "Vérification auprès de Stripe…" : "Déjà réglé ? Vérifier mon paiement"}
+              </button>
+              <p role="status" className="text-sm text-muted">
+                {checkPayResult}
+              </p>
+            </div>
           )}
 
           {mode === "creator" && onUploadMaster && (

@@ -276,7 +276,8 @@ export function createCheckoutSession(opts: {
       },
     ],
     customer_email: opts.customerEmail || undefined,
-    success_url: opts.successUrl,
+    // Stripe remplace {CHECKOUT_SESSION_ID} par l'identifiant du paiement : la page client peut le vérifier
+    success_url: `${opts.successUrl}${opts.successUrl.includes("?") ? "&" : "?"}session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: opts.cancelUrl,
     expires_at: Math.floor(Date.now() / 1000) + 2 * 3600,
     metadata,
@@ -289,6 +290,14 @@ export function createCheckoutSession(opts: {
     },
   });
 }
+
+/** Relit une page de paiement chez Stripe (vérification au retour du client). */
+export const retrieveCheckoutSession = (id: string) =>
+  stripe<Record<string, unknown>>("GET", `/checkout/sessions/${encodeURIComponent(id)}`);
+
+/** Dernières pages de paiement terminées (secours quand l'identifiant n'est pas connu). */
+export const listCompletedCheckoutSessions = () =>
+  stripe<{ data?: Record<string, unknown>[] }>("GET", "/checkout/sessions", { limit: 50, status: "complete" });
 
 /** Diagnostic : Connect (Accounts v2) est-il utilisable sur le compte TrackPin ? */
 export const listConnectedAccounts = () => stripeV2<{ data?: unknown[] }>("GET", "/core/accounts", { limit: 1 });

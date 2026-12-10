@@ -1,18 +1,12 @@
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
-import { appUrl, notifyClient, PROJECT_FIELDS, type NotifyProject } from "@/lib/server/notifications";
-import { notifyStudio } from "@/lib/server/studioAlerts";
+import { appUrl } from "@/lib/server/notifications";
+import { markProjectPaid, sessionPaysProject, type PaidSession } from "@/lib/server/unlock";
 import { accountSnapshot, retrieveAccount, stripeConfig, verifyStripeSignature } from "@/lib/server/stripe";
 
 export const runtime = "nodejs";
 
-interface CheckoutSession {
-  id?: string;
-  payment_status?: string;
-  amount_total?: number;
-  currency?: string;
-  metadata?: { project_id?: string; share_token?: string };
-}
+type CheckoutSession = PaidSession;
 
 /**
  * Webhook Stripe (signé). Deux sources possibles, chacune avec son secret :
@@ -85,42 +79,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ received: true, ignored: true });
   }
 
-  // Le montant payé doit couvrir le prix du master, dans la bonne devise.
-  const paidCents = Number(session.amount_total ?? 0);
-  const sameCurrency = (session.currency || "").toLowerCase() === (project.currency || "eur").toLowerCase();
-  if (!sameCurrency || paidCents < project.price_cents) {
+  // Le paiement doit correspondre exactement au projet : lien, montant, devise.
+  if (!sessionPaysProject(session, { ...project, share_token: shareToken })) {
     return NextResponse.json({ received: true, ignored: true, reason: "montant insuffisant" });
   }
 
   if (!project.is_paid) {
-    const orderId = String(session.id || event.id || "stripe");
-    const { data: updated } = await admin
-      .from("projects")
-      .update({ is_paid: true, payment_reference: orderId })
-      .eq("id", project.id)
-      .eq("is_paid", false)
-      .select(PROJECT_FIELDS)
-      .maybeSingle();
-
-    // Le client reçoit son lien de téléchargement par e-mail (une seule fois par commande).
-    // Un échec d'e-mail ne doit jamais faire échouer le webhook : le paiement est déjà enregistré.
-    if (updated) {
-      const u = updated as NotifyProject;
-      try {
-        await notifyClient(admin, u, "paid", `order-${orderId}`, { baseUrl: appUrl(req) });
-      } catch {
-        /* journalisé dans client_notifications quand c'est possible */
-      }
-      // Le studio est prévenu aussi (s'il a gardé l'alerte « Paiement reçu »)
-      try {
-        const amountLabel = new Intl.NumberFormat("fr-FR", { style: "currency", currency: (u.currency || "eur").toUpperCase() }).format(
-          u.price_cents / 100
-        );
-        await notifyStudio(admin, u, "paid", `order-${orderId}`, { baseUrl: appUrl(req), clientName: "Votre client", amountLabel });
-      } catch {
-        /* journalisé dans studio_notifications quand c'est possible */
-      }
-    }
+    await markProjectPaid(admin, project.id, String(session.id || event.id || "stripe"), appUrl(req));
   }
 
   return NextResponse.json({ received: true });
