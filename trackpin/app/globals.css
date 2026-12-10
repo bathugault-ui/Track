@@ -7,8 +7,49 @@
   --text-ink: #18181B;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 88px;
+}
+
 body {
   background-color: var(--bg-canvas);
   color: var(--text-ink);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+/* Focus clavier toujours visible, sans gêner le toucher */
+:focus-visible {
+  outline: 3px solid #D63A0E;
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+/* Champs : 16 px minimum pour éviter le zoom automatique sur iPhone */
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+
+@media (min-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 15px;
+  }
+}
+
+/* Respect du réglage « Réduire les animations » du téléphone */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

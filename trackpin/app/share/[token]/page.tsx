@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { Disc3 } from "lucide-react";
+import { Disc3, UserX } from "lucide-react";
 import StudioPlayer from "@/components/StudioPlayer";
 import { ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
@@ -152,30 +152,44 @@ export default function ShareClientPage() {
 
   if (loading || !project) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-xs font-mono text-muted">
-        Chargement de la session audio...
+      <div className="min-h-screen grid place-items-center px-6" role="status">
+        <div className="text-center">
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-vermilion text-white grid place-items-center animate-pulse" aria-hidden="true">
+            <Disc3 className="w-6 h-6" />
+          </div>
+          <p className="mt-3 text-base text-muted">Chargement de votre écoute…</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen flex flex-col">
+      <a
+        href="#contenu"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-3 focus:rounded-xl focus:bg-ink focus:text-white"
+      >
+        Aller au contenu
+      </a>
       <header className="bg-white border-b border-stone">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-vermilion text-white flex items-center justify-center">
-              <Disc3 className="w-4 h-4" />
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-vermilion text-white grid place-items-center" aria-hidden="true">
+              <Disc3 className="w-5 h-5" />
             </div>
-            <span className="font-bold text-sm text-ink">TrackPin</span>
-            <span className="text-xs text-muted">· Espace Écoute & Validation</span>
+            <div className="leading-tight">
+              <span className="block font-bold text-lg text-ink">TrackPin</span>
+              <span className="block text-xs text-muted">Espace d’écoute et de validation</span>
+            </div>
           </div>
-          <span className="text-[11px] font-mono text-muted">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-alabaster border border-stone text-sm text-ink">
+            <UserX className="w-4 h-4 text-muted" aria-hidden="true" />
             Aucun compte requis
           </span>
         </div>
       </header>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8">
+      <main id="contenu" className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
         <StudioPlayer
           project={project}
           mode="client"
