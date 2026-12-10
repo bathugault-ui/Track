@@ -205,6 +205,7 @@ export default function StudioPlayer({
   // Formulaire commentaire
   const [draftTime, setDraftTime] = useState<number | null>(null);
   const [authorName, setAuthorName] = useState(mode === "creator" ? "Ingé Son" : "");
+  const [nameEditing, setNameEditing] = useState(false);
   const [category, setCategory] = useState<CommentCategory>("mix");
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -712,14 +713,16 @@ export default function StudioPlayer({
   // Parcours client en 3 étapes (la 3e seulement si le coffret est payant)
   const clientSteps = [
     { done: hasListened, title: "Écoutez", text: "Lancez la lecture, changez de version pour comparer." },
-    { done: clientNoteSent, title: "Notez un moment", text: "Touchez la forme d’onde à l’endroit voulu, puis écrivez votre retour." },
+    { done: clientNoteSent, title: "Notez", text: "Touchez la forme d’onde à l’endroit voulu, puis écrivez votre retour." },
     ...(onApprove || isApproved
       ? [{ done: isApproved && !newerSinceApproval, title: "Validez", text: "Quand tout vous convient, validez la version finale." }]
       : []),
     ...(project.price_cents > 0
-      ? [{ done: !isLocked, title: "Réglez et téléchargez", text: "Le fichier final sans bip se débloque dès le paiement." }]
+      ? [{ done: !isLocked, title: "Réglez", text: "Le fichier final sans bip se débloque dès le paiement." }]
       : []),
   ];
+
+  const nextStepIndex = clientSteps.findIndex((st) => !st.done);
 
   const segBtn = (active: boolean) =>
     `min-h-[44px] px-4 rounded-lg text-sm font-semibold transition ${
@@ -727,45 +730,34 @@ export default function StudioPlayer({
     }`;
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-5">
       {/* crossOrigin requis pour que les filtres Web Audio fonctionnent avec les fichiers Supabase */}
       <audio ref={audioRef} src={effectiveAudioUrl} preload="metadata" crossOrigin="anonymous" />
       <p className="sr-only" aria-live="polite">{announce}</p>
 
-      {/* Guide client */}
+      {/* Guide client : une seule ligne d'étapes */}
       {mode === "client" && (
-        <ol className="grid gap-3 sm:grid-cols-3" aria-label="Comment ça marche">
-          {clientSteps.map((step, i) => (
-            <li
-              key={step.title}
-              className={`flex gap-3 p-4 rounded-2xl border ${step.done ? "bg-emerald-50 border-emerald-200" : "bg-white border-stone"}`}
-            >
-              <span
-                className={`w-8 h-8 shrink-0 rounded-full grid place-items-center text-sm font-bold ${
-                  step.done ? "bg-emeraldDeep text-white" : "bg-alabaster border border-stone text-ink"
-                }`}
-                aria-hidden="true"
-              >
-                {step.done ? <Check className="w-4 h-4" /> : i + 1}
-              </span>
-              <span>
-                <span className="block text-sm font-semibold text-ink">
+        <div>
+          <ol className="flex items-center gap-1.5" aria-label="Comment ça marche">
+            {clientSteps.map((step, i) => (
+              <li key={step.title} className="flex-1 min-w-0">
+                <span className={`block h-1 rounded-full ${step.done ? "bg-emerald-500" : i === nextStepIndex ? "bg-brandStrong" : "bg-stone"}`} aria-hidden="true" />
+                <span className={`mt-1.5 block text-xs font-semibold truncate ${step.done || i === nextStepIndex ? "text-ink" : "text-muted"}`}>
                   {step.title}
                   {step.done && <span className="sr-only"> (fait)</span>}
+                  {i === nextStepIndex && <span className="sr-only"> (étape en cours)</span>}
                 </span>
-                <span className="block text-sm text-muted leading-snug">{step.text}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
+              </li>
+            ))}
+          </ol>
+          {nextStepIndex >= 0 && <p className="mt-2 text-sm text-muted">{clientSteps[nextStepIndex].text}</p>}
+        </div>
       )}
 
       {/* Nouvelle version (client) : la plus récente, ajoutée il y a moins de 7 jours */}
       {mode === "client" && newestVersion && (
-        <div className="flex flex-wrap items-center gap-3 p-4 rounded-2xl bg-white border border-stone shadow-card">
-          <span className="w-10 h-10 shrink-0 rounded-xl bg-orange-50 border border-orange-200 grid place-items-center" aria-hidden="true">
-            <Sparkles className="w-5 h-5 text-brandStrong" />
-          </span>
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-2xl bg-white border border-stone">
+          <Sparkles className="w-5 h-5 shrink-0 text-brandStrong" aria-hidden="true" />
           <p className="flex-1 min-w-[12rem] text-sm text-ink">
             <span className="block font-semibold">Nouvelle version disponible : {newestVersion.label}</span>
             <span className="text-muted">Ajoutée le {formatDay(newestVersion.created_at)}.</span>
@@ -774,7 +766,7 @@ export default function StudioPlayer({
             <button
               type="button"
               onClick={() => handleSwitchVersion(project.versions.length - 1)}
-              className="min-h-[44px] px-4 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black"
+              className="min-h-[44px] px-3 rounded-xl border border-stone text-sm font-semibold text-ink hover:border-stoneStrong"
             >
               Écouter cette version
             </button>
@@ -783,54 +775,55 @@ export default function StudioPlayer({
       )}
 
       {/* Lecteur */}
-      <section aria-labelledby="track-title" className="bg-white border border-stone rounded-3xl p-4 sm:p-7 shadow-card">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-mono bg-alabaster border border-stone text-ink">
-            {project.bpm} BPM
-          </span>
-          {shouldWatermark && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium bg-orange-50 text-vermilionInk border border-orange-200">
-              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-              Écoute protégée · bip toutes les {project.watermark_interval_sec} s
-            </span>
-          )}
-          {!isLocked && project.price_cents > 0 && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
-              <Unlock className="w-4 h-4" aria-hidden="true" /> Master débloqué
-            </span>
-          )}
-        </div>
-        <h1 id="track-title" className="mt-3 text-2xl sm:text-[32px] leading-tight font-bold tracking-tight text-ink text-balance">
+      <section aria-labelledby="track-title" className="bg-white border border-stone rounded-2xl p-4 sm:p-6">
+        <h1 id="track-title" className="text-xl sm:text-[28px] leading-tight font-bold tracking-tight text-ink text-balance">
           {project.title}
         </h1>
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+          <span className="font-mono">{project.bpm} BPM</span>
+          {shouldWatermark && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" /> Écoute protégée
+              </span>
+            </>
+          )}
+          {!isLocked && project.price_cents > 0 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 text-emerald-800 font-medium">
+                <Unlock className="w-4 h-4" aria-hidden="true" /> Master débloqué
+              </span>
+            </>
+          )}
+        </p>
 
         {(project.versions.length > 1 || (mode === "creator" && onAddVersion)) && (
-          <div className="mt-4">
-            <span id="versions-label" className="block text-sm font-semibold text-ink mb-1.5">Version</span>
-            <div className="flex flex-wrap items-center gap-2">
-              <div role="group" aria-labelledby="versions-label" className="flex max-w-full overflow-x-auto bg-alabaster p-1 rounded-xl border border-stone w-fit">
-                {project.versions.map((ver, idx) => (
-                  <button
-                    key={ver.id || ver.label}
-                    type="button"
-                    aria-pressed={idx === activeVersionIndex}
-                    onClick={() => handleSwitchVersion(idx)}
-                    className={`${segBtn(idx === activeVersionIndex)} whitespace-nowrap`}
-                  >
-                    {ver.label}
-                  </button>
-                ))}
-              </div>
-              {mode === "creator" && onAddVersion && (
-                <button
-                  type="button"
-                  onClick={openVersionDialog}
-                  className="inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl border border-dashed border-stoneStrong text-sm font-semibold text-ink hover:bg-alabaster transition"
-                >
-                  <Plus className="w-4 h-4" aria-hidden="true" /> Ajouter une version
-                </button>
-              )}
-            </div>
+          <div role="group" aria-label="Version" className="mt-4 flex max-w-full overflow-x-auto gap-1 -mx-1 px-1">
+            {project.versions.map((ver, idx) => (
+              <button
+                key={ver.id || ver.label}
+                type="button"
+                aria-pressed={idx === activeVersionIndex}
+                onClick={() => handleSwitchVersion(idx)}
+                className={`shrink-0 min-h-[40px] px-3.5 rounded-full text-sm font-semibold whitespace-nowrap border transition ${
+                  idx === activeVersionIndex ? "bg-ink text-white border-ink" : "bg-white text-ink border-stone hover:border-stoneStrong"
+                }`}
+              >
+                {ver.label}
+              </button>
+            ))}
+            {mode === "creator" && onAddVersion && (
+              <button
+                type="button"
+                onClick={openVersionDialog}
+                aria-label="Ajouter une version"
+                className="shrink-0 inline-flex items-center justify-center min-h-[40px] min-w-[44px] px-3 rounded-full border border-dashed border-stoneStrong text-ink hover:bg-alabaster transition"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
         )}
 
@@ -841,9 +834,9 @@ export default function StudioPlayer({
             onClick={togglePlay}
             disabled={!effectiveAudioUrl}
             aria-label={isPlaying ? "Mettre en pause" : "Lancer la lecture"}
-            className="w-16 h-16 rounded-2xl bg-brandStrong text-white grid place-items-center hover:bg-brandStrong/90 active:scale-95 disabled:opacity-40 transition shrink-0 shadow-card"
+            className="w-14 h-14 rounded-full bg-brandStrong text-white grid place-items-center hover:bg-brandStrong/90 active:scale-95 disabled:opacity-40 transition shrink-0"
           >
-            {isPlaying ? <Pause className="w-7 h-7" /> : <Play className="w-7 h-7 ml-1" />}
+            {isPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6 ml-0.5" />}
           </button>
           <div className="min-w-0">
             <p className="font-mono text-xl sm:text-2xl font-semibold text-ink tabular-nums">
@@ -852,7 +845,7 @@ export default function StudioPlayer({
             </p>
             <p className={`text-sm ${audioUnavailableMessage ? "text-vermilionInk font-medium" : "text-muted"}`}>
               {audioUnavailableMessage ||
-                (mode === "client" ? "Touchez la forme d’onde pour noter un moment précis." : "Cliquez sur la forme d’onde pour épingler une note.")}
+                "Touchez l’onde pour noter un moment."}
             </p>
           </div>
         </div>
@@ -868,7 +861,7 @@ export default function StudioPlayer({
           aria-valuetext={`${formatTimecode(currentTime)} sur ${formatTimecode(duration)}`}
           onClick={handleWaveformClick}
           onKeyDown={handleWaveformKey}
-          className="relative mt-4 h-28 sm:h-36 w-full bg-alabaster rounded-2xl border border-stone cursor-pointer overflow-hidden touch-manipulation"
+          className="relative mt-4 h-24 sm:h-32 w-full bg-alabaster rounded-xl cursor-pointer overflow-hidden touch-manipulation"
         >
           <canvas ref={canvasRef} className="w-full h-full block" aria-hidden="true" />
           {/* Repères visuels des notes (la liste des notes reste la version accessible) */}
@@ -887,32 +880,20 @@ export default function StudioPlayer({
         </div>
 
         {/* Outils studio repliables */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-expanded={toolsOpen}
-            aria-controls="studio-tools"
-            onClick={() => setToolsOpen(!toolsOpen)}
-            className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-alabaster border border-stone text-sm font-semibold text-ink hover:border-stoneStrong transition"
-          >
-            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-            Outils d’écoute
-            <ChevronDown className={`w-4 h-4 transition-transform ${toolsOpen ? "rotate-180" : ""}`} aria-hidden="true" />
-          </button>
-          {mode === "creator" && (
-            <button
-              type="button"
-              onClick={() => downloadMidiMarkers(project.title, project.bpm, project.comments)}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-white border border-stone text-sm font-semibold text-ink hover:border-stoneStrong transition"
-            >
-              <Download className="w-4 h-4" aria-hidden="true" />
-              Exporter les notes (.MID)
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          aria-expanded={toolsOpen}
+          aria-controls="studio-tools"
+          onClick={() => setToolsOpen(!toolsOpen)}
+          className="mt-2 -ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-muted hover:text-ink transition"
+        >
+          <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+          Outils d’écoute
+          <ChevronDown className={`w-4 h-4 transition-transform ${toolsOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
 
         {toolsOpen && (
-          <div id="studio-tools" className="mt-3 p-3 sm:p-4 rounded-2xl bg-alabaster border border-stone grid gap-3 sm:grid-cols-2">
+          <div id="studio-tools" className="mt-1 p-3 sm:p-4 rounded-xl bg-alabaster grid gap-3 sm:grid-cols-2">
             <Switch
               checked={lufsMatch}
               onChange={setLufsMatch}
@@ -969,116 +950,138 @@ export default function StudioPlayer({
                 </div>
               )}
             </div>
-          </div>
-        )}
-      </section>
-
-      {/* Ajouter une note */}
-      <section aria-labelledby="note-form-title" className="bg-white border border-stone rounded-3xl p-4 sm:p-7 shadow-card">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="note-form-title" className="flex items-center gap-2 text-lg font-bold text-ink">
-            <MessageSquarePlus className="w-5 h-5 text-brandStrong" aria-hidden="true" />
-            Ajouter une note
-          </h2>
-          <div className="flex items-center gap-2">
-            <span className="px-3 py-1.5 rounded-xl bg-orange-50 border border-orange-200 font-mono text-sm font-semibold text-vermilionInk tabular-nums">
-              à {formatTimecode(noteTime)}
-            </span>
-            {draftTime !== null && (
+            {mode === "creator" && (
               <button
                 type="button"
-                onClick={() => setDraftTime(null)}
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-sm font-medium text-muted hover:text-ink"
+                onClick={() => downloadMidiMarkers(project.title, project.bpm, project.comments)}
+                className="sm:col-span-2 justify-self-start inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-white border border-stone text-sm font-semibold text-ink hover:border-stoneStrong transition"
               >
-                <Crosshair className="w-4 h-4" aria-hidden="true" /> Suivre la lecture
+                <Download className="w-4 h-4" aria-hidden="true" />
+                Exporter les notes (.MID)
               </button>
             )}
           </div>
+        )}
+
+      {/* Ajouter une note (dans la même carte que le lecteur) */}
+      <div role="region" aria-labelledby="note-form-title" className="mt-4 pt-4 border-t border-stone">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="note-form-title" className="text-base font-bold text-ink">
+            Note à <span className="font-mono text-brandStrong tabular-nums">{formatTimecode(noteTime)}</span>
+          </h2>
+          {draftTime !== null && (
+            <button
+              type="button"
+              onClick={() => setDraftTime(null)}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-medium text-muted hover:text-ink"
+            >
+              <Crosshair className="w-4 h-4" aria-hidden="true" /> Suivre la lecture
+            </button>
+          )}
         </div>
 
-        <form onSubmit={handleCreateComment} className="mt-4 grid gap-4">
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <div>
-              <label htmlFor="note-author" className="block text-sm font-semibold text-ink mb-1.5">
-                Votre nom
-              </label>
-              <input
-                id="note-author"
-                type="text"
-                autoComplete="name"
-                placeholder="Ex : Lucas"
-                value={authorName}
-                onChange={(e) => setAuthorName(e.target.value)}
-                className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong text-ink placeholder:text-muted"
-              />
-            </div>
-            <fieldset>
-              <legend className="block text-sm font-semibold text-ink mb-1.5">Sujet</legend>
-              <div className="flex flex-wrap gap-2">
-                {(Object.keys(CATEGORY_META) as CommentCategory[]).map((cat) => (
-                  <label
-                    key={cat}
-                    className={`inline-flex items-center gap-2 min-h-[48px] px-4 rounded-xl border text-sm font-semibold cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
-                      category === cat ? "bg-ink text-white border-ink" : "bg-white text-ink border-stone hover:border-stoneStrong"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="note-category"
-                      value={cat}
-                      checked={category === cat}
-                      onChange={() => setCategory(cat)}
-                      className="sr-only"
-                    />
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: CATEGORY_META[cat].color }} aria-hidden="true" />
-                    {CATEGORY_META[cat].label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          </div>
+        <form onSubmit={handleCreateComment} className="mt-3 grid gap-3">
           <div>
-            <label htmlFor="note-content" className="block text-sm font-semibold text-ink mb-1.5">
+            <label htmlFor="note-content" className="sr-only">
               Votre retour
             </label>
             <textarea
               id="note-content"
-              rows={3}
-              placeholder="Ex : remonter la voix de 1,5 dB sur le refrain"
+              rows={2}
+              placeholder="Votre retour, ex : remonter la voix sur le refrain"
               value={content}
               onChange={(e) => setContent(e.target.value)}
               className="w-full px-3.5 py-3 rounded-xl bg-white border border-stoneStrong text-ink placeholder:text-muted resize-y"
             />
           </div>
-          <button
-            type="submit"
-            disabled={submitting || !content.trim()}
-            className="inline-flex items-center justify-center gap-2 min-h-[52px] px-6 rounded-xl bg-ink text-white text-base font-semibold hover:bg-black disabled:opacity-40 transition sm:w-fit"
-          >
-            {submitting ? "Envoi…" : `Épingler la note à ${formatTimecode(noteTime)}`}
-          </button>
+          <fieldset>
+            <legend className="sr-only">Sujet</legend>
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(CATEGORY_META) as CommentCategory[]).map((cat) => (
+                <label
+                  key={cat}
+                  className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full border text-sm font-semibold cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
+                    category === cat ? "bg-ink text-white border-ink" : "bg-white text-ink border-stone hover:border-stoneStrong"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="note-category"
+                    value={cat}
+                    checked={category === cat}
+                    onChange={() => setCategory(cat)}
+                    className="sr-only"
+                  />
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: CATEGORY_META[cat].color }} aria-hidden="true" />
+                  {CATEGORY_META[cat].label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="flex flex-wrap items-end gap-2">
+            {nameEditing || !authorName.trim() ? (
+              <div className="flex-1 min-w-[10rem]">
+                <label htmlFor="note-author" className="block text-xs font-semibold text-muted mb-1">
+                  Votre nom
+                </label>
+                <input
+                  id="note-author"
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Ex : Lucas"
+                  value={authorName}
+                  onChange={(e) => setAuthorName(e.target.value)}
+                  onBlur={() => authorName.trim() && setNameEditing(false)}
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-stoneStrong text-ink placeholder:text-muted"
+                />
+              </div>
+            ) : (
+              <p className="flex-1 min-w-[10rem] text-sm text-muted">
+                Signé <span className="font-semibold text-ink">{authorName}</span>{" "}
+                <button type="button" onClick={() => setNameEditing(true)} className="min-h-[44px] px-1 font-semibold text-ink underline underline-offset-2">
+                  modifier<span className="sr-only"> le nom</span>
+                </button>
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={submitting || !content.trim()}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black disabled:opacity-40 transition"
+            >
+              {submitting ? "Envoi…" : "Épingler la note"}
+            </button>
+          </div>
           {noteError && (
             <p role="alert" className="text-sm text-vermilionInk">
               {noteError}
             </p>
           )}
         </form>
+      </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
         {/* Notes */}
-        <section aria-labelledby="notes-title" className="lg:col-span-2 bg-white border border-stone rounded-3xl p-4 sm:p-7 shadow-card">
+        <section aria-labelledby="notes-title" className="lg:col-span-2 h-fit bg-white border border-stone rounded-2xl p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="notes-title" className="text-lg font-bold text-ink">Notes</h2>
-            <div role="group" aria-label="Filtrer les notes" className="flex bg-alabaster p-1 rounded-xl border border-stone">
+            <h2 id="notes-title" className="text-base font-bold text-ink">Notes</h2>
+            <div role="group" aria-label="Filtrer les notes" className="flex gap-1">
               {(
                 [
-                  ["open", `À traiter (${openCount})`],
-                  ["resolved", `Corrigées (${resolvedCount})`],
+                  ["open", `À traiter ${openCount}`],
+                  ["resolved", `Corrigées ${resolvedCount}`],
                   ["all", "Toutes"],
                 ] as const
               ).map(([id, label]) => (
-                <button key={id} type="button" aria-pressed={commentFilter === id} onClick={() => setCommentFilter(id)} className={segBtn(commentFilter === id)}>
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={commentFilter === id}
+                  onClick={() => setCommentFilter(id)}
+                  className={`min-h-[40px] px-3 rounded-full text-sm font-semibold whitespace-nowrap transition ${
+                    commentFilter === id ? "bg-ink text-white" : "text-muted hover:text-ink hover:bg-alabaster"
+                  }`}
+                >
                   {label}
                 </button>
               ))}
@@ -1086,8 +1089,8 @@ export default function StudioPlayer({
           </div>
 
           {visibleComments.length === 0 ? (
-            <div className="mt-4 py-10 px-4 text-center bg-alabaster rounded-2xl border border-dashed border-stoneStrong/60">
-              <Headphones className="w-8 h-8 mx-auto text-muted" aria-hidden="true" />
+            <div className="mt-4 py-8 px-4 text-center">
+              <Headphones className="w-7 h-7 mx-auto text-muted" aria-hidden="true" />
               <p className="mt-2 text-base font-semibold text-ink">
                 {project.comments.length === 0 ? "Aucune note pour le moment" : commentFilter === "open" ? "Tout est traité" : "Aucune note ici"}
               </p>
@@ -1096,7 +1099,7 @@ export default function StudioPlayer({
               </p>
             </div>
           ) : (
-            <ul className="mt-4 space-y-3">
+            <ul className="mt-2 divide-y divide-stone">
               {visibleComments.map((item) => {
                 const meta = CATEGORY_META[item.category] || CATEGORY_META.mix;
                 const replies = repliesByParent[item.id] || [];
@@ -1105,29 +1108,31 @@ export default function StudioPlayer({
                 return (
                   <li
                     key={item.id}
-                    className={`p-4 rounded-2xl border transition ${item.resolved ? "bg-alabaster border-stone" : "bg-white border-stone hover:border-stoneStrong"}`}
+                    className="py-4"
                   >
                     <div className="flex items-start gap-3">
                       <button
                         type="button"
                         onClick={() => listenAt(item.version_label, item.timestamp_sec)}
                         aria-label={`Écouter ${item.version_label} à ${formatTimecode(item.timestamp_sec)}`}
-                        className="min-h-[44px] px-3 rounded-xl bg-alabaster border border-stone font-mono text-sm font-semibold text-ink hover:border-brandStrong hover:text-brandStrong transition shrink-0 tabular-nums"
+                        className="min-h-[44px] px-2.5 rounded-lg bg-alabaster font-mono text-sm font-semibold text-ink hover:text-brandStrong transition shrink-0 tabular-nums"
                       >
                         {formatTimecode(item.timestamp_sec)}
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="text-sm font-semibold text-ink">{item.author_name}</span>
-                          <span className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${meta.badge}`}>{meta.label}</span>
-                          <span className="text-xs font-mono text-muted">{item.version_label}</span>
+                          <span className="inline-flex items-center gap-1 text-xs text-muted">
+                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.color }} aria-hidden="true" />
+                            {meta.label} · {item.version_label}
+                          </span>
                         </div>
                         <p className={`mt-1 text-[15px] leading-relaxed break-words ${item.resolved ? "text-muted" : "text-ink"}`}>
                           {item.content}
                         </p>
                         {item.resolved && (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800">
                               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                               {item.fixed_in_version ? `Corrigé en ${item.fixed_in_version}` : "Corrigée"}
                             </span>
@@ -1135,7 +1140,7 @@ export default function StudioPlayer({
                               <button
                                 type="button"
                                 onClick={() => listenAt(item.fixed_in_version!, item.timestamp_sec)}
-                                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-emerald-300 bg-white text-sm font-semibold text-emerald-900 hover:bg-emerald-50"
+                                className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-emerald-900 underline underline-offset-2 hover:bg-emerald-50"
                               >
                                 <Play className="w-4 h-4" aria-hidden="true" />
                                 Écouter la correction
@@ -1151,7 +1156,7 @@ export default function StudioPlayer({
                     </div>
 
                     {replies.length > 0 && (
-                      <ul aria-label={`Réponses à ${item.author_name}`} className="mt-3 ml-3 sm:ml-14 pl-3 border-l-2 border-stone space-y-3">
+                      <ul aria-label={`Réponses à ${item.author_name}`} className="mt-3 ml-2 sm:ml-[4.5rem] pl-3 border-l-2 border-stone space-y-3">
                         {replies.map((r) => (
                           <li key={r.id}>
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -1168,12 +1173,12 @@ export default function StudioPlayer({
                       </ul>
                     )}
 
-                    <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-2 sm:pl-[4.5rem]">
                       <button
                         type="button"
                         aria-expanded={replyOpenId === item.id}
                         onClick={() => openReply(item.id)}
-                        className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-stone bg-white text-sm font-semibold text-ink hover:border-stoneStrong"
+                        className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-muted hover:text-ink"
                       >
                         <Reply className="w-4 h-4" aria-hidden="true" /> Répondre
                         {replies.length > 0 && <span className="text-muted font-normal">({replies.length})</span>}
@@ -1186,12 +1191,12 @@ export default function StudioPlayer({
                               onToggleResolve(item.id, false, null);
                               setAnnounce("Note rouverte.");
                             }}
-                            className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-semibold border bg-white border-stone text-ink hover:border-stoneStrong"
+                            className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-muted hover:text-ink"
                           >
                             <RotateCcw className="w-4 h-4" aria-hidden="true" /> Rouvrir
                           </button>
                         ) : (
-                          <div className="flex items-stretch gap-2 w-full sm:w-auto">
+                          <div className="ml-auto flex items-stretch gap-1.5">
                             <label className="sr-only" htmlFor={`fix-${item.id}`}>
                               Corrigée dans la version
                             </label>
@@ -1199,7 +1204,7 @@ export default function StudioPlayer({
                               id={`fix-${item.id}`}
                               value={fixValue}
                               onChange={(e) => setFixChoice((f) => ({ ...f, [item.id]: e.target.value }))}
-                              className="min-h-[44px] flex-1 sm:flex-none sm:max-w-[11rem] px-3 rounded-xl bg-white border border-stoneStrong text-sm text-ink"
+                              className="min-h-[44px] max-w-[9.5rem] px-2 rounded-xl bg-alabaster border border-transparent text-sm text-ink"
                             >
                               {project.versions.map((v) => (
                                 <option key={v.id || v.label} value={v.label}>
@@ -1214,7 +1219,7 @@ export default function StudioPlayer({
                                 onToggleResolve(item.id, true, fixValue || null);
                                 setAnnounce(fixValue ? `Note corrigée en ${fixValue}.` : "Note marquée comme corrigée.");
                               }}
-                              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-semibold border bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-sm font-semibold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
                             >
                               <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Corrigée
                             </button>
@@ -1278,15 +1283,15 @@ export default function StudioPlayer({
           )}
         </section>
 
-        <div className="space-y-5 sm:space-y-6">
+        <div className="h-fit bg-white border border-stone rounded-2xl divide-y divide-stone overflow-hidden">
         {/* Validation du mix */}
         <section
           aria-labelledby="approval-title"
-          className={`rounded-3xl p-4 sm:p-7 border shadow-card ${isApproved && !newerSinceApproval ? "bg-emerald-50 border-emerald-200" : "bg-white border-stone"}`}
+          className={`p-4 sm:p-6 ${isApproved && !newerSinceApproval ? "bg-emerald-50" : ""}`}
         >
-          <h2 id="approval-title" className="flex items-center gap-2 text-lg font-bold text-ink">
-            <BadgeCheck className={`w-5 h-5 ${isApproved ? "text-emeraldDeep" : "text-brandStrong"}`} aria-hidden="true" />
-            Validation du mix
+          <h2 id="approval-title" className="flex items-center gap-2 text-base font-bold text-ink">
+            <BadgeCheck className={`w-5 h-5 ${isApproved ? "text-emeraldDeep" : "text-muted"}`} aria-hidden="true" />
+            Validation
           </h2>
 
           {isApproved && (
@@ -1308,9 +1313,7 @@ export default function StudioPlayer({
           {mode === "creator" && (
             <>
               {!isApproved && (
-                <p className="mt-2 text-sm text-muted leading-relaxed">
-                  En attente du client. Il verra un bouton « Valider ce mix » sur son lien, avec la version en écoute.
-                </p>
+                <p className="mt-1 text-sm text-muted">En attente du client.</p>
               )}
               {isApproved && onReopenApproval && (
                 <button
@@ -1319,7 +1322,7 @@ export default function StudioPlayer({
                     await onReopenApproval();
                     setAnnounce("Validation rouverte.");
                   }}
-                  className="mt-4 inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-stone bg-white text-sm font-semibold text-ink hover:border-stoneStrong"
+                  className="mt-2 -ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-muted hover:text-ink"
                 >
                   <RotateCcw className="w-4 h-4" aria-hidden="true" /> Rouvrir la validation
                 </button>
@@ -1330,17 +1333,15 @@ export default function StudioPlayer({
           {mode === "client" && onApprove && (!isApproved || newerSinceApproval) && (
             <form onSubmit={handleApprove} className="mt-3 grid gap-3">
               {!isApproved && (
-                <p className="text-sm text-muted leading-relaxed">
-                  Quand le mix vous convient, validez-le : le studio saura que c’est la version finale.
-                </p>
+                <p className="text-sm text-muted">Le mix vous convient ? Validez-le.</p>
               )}
               {openCount > 0 && (
-                <p className="text-sm text-ink bg-alabaster border border-stone rounded-xl px-3 py-2">
-                  {openCount} note{openCount > 1 ? "s" : ""} encore à traiter. Vous pouvez valider quand même.
+                <p className="text-sm text-muted">
+                  {openCount} note{openCount > 1 ? "s" : ""} encore à traiter, vous pouvez valider quand même.
                 </p>
               )}
               <div>
-                <label htmlFor="approve-name" className="block text-sm font-semibold text-ink mb-1.5">
+                <label htmlFor="approve-name" className="block text-xs font-semibold text-muted mb-1">
                   Votre nom
                 </label>
                 <input
@@ -1349,10 +1350,10 @@ export default function StudioPlayer({
                   autoComplete="name"
                   value={authorName}
                   onChange={(e) => setAuthorName(e.target.value)}
-                  className="w-full min-h-[48px] px-3.5 rounded-xl bg-white border border-stoneStrong text-ink"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-white border border-stoneStrong text-ink"
                 />
               </div>
-              <label className="flex items-start gap-3 p-3 rounded-xl border border-stone bg-alabaster cursor-pointer">
+              <label className="flex items-start gap-3 py-1 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={approveConfirm}
@@ -1371,7 +1372,7 @@ export default function StudioPlayer({
               <button
                 type="submit"
                 disabled={!approveConfirm || approving || !authorName.trim()}
-                className="inline-flex items-center justify-center gap-2 min-h-[52px] px-5 rounded-xl bg-emerald-700 text-white text-base font-bold hover:bg-emerald-800 disabled:opacity-40"
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-800 disabled:opacity-40"
               >
                 <BadgeCheck className="w-5 h-5" aria-hidden="true" />
                 {approving ? "Validation…" : `Valider ${currentVersion?.label ?? "ce mix"}`}
@@ -1381,41 +1382,29 @@ export default function StudioPlayer({
         </section>
 
         {/* Coffret de livraison */}
-        <section
-          aria-labelledby="delivery-title"
-          className={`rounded-3xl p-4 sm:p-7 border shadow-card ${isLocked ? "bg-white border-stone" : "bg-emerald-50 border-emerald-200"}`}
-        >
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold border ${
-              isLocked ? "bg-orange-50 text-vermilionInk border-orange-200" : "bg-white text-emerald-800 border-emerald-200"
-            }`}
-          >
-            {isLocked ? <Lock className="w-4 h-4" aria-hidden="true" /> : <Unlock className="w-4 h-4" aria-hidden="true" />}
-            {isLocked ? "Master verrouillé" : "Master débloqué"}
-          </span>
-          <h2 id="delivery-title" className="mt-3 text-lg font-bold text-ink">Livraison du master</h2>
-          <p className="mt-1 text-sm text-muted leading-relaxed">
-            {isLocked
-              ? "L’écoute et les notes sont gratuites. Le fichier final sans bip se télécharge dès le règlement."
-              : "Règlement confirmé : le bip est retiré et le master est prêt à télécharger."}
-          </p>
-
-          <p className="mt-5 text-sm text-muted">Montant</p>
-          <p className="font-mono text-3xl font-bold text-ink tabular-nums">
-            {project.price_cents === 0 ? "Gratuit" : formatPrice(project.price_cents)}
-          </p>
-
-          {isLocked && !hasMaster ? (
-            <div className="mt-5 p-4 rounded-2xl bg-alabaster border border-stone">
-              <p className="text-sm font-semibold text-ink">Master final en préparation</p>
-              <p className="mt-0.5 text-sm text-muted">Le paiement s’ouvrira dès que le fichier final sera déposé.</p>
+        <section aria-labelledby="delivery-title" className={`p-4 sm:p-6 ${isLocked ? "" : "bg-emerald-50"}`}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 id="delivery-title" className="flex items-center gap-2 text-base font-bold text-ink">
+                {isLocked ? <Lock className="w-5 h-5 text-muted" aria-hidden="true" /> : <Unlock className="w-5 h-5 text-emeraldDeep" aria-hidden="true" />}
+                Master
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                {isLocked ? (hasMaster ? "Sans bip, débloqué au règlement." : "En préparation par le studio.") : "Prêt à télécharger, sans bip."}
+              </p>
             </div>
-          ) : isLocked ? (
+            <p className="shrink-0 font-mono text-2xl font-bold text-ink tabular-nums">
+              <span className="sr-only">Montant : </span>
+              {project.price_cents === 0 ? "Gratuit" : formatPrice(project.price_cents)}
+            </p>
+          </div>
+
+          {isLocked && !hasMaster ? null : isLocked ? (
             <button
               type="button"
               onClick={handlePayNow}
               disabled={processingPay}
-              className="mt-5 w-full min-h-[56px] px-4 rounded-2xl bg-brandStrong text-white text-base font-bold hover:bg-brandStrong/90 active:scale-[0.99] disabled:opacity-60 transition shadow-card flex items-center justify-center gap-2"
+              className="mt-4 w-full min-h-[52px] px-4 rounded-xl bg-brandStrong text-white text-base font-bold hover:bg-brandStrong/90 active:scale-[0.99] disabled:opacity-60 transition flex items-center justify-center gap-2"
             >
               <Lock className="w-5 h-5" aria-hidden="true" />
               {processingPay ? "Paiement sécurisé…" : `Régler ${formatPrice(project.price_cents)}`}
@@ -1425,7 +1414,7 @@ export default function StudioPlayer({
               type="button"
               onClick={handleDownloadMaster}
               disabled={downloadingMaster || !hasMaster}
-              className="mt-5 w-full min-h-[56px] px-4 rounded-2xl bg-emeraldDeep text-white text-base font-bold hover:bg-emerald-800 disabled:opacity-60 transition shadow-card flex items-center justify-center gap-2"
+              className="mt-4 w-full min-h-[52px] px-4 rounded-xl bg-emeraldDeep text-white text-base font-bold hover:bg-emerald-800 disabled:opacity-60 transition flex items-center justify-center gap-2"
             >
               <Download className="w-5 h-5" aria-hidden="true" />
               {!hasMaster ? "Master pas encore déposé" : downloadingMaster ? "Préparation du fichier…" : "Télécharger le master"}
@@ -1434,9 +1423,9 @@ export default function StudioPlayer({
           {isLocked && hasMaster && <p className="mt-2 text-xs text-muted text-center">Paiement sécurisé · aucun compte requis</p>}
 
           {mode === "creator" && onUploadMaster && (
-            <div className="mt-6 pt-5 border-t border-stone">
+            <div className="mt-5 pt-4 border-t border-stone">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-ink">Master de livraison</h3>
+                <h3 className="text-sm font-bold text-ink">Fichier final</h3>
                 <span
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
                     hasMaster ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-orange-50 text-vermilionInk border-orange-200"
@@ -1459,7 +1448,7 @@ export default function StudioPlayer({
                 </p>
               )}
               <label
-                className={`mt-3 w-full min-h-[48px] px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
+                className={`mt-3 w-full min-h-[44px] px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brandStrong ${
                   hasMaster ? "bg-white border border-stone text-ink hover:border-stoneStrong" : "bg-ink text-white hover:bg-black"
                 } ${uploadingMaster ? "opacity-50 pointer-events-none" : ""}`}
               >
@@ -1476,7 +1465,7 @@ export default function StudioPlayer({
                   }}
                 />
               </label>
-              <p className="mt-1.5 text-xs text-muted">WAV, AIFF ou FLAC · livré au client après règlement</p>
+              <p className="mt-1.5 text-xs text-muted">WAV, AIFF ou FLAC</p>
               {masterError && (
                 <p role="alert" className="mt-2 text-sm text-vermilionInk">
                   {masterError}
@@ -1486,15 +1475,21 @@ export default function StudioPlayer({
           )}
 
           {showRegenerate && (
-            <div className="mt-6 pt-5 border-t border-stone">
-              <div className="flex items-center justify-between gap-2">
+            <details
+              className="mt-4 pt-3 border-t border-stone group"
+              open={previewStatus === "failed" || regenerating || undefined}
+            >
+              <summary className="flex items-center justify-between gap-2 min-h-[44px] cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                 <h3 className="text-sm font-bold text-ink">Écoute protégée</h3>
+                <span className="flex items-center gap-2">
                 <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${PREVIEW_STATUS_META[regenerating ? "processing" : previewStatus].cls}`}>
                   {PREVIEW_STATUS_META[regenerating ? "processing" : previewStatus].label}
                 </span>
-              </div>
-              <p className="mt-1 text-sm text-muted leading-snug">
-                Copie avec bip incrusté : c’est la seule version que le client entend avant règlement.
+                <ChevronDown className="w-4 h-4 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+                </span>
+              </summary>
+              <p className="text-sm text-muted leading-snug">
+                Copie avec bip : la seule version que le client entend avant règlement.
               </p>
               <label htmlFor="watermark-interval" className="block mt-3 text-sm font-semibold text-ink">
                 Un bip toutes les
@@ -1504,7 +1499,7 @@ export default function StudioPlayer({
                 value={intervalDraft}
                 disabled={regenerating}
                 onChange={(e) => setIntervalDraft(Number(e.target.value))}
-                className="mt-1.5 w-full min-h-[48px] px-3 rounded-xl bg-white border border-stoneStrong text-ink"
+                className="mt-1.5 w-full min-h-[44px] px-3 rounded-xl bg-white border border-stoneStrong text-ink"
               >
                 {WATERMARK_INTERVAL_CHOICES.map((sec) => (
                   <option key={sec} value={sec}>
@@ -1516,7 +1511,7 @@ export default function StudioPlayer({
                 type="button"
                 onClick={handleRegenerate}
                 disabled={regenerating}
-                className="mt-3 w-full min-h-[48px] px-4 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black disabled:opacity-50 transition flex items-center justify-center gap-2"
+                className="mt-3 w-full min-h-[44px] px-4 rounded-xl border border-stone bg-white text-ink text-sm font-semibold hover:border-stoneStrong disabled:opacity-50 transition flex items-center justify-center gap-2"
               >
                 <RefreshCw className={`w-4 h-4 ${regenerating ? "animate-spin" : ""}`} aria-hidden="true" />
                 {regenerating
@@ -1530,7 +1525,7 @@ export default function StudioPlayer({
                   {regenError}
                 </p>
               )}
-            </div>
+            </details>
           )}
         </section>
         </div>

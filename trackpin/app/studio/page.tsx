@@ -966,13 +966,13 @@ export default function DashboardPage() {
       </a>
 
       <header className="bg-white/95 backdrop-blur border-b border-stone md:sticky md:top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-3 gap-y-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-vermilion text-white grid place-items-center shadow-sm" aria-hidden="true">
-              <Disc3 className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-vermilion text-white grid place-items-center" aria-hidden="true">
+              <Disc3 className="w-[18px] h-[18px]" />
             </div>
             <div className="leading-tight">
-              <span className="block font-bold text-lg tracking-tight text-ink">TrackPin</span>
+              <span className="block font-bold text-base tracking-tight text-ink">TrackPin</span>
               <span className="block text-xs text-muted">
                 {isSupabaseConfigured ? (userEmail ? "Synchronisé" : "Non connecté") : "Mode démo"}
               </span>
@@ -985,22 +985,23 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => copyShareUrl()}
-              className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl bg-white border border-stone text-sm font-semibold text-ink hover:border-stoneStrong transition"
+              aria-label={copiedLink ? "Lien copié" : "Partager le lien client"}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3 rounded-xl text-sm font-semibold text-ink hover:bg-alabaster transition"
             >
               {copiedLink ? (
                 <>
-                  <Check className="w-4 h-4 text-emeraldDeep" aria-hidden="true" /> Copié
+                  <Check className="w-4 h-4 text-emeraldDeep" aria-hidden="true" /> <span className="hidden sm:inline">Copié</span>
                 </>
               ) : (
                 <>
-                  <Share2 className="w-4 h-4" aria-hidden="true" /> <span>Partager</span>
+                  <Share2 className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">Partager</span>
                 </>
               )}
             </button>
             <Link
               href={`/share/${activeProject.share_token}`}
               target="_blank"
-              className="hidden sm:inline-flex items-center justify-center w-11 h-11 rounded-xl bg-white border border-stone text-muted hover:text-ink transition"
+              className="hidden sm:inline-flex items-center justify-center w-11 h-11 rounded-xl text-muted hover:text-ink hover:bg-alabaster transition"
               aria-label="Ouvrir la page client dans un nouvel onglet"
             >
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
@@ -1010,37 +1011,13 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setShowNewModal(true)}
-              className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black transition shadow-sm"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-ink text-white text-sm font-semibold hover:bg-black transition"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
-              <span className="sm:hidden">Nouveau</span>
-              <span className="hidden sm:inline">Nouveau projet</span>
+              Nouveau<span className="hidden sm:inline">projet</span>
             </button>
           </div>
 
-          {/* Bascule de vue, visible aussi sur téléphone */}
-          {view === "project" && (
-          <div role="group" aria-label="Choisir la vue" className="w-full md:w-auto md:order-none order-last flex bg-alabaster p-1 rounded-xl border border-stone">
-            {(
-              [
-                ["creator", "Vue créateur"],
-                ["client", "Vue client"],
-              ] as const
-            ).map(([role, label]) => (
-              <button
-                key={role}
-                type="button"
-                aria-pressed={previewRole === role}
-                onClick={() => setPreviewRole(role)}
-                className={`flex-1 md:flex-none min-h-[40px] px-4 rounded-lg text-sm font-semibold transition ${
-                  previewRole === role ? "bg-white text-ink shadow-sm border border-stone" : "text-muted hover:text-ink"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          )}
         </div>
       </header>
 
@@ -1056,31 +1033,52 @@ export default function DashboardPage() {
           />
         ) : (
         <>
-        <button
-          type="button"
-          onClick={backToDashboard}
-          className="mb-4 -ml-1 inline-flex items-center gap-2 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-ink hover:bg-white"
-        >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Tableau de bord
-        </button>
+        <div className="mb-5 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={backToDashboard}
+            className="-ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-xl text-sm font-semibold text-muted hover:text-ink"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Projets
+          </button>
+          <div role="group" aria-label="Choisir la vue" className="flex bg-white p-1 rounded-xl border border-stone">
+            {(
+              [
+                ["creator", "Studio"],
+                ["client", "Vue client"],
+              ] as const
+            ).map(([role, label]) => (
+              <button
+                key={role}
+                type="button"
+                aria-pressed={previewRole === role}
+                onClick={() => setPreviewRole(role)}
+                className={`min-h-[40px] px-3.5 rounded-lg text-sm font-semibold transition ${
+                  previewRole === role ? "bg-ink text-white" : "text-muted hover:text-ink"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {previewRole === "client" && (
-          <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 rounded-2xl bg-white border border-stone text-sm text-ink">
-            <ExternalLink className="w-4 h-4 text-vermilionDeep shrink-0" aria-hidden="true" />
-            <span className="flex-1 min-w-[12rem]">Aperçu : voici exactement ce que voit votre client avec le lien partagé.</span>
+          <p className="mb-3 flex flex-wrap items-center gap-x-2 text-sm text-muted">
+            <span>Aperçu exact de ce que voit votre client.</span>
             <button
               type="button"
               onClick={() => setStudioSettingsOpen(true)}
-              className="min-h-[44px] px-3 rounded-xl text-sm font-semibold text-ink underline underline-offset-2"
+              className="min-h-[44px] font-semibold text-ink underline underline-offset-2"
             >
               Personnaliser
             </button>
-          </div>
+          </p>
         )}
 
         <div style={previewRole === "client" ? brandStyle(studio.accent) : undefined}>
         {previewRole === "client" && (
-          <div className="mb-5 rounded-2xl overflow-hidden border border-stone shadow-card">
+          <div className="mb-5 rounded-2xl overflow-hidden border border-stone">
             <StudioHeader studio={studio} />
           </div>
         )}

@@ -235,7 +235,7 @@ export default function ShareClientPage() {
   if (notFound) {
     return (
       <main className="min-h-screen grid place-items-center px-6">
-        <div className="max-w-md text-center bg-white border border-stone rounded-3xl p-8 shadow-card">
+        <div className="max-w-md text-center bg-white border border-stone rounded-2xl p-8">
           <h1 className="text-2xl font-extrabold text-ink">Lien introuvable</h1>
           <p className="mt-2 text-base text-muted">
             Ce lien d’écoute n’existe pas ou n’est plus actif. Demandez au studio de vous renvoyer le lien.

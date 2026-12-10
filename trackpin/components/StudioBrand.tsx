@@ -5,16 +5,16 @@ import { Mail, UserX } from "lucide-react";
 import { contactHref, initials, type StudioBrand } from "@/lib/brand";
 
 /** Logo du studio : image déposée, sinon initiales sur la couleur du studio. */
-export function StudioLogo({ studio, size = "md" }: { studio: StudioBrand; size?: "md" | "lg" }) {
-  const box = size === "lg" ? "w-14 h-14 text-lg" : "w-11 h-11 text-base";
+export function StudioLogo({ studio, size = "md" }: { studio: StudioBrand; size?: "sm" | "md" | "lg" }) {
+  const box = size === "lg" ? "w-14 h-14 text-lg rounded-2xl" : size === "sm" ? "w-8 h-8 text-xs rounded-lg" : "w-11 h-11 text-base rounded-2xl";
   if (studio.logo_url) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={studio.logo_url} alt="" className={`${box} rounded-2xl object-contain bg-white border border-stone shrink-0`} />
+      <img src={studio.logo_url} alt="" className={`${box} object-contain bg-white border border-stone shrink-0`} />
     );
   }
   return (
-    <span aria-hidden="true" className={`${box} rounded-2xl bg-brandStrong text-white font-extrabold grid place-items-center shrink-0`}>
+    <span aria-hidden="true" className={`${box} bg-brandStrong text-white font-extrabold grid place-items-center shrink-0`}>
       {initials(studio.name)}
     </span>
   );
@@ -24,8 +24,8 @@ export function StudioLogo({ studio, size = "md" }: { studio: StudioBrand; size?
 export function StudioHeader({ studio }: { studio: StudioBrand }) {
   return (
     <header className="bg-white border-b border-stone">
-      <div className="h-1.5 bg-brand" aria-hidden="true" />
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="h-1 bg-brand" aria-hidden="true" />
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <StudioLogo studio={studio} />
           <div className="leading-tight min-w-0">
@@ -33,8 +33,8 @@ export function StudioHeader({ studio }: { studio: StudioBrand }) {
             <span className="block text-xs text-muted truncate">{studio.tagline || "Espace d’écoute et de validation"}</span>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-alabaster border border-stone text-sm text-ink">
-          <UserX className="w-4 h-4 text-muted" aria-hidden="true" />
+        <span className="hidden sm:inline-flex items-center gap-1.5 text-sm text-muted">
+          <UserX className="w-4 h-4" aria-hidden="true" />
           Aucun compte requis
         </span>
       </div>

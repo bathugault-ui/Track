@@ -175,7 +175,7 @@ export default function AuthScreen({ demo, recovery, onSignedIn, onDemoEnter, on
           </div>
         )}
 
-        <section aria-labelledby="auth-title" className="bg-white border border-stone rounded-3xl p-5 sm:p-7 shadow-card">
+        <section aria-labelledby="auth-title" className="bg-white border border-stone rounded-2xl p-5 sm:p-7">
           <h1 id="auth-title" className="text-2xl font-extrabold text-ink tracking-tight">
             {title}
           </h1>
