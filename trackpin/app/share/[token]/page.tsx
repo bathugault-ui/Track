@@ -16,6 +16,7 @@ import { brandStyle, type StudioBrand } from "@/lib/brand";
 import { ProjectMessage, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { generateDeterministicPeaks } from "@/lib/audioUtils";
+import { useLiveRoom } from "@/lib/liveRoom";
 
 type SharedVersionRow = Omit<ProjectVersion, "audio_url" | "preview_url" | "file_path">;
 type SharedProjectRow = Omit<TrackProject, "versions" | "comments"> & {
@@ -116,6 +117,7 @@ export default function ShareClientPage() {
   const [messages, setMessages] = useState<ProjectMessage[]>([]);
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const projectRef = useRef<TrackProject | null>(null);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState("");
   const [clientName, setClientName] = useState("");
@@ -241,6 +243,8 @@ export default function ShareClientPage() {
     }
   };
 
+  projectRef.current = project;
+
   const fetchMessages = useCallback(
     async (markRead: boolean) => {
       if (!isLiveRef.current) return;
@@ -254,6 +258,33 @@ export default function ShareClientPage() {
     },
     [token]
   );
+
+  // En direct avec le studio : présence, « est en train d'écrire », messages et réponses instantanés
+  const messagesOpenRef = useRef(false);
+  const [demoTyping, setDemoTyping] = useState(false);
+  const refreshFromStudio = useCallback(async () => {
+    if (!isLiveRef.current) return;
+    const { data } = await supabase!.rpc("get_shared_project", { p_token: token });
+    if (!data) return;
+    const row = data as SharedProjectRow;
+    const current = projectRef.current;
+    // Nouvelle version : tout recharger ; sinon seulement les notes (la lecture n'est pas coupée)
+    if (!current || (row.versions || []).length !== current.versions.length) setProject(await mapSharedProject(row));
+    else setProject((p) => (p ? { ...p, comments: row.comments || [] } : p));
+  }, [token]);
+  const room = useLiveRoom({
+    token,
+    role: "client",
+    name: clientName.trim() || "Le client",
+    enabled: Boolean(isLive),
+    onSignal: (sig) => {
+      if (sig === "message" || sig === "read") {
+        void fetchMessages(messagesOpenRef.current).then(() => {
+          if (sig === "message" && messagesOpenRef.current) room.signal("read");
+        });
+      } else if (sig === "note") void refreshFromStudio();
+    },
+  });
 
   // Premier chargement : messages réels, ou mot d'accueil de démonstration
   useEffect(() => {
@@ -277,15 +308,20 @@ export default function ShareClientPage() {
 
   const openMessages = async () => {
     setMessagesOpen(true);
+    messagesOpenRef.current = true;
     if (isLive) {
       setMessagesLoading(true);
       await fetchMessages(true);
       setMessagesLoading(false);
+      room.signal("read");
     } else {
       setMessages((prev) => prev.map((m) => (m.author_role === "creator" && !m.read_at ? { ...m, read_at: new Date().toISOString() } : m)));
     }
   };
-  const closeMessages = useCallback(() => setMessagesOpen(false), []);
+  const closeMessages = useCallback(() => {
+    setMessagesOpen(false);
+    messagesOpenRef.current = false;
+  }, []);
 
   const sendMessage = async (body: string, name: string) => {
     if (isLive) {
@@ -296,6 +332,7 @@ export default function ShareClientPage() {
         );
       }
       setMessages((prev) => [...prev, data as ProjectMessage]);
+      room.signal("message");
       void pingStudio("message", (data as ProjectMessage).id);
       return;
     }
@@ -303,7 +340,13 @@ export default function ShareClientPage() {
     const mine: ProjectMessage = { id: `m-${Date.now()}`, author_role: "client", author_name: name, body, created_at: new Date().toISOString(), read_at: null };
     setMessages((prev) => [...prev, mine]);
     void pingStudio("message");
+    // Le studio lit, puis « est en train d'écrire… », puis répond
     window.setTimeout(() => {
+      setMessages((prev) => prev.map((m) => (m.id === mine.id ? { ...m, read_at: new Date().toISOString() } : m)));
+      setDemoTyping(true);
+    }, 900);
+    window.setTimeout(() => {
+      setDemoTyping(false);
       setMessages((prev) => [
         ...prev.map((m) => (m.id === mine.id ? { ...m, read_at: new Date().toISOString() } : m)),
         {
@@ -315,7 +358,7 @@ export default function ShareClientPage() {
           read_at: new Date().toISOString(),
         },
       ]);
-    }, 2500);
+    }, 3600);
   };
 
   const pingStudio = async (kind: "note" | "message" | "approved" | "feedback", refId?: string) => {
@@ -363,6 +406,7 @@ export default function ShareClientPage() {
         throw new Error("La note n'a pas pu être enregistrée. Vérifiez votre nom et votre message.");
       }
       setProject({ ...project, comments: [...project.comments, data as TrackComment] });
+      room.signal("note");
       void pingStudio("note", (data as TrackComment).id);
       return;
     }
@@ -550,6 +594,8 @@ export default function ShareClientPage() {
           onApprove={handleApprove}
           onListened={handleListened}
           onOpenGuide={() => setGuideOpen(true)}
+          onLiveActivity={room.setActivity}
+          onNoteTyping={(on, at) => room.setTyping(on, "note", at)}
         />
       </main>
       <StudioFooter studio={studio} />
@@ -579,6 +625,9 @@ export default function ShareClientPage() {
         emptyTitle={`Écrivez à ${studio.name}`}
         emptyHint="Une question, un délai, une idée ? Le studio vous répond ici. Pour un moment précis du morceau, préférez une note sur la piste."
         note={`${studio.name} reçoit votre message dans son espace.`}
+        presence={!isLive || room.peer ? "En ligne" : null}
+        typing={demoTyping || room.typing?.where === "message" ? `${studio.name} est en train d’écrire…` : null}
+        onTyping={(on) => room.setTyping(on, "message")}
       />
     </div>
   );

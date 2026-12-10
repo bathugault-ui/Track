@@ -27,6 +27,12 @@ interface MessagesSheetProps {
   emptyHint: string;
   /** Ligne d'information sous la zone de saisie (ex : « Lucas sera prévenu par e-mail »). */
   note?: React.ReactNode;
+  /** En direct : l'autre partie est là (« En ligne », « Écoute la V2 »…). */
+  presence?: string | null;
+  /** En direct : « Lucas est en train d’écrire… ». */
+  typing?: string | null;
+  /** Je tape (true) ou j'ai arrêté (false). */
+  onTyping?: (on: boolean) => void;
 }
 
 const dayKey = (iso: string) => new Date(iso).toDateString();
@@ -62,6 +68,9 @@ export default function MessagesSheet({
   emptyTitle,
   emptyHint,
   note,
+  presence,
+  typing,
+  onTyping,
 }: MessagesSheetProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -116,7 +125,13 @@ export default function MessagesSheet({
   // Toujours afficher le dernier message
   useLayoutEffect(() => {
     if (open && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [open, messages.length, loading]);
+  }, [open, messages.length, loading, typing]);
+
+  // Fermeture : je n'écris plus
+  useEffect(() => {
+    if (!open) onTyping?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   // Zone de saisie qui grandit avec le texte (5 lignes au plus)
   useLayoutEffect(() => {
@@ -157,6 +172,7 @@ export default function MessagesSheet({
     setSending(true);
     setError("");
     try {
+      onTyping?.(false);
       await onSend(body, name.trim());
       setDraft("");
       inputRef.current?.focus();
@@ -200,7 +216,17 @@ export default function MessagesSheet({
             <h2 id={titleId} className="text-base font-bold text-ink truncate">
               {title}
             </h2>
-            {subtitle && <p className="text-xs text-muted truncate">{subtitle}</p>}
+            {presence ? (
+              <p className="text-xs text-ink font-semibold truncate inline-flex items-center gap-1.5 max-w-full" role="status">
+                <span className="relative flex w-2 h-2 shrink-0" aria-hidden="true">
+                  <span className="absolute inset-0 rounded-full bg-emerald-500 motion-safe:animate-ping opacity-60" />
+                  <span className="relative w-2 h-2 rounded-full bg-emerald-500" />
+                </span>
+                <span className="truncate">{presence}</span>
+              </p>
+            ) : (
+              subtitle && <p className="text-xs text-muted truncate">{subtitle}</p>
+            )}
           </div>
           <button
             type="button"
@@ -212,7 +238,7 @@ export default function MessagesSheet({
           </button>
         </div>
 
-        <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-4" role="log" aria-label="Messages" aria-live="polite">
+        <div ref={listRef} tabIndex={0} className="flex-1 overflow-y-auto px-4 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2" role="log" aria-label="Messages" aria-live="polite">
           {loadError && (
             <p role="alert" className="mb-3 px-3 py-2 rounded-xl bg-orange-50 border border-orange-200 text-sm text-orange-800">
               {loadError}
@@ -268,6 +294,20 @@ export default function MessagesSheet({
               </section>
             ))
           )}
+          {typing && (
+            <div className="mt-2 flex flex-col items-start" role="status">
+              <span className="inline-flex items-center gap-1 px-3.5 py-3 rounded-2xl rounded-bl-md bg-alabaster border border-stone" aria-hidden="true">
+                {[0, 1, 2].map((i) => (
+                  <span
+                    key={i}
+                    className="w-2 h-2 rounded-full bg-muted motion-safe:animate-bounce"
+                    style={{ animationDelay: `${i * 150}ms`, animationDuration: "1s" }}
+                  />
+                ))}
+              </span>
+              <span className="mt-0.5 mx-1 text-[11px] text-muted">{typing}</span>
+            </div>
+          )}
         </div>
 
         <form
@@ -304,7 +344,11 @@ export default function MessagesSheet({
               value={draft}
               maxLength={MESSAGE_MAX}
               placeholder="Écrire un message…"
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                onTyping?.(e.target.value.trim().length > 0);
+              }}
+              onBlur={() => onTyping?.(false)}
               onKeyDown={onKeyDown}
               aria-describedby={error ? `${inputId}-err` : undefined}
               className="flex-1 min-h-[44px] max-h-[140px] resize-none px-3.5 py-2.5 rounded-2xl bg-alabaster border border-stoneStrong text-base text-ink placeholder:text-muted"

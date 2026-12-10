@@ -87,6 +87,12 @@ interface StudioPlayerProps {
   onPeaksUpgraded?: (versionId: string, peaks: number[]) => void;
   /** Client : ouvre le mode d'emploi en diaporama. */
   onOpenGuide?: () => void;
+  /** En direct : ce que je fais (écoute, note en cours), partagé avec l'autre partie. */
+  onLiveActivity?: (a: { activity: "here" | "listening" | "writing-note"; version?: string; at?: number }) => void;
+  /** En direct : je tape une note (true) ou j'ai arrêté (false). */
+  onNoteTyping?: (on: boolean, at?: number) => void;
+  /** En direct : l'autre partie (ex : « Lucas écoute la V2 en ce moment · 1:23 »), avec sa position. */
+  livePeer?: { text: string; name: string; at?: number; version?: string; writing?: boolean } | null;
 }
 
 /** Onglets sous le lecteur : notes, client (créateur seulement), validation et livraison. */
@@ -168,6 +174,9 @@ export default function StudioPlayer({
   onListened,
   onPeaksUpgraded,
   onOpenGuide,
+  onLiveActivity,
+  onNoteTyping,
+  livePeer,
 }: StudioPlayerProps) {
   const [activeVersionIndex, setActiveVersionIndex] = useState(
     Math.max(0, project.versions.length - 1)
@@ -842,6 +851,24 @@ export default function StudioPlayer({
     });
   };
 
+  // En direct : partage de mon activité (position arrondie à 3 s pendant l'écoute)
+  const onLiveActivityRef = useRef(onLiveActivity);
+  onLiveActivityRef.current = onLiveActivity;
+  const writingNote = noteOpen && Boolean(content.trim() || voiceRecording);
+  const liveAt = writingNote ? Math.round(draftTime ?? currentTime) : isPlaying ? Math.floor(currentTime / 3) * 3 : Math.round(currentTime);
+  useEffect(() => {
+    onLiveActivityRef.current?.({
+      activity: writingNote ? "writing-note" : isPlaying ? "listening" : "here",
+      version: currentVersion?.label,
+      at: liveAt,
+    });
+  }, [writingNote, isPlaying, liveAt, currentVersion?.label]);
+  const onNoteTypingRef = useRef(onNoteTyping);
+  onNoteTypingRef.current = onNoteTyping;
+  useEffect(() => {
+    onNoteTypingRef.current?.(Boolean(content.trim()), draftTime ?? undefined);
+  }, [content, draftTime]);
+
   const handleWaveformClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -1295,6 +1322,16 @@ export default function StudioPlayer({
           </div>
         </div>
 
+        {livePeer && (
+          <p role="status" className="mt-3 inline-flex items-center gap-2 max-w-full px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-sm font-semibold text-ink">
+            <span className="relative flex w-2.5 h-2.5 shrink-0" aria-hidden="true">
+              <span className="absolute inset-0 rounded-full bg-emerald-500 motion-safe:animate-ping opacity-60" />
+              <span className="relative w-2.5 h-2.5 rounded-full bg-emerald-500" />
+            </span>
+            <span className="truncate">{livePeer.text}</span>
+          </p>
+        )}
+
         {/* Forme d'onde : curseur accessible, zoomable (défilement horizontal) */}
         <div
           ref={waveScrollRef}
@@ -1310,6 +1347,23 @@ export default function StudioPlayer({
         >
           <div onClick={handleWaveformClick} className="relative h-full cursor-pointer" style={{ width: `${zoom * 100}%` }}>
             <canvas ref={canvasRef} className="w-full h-full block" aria-hidden="true" />
+            {/* En direct : où en est l'autre partie dans le morceau */}
+            {livePeer && livePeer.at !== undefined && duration > 0 && (!livePeer.version || livePeer.version === currentVersion?.label) && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-1 z-10 -translate-x-1/2 flex flex-col items-center transition-[left] duration-1000 ease-linear"
+                style={{ left: `${Math.min(99, Math.max(1, (livePeer.at / duration) * 100))}%` }}
+              >
+                <span
+                  className={`grid place-items-center w-5 h-5 rounded-full text-[10px] font-bold text-white ring-2 ring-surface ${
+                    livePeer.writing ? "bg-[#FF7A45] motion-safe:animate-pulse" : "bg-emerald-500"
+                  }`}
+                >
+                  {(livePeer.name.trim()[0] || "?").toUpperCase()}
+                </span>
+                <span className={`flex-1 w-0.5 rounded-full ${livePeer.writing ? "bg-[#FF7A45]" : "bg-emerald-500"} opacity-80`} />
+              </span>
+            )}
             {/* Repères visuels des notes (la liste des notes reste la version accessible) */}
             {project.comments.map((c) => {
               const leftPct = duration > 0 ? (c.timestamp_sec / duration) * 100 : 0;

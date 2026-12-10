@@ -1,5 +1,6 @@
 "use client";
 
+import { describePeer, shortVersion, useLiveRoom, type LivePeer, type LiveTyping } from "@/lib/liveRoom";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ROUND_CHOICES, roundChoiceLabel } from "@/lib/rounds";
 import { uploadVoiceNote } from "@/lib/voiceUpload";
@@ -384,6 +385,62 @@ export default function DashboardPage() {
 
   const activeProject: TrackProject | undefined =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
+
+  // ---------- En direct avec le client du projet ouvert ----------
+  const liveEnabled = Boolean(
+    isSupabaseConfigured && supabase && userEmail && view === "project" && activeProject && !activeProject.id.startsWith("demo") && !activeProject.id.startsWith("local")
+  );
+  const messagesOpenRef = useRef(false);
+  messagesOpenRef.current = messagesOpen;
+  const room = useLiveRoom({
+    token: activeProject?.share_token,
+    role: "creator",
+    name: studio.name?.trim() || "Le studio",
+    enabled: liveEnabled,
+    onSignal: (sig) => {
+      const id = activeProject?.id;
+      if (!id) return;
+      if (sig === "message" || sig === "read") {
+        void loadMessages(id, sig === "message" && messagesOpenRef.current).then(() => {
+          if (sig === "message" && messagesOpenRef.current) room.signal("read");
+        });
+      } else if (sig === "note") void reloadComments(id);
+    },
+  });
+  // Démonstration : un client fictif écoute, écrit, répond
+  const [demoPeer, setDemoPeer] = useState<LivePeer | null>(null);
+  const [demoTyping, setDemoTyping] = useState<LiveTyping | null>(null);
+  useEffect(() => {
+    if (liveEnabled || view !== "project" || !activeProject) {
+      setDemoPeer(null);
+      return;
+    }
+    const v = activeProject.versions[activeProject.versions.length - 1];
+    const length = Math.max(6, Math.floor(Number(v?.duration_seconds) || 12));
+    let at = 0;
+    const start = window.setTimeout(() => setDemoPeer({ role: "client", name: "Lucas", activity: "here" }), 1500);
+    const timer = window.setInterval(() => {
+      at = (at + 1) % length;
+      setDemoPeer({ role: "client", name: "Lucas", activity: "listening", version: v?.label, at });
+    }, 1000);
+    return () => {
+      window.clearTimeout(start);
+      window.clearInterval(timer);
+    };
+  }, [liveEnabled, view, activeProject?.id, activeProject?.versions.length]);
+  const peer = liveEnabled ? room.peer : demoPeer;
+  const peerTyping = liveEnabled ? room.typing : demoTyping;
+  const fmtLive = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+  const livePeerView =
+    peer || peerTyping
+      ? {
+          text: describePeer(peer, peerTyping, fmtLive) || "",
+          name: peerTyping?.name || peer?.name || "Client",
+          at: peerTyping?.where === "note" ? peerTyping.at ?? peer?.at : peer?.at,
+          version: peer?.version,
+          writing: peerTyping?.where === "note" || peer?.activity === "writing-note",
+        }
+      : null;
 
   // Onglet du projet à ouvrir (une tâche « Répondre » ouvre les notes, « Déposer le master » la livraison…)
   const [playerTab, setPlayerTab] = useState<{ tab: PlayerTab; at: number }>();
@@ -1032,6 +1089,13 @@ export default function DashboardPage() {
     setProjects((prev) => prev.map((p) => ({ ...p, activity: byProject[p.id] || [] })));
   };
 
+  // Nouvelle note du client (signal en direct) : on recharge les notes de ce projet
+  const reloadComments = async (projectId: string) => {
+    if (!supabase) return;
+    const { data } = await supabase.from("comments").select("*").eq("project_id", projectId);
+    if (data) setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, comments: data as TrackComment[] } : p)));
+  };
+
   const loadMessages = async (projectId: string, markRead: boolean) => {
     if (!supabase) return;
     const { data, error } = await supabase
@@ -1068,6 +1132,7 @@ export default function DashboardPage() {
       setMessagesLoading(true);
       await loadMessages(projectId, true);
       setMessagesLoading(false);
+      room.signal("read");
       return;
     }
     const now = new Date().toISOString();
@@ -1089,6 +1154,7 @@ export default function DashboardPage() {
         .single();
       if (error || !data) throw new Error("Le message n’est pas parti. Réessayez.");
       setMessages((prev) => ({ ...prev, [project.id]: [...(prev[project.id] || []), data as ProjectMessage] }));
+      room.signal("message");
       void notifyClient(project, "message", (data as ProjectMessage).id);
       return;
     }
@@ -1110,6 +1176,21 @@ export default function DashboardPage() {
         [project.id]: (prev[project.id] || []).map((m) => (m.id === mine.id ? { ...m, read_at: new Date().toISOString() } : m)),
       }));
     }, 4000);
+    // … puis « est en train d'écrire » et répond
+    window.setTimeout(() => setDemoTyping({ name: "Lucas", where: "message" }), 4600);
+    window.setTimeout(() => {
+      setDemoTyping(null);
+      const reply: ProjectMessage = {
+        id: `m-${Date.now()}-r`,
+        project_id: project.id,
+        author_role: "client",
+        author_name: "Lucas",
+        body: "Top, merci ! J’écoute ça ce soir 🎧 (réponse automatique de la démo)",
+        created_at: new Date().toISOString(),
+        read_at: messagesOpenRef.current ? new Date().toISOString() : null,
+      };
+      setMessages((prev) => ({ ...prev, [project.id]: [...(prev[project.id] || []), reply] }));
+    }, 7600);
   };
 
   // Compteur des non-lus : au chargement puis toutes les 30 s (onglet visible)
@@ -1688,6 +1769,7 @@ export default function DashboardPage() {
         )}
         <StudioPlayer
           requestedTab={playerTab}
+          livePeer={previewRole === "creator" ? livePeerView : null}
           onPeaksUpgraded={(versionId, peaks) => {
             // Ancienne version : on garde la forme d'onde précise (le client la recevra aussi)
             setProjects((prev) =>
@@ -1764,6 +1846,9 @@ export default function DashboardPage() {
               onSend={(body) => sendMessage(body)}
               emptyTitle="Aucun message pour l’instant"
               emptyHint="Écrivez à votre client : il vous répond depuis sa page d’écoute, sans compte."
+              presence={peer ? (peer.activity === "listening" ? `Écoute la ${shortVersion(peer.version) || "dernière version"}` : "En ligne") : null}
+              typing={peerTyping?.where === "message" ? `${peerTyping.name} est en train d’écrire…` : null}
+              onTyping={(on) => room.setTyping(on, "message")}
               note={
                 emailOn
                   ? "Votre client est prévenu par e-mail."
