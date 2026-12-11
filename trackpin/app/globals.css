@@ -259,3 +259,12 @@ input[type="checkbox"]:checked { animation: tp-pop 0.28s cubic-bezier(0.34, 1.56
 .wv-navbar { box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.09), 0 10px 30px -14px rgb(0 0 0 / 0.25), 0 2px 6px -3px rgb(0 0 0 / 0.12); }
 :root[data-theme="dark"] .wv-navbar { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -14px rgb(0 0 0 / 0.6); }
 .wv-navplus { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 2px 8px -3px rgb(3 105 161 / 0.35); }
+
+/* Lecteur plein écran : il monte du bas, et redescend quand on le réduit */
+@keyframes wv-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes wv-sheet-down { from { transform: translateY(0); } to { transform: translateY(100%); } }
+.wv-sheet-up { animation: wv-sheet-up 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.wv-sheet-down { animation: wv-sheet-down 0.24s cubic-bezier(0.4, 0, 1, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .wv-sheet-up, .wv-sheet-down { animation: none; }
+}

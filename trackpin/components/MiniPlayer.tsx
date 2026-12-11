@@ -8,7 +8,7 @@ import { EqBars } from "@/components/Motion";
 interface MiniPlayerProps {
   player: PlayerHandle;
   title: string;
-  /** Revenir au projet (le lecteur complet reprend au même endroit). */
+  /** Ouvre le lecteur plein écran du projet (reprend au même endroit). */
   onOpen: () => void;
   /** Arrêter l'écoute et fermer le mini-lecteur. */
   onClose: () => void;
@@ -62,7 +62,7 @@ export default function MiniPlayer({ player, title, onOpen, onClose }: MiniPlaye
               <span className="font-mono tabular-nums">
                 {clock(time)} / {clock(duration)}
               </span>
-              <span className="sr-only"> · Revenir au projet</span>
+              <span className="sr-only"> · Ouvrir le lecteur</span>
             </span>
           </span>
         </button>

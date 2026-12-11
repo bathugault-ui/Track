@@ -407,6 +407,8 @@ export default function DashboardPage() {
   const [taskCount, setTaskCount] = useState(0);
   // Mini-lecteur : le projet écouté reste ouvert en arrière-plan quand on revient au tableau de bord
   const [player, setPlayer] = useState<PlayerHandle | null>(null);
+  // Toucher le mini-lecteur ouvre le lecteur plein écran du projet
+  const [fullPlayerRequest, setFullPlayerRequest] = useState(0);
   const [miniActive, setMiniActive] = useState(false);
   // Raccourcis du bouton + : ouvrir « Ajouter une version » ou « Nouvel artiste »
   const [versionRequest, setVersionRequest] = useState(0);
@@ -2474,6 +2476,7 @@ export default function DashboardPage() {
           onAddVersion={handleAddVersion}
           onDeleteVersion={handleDeleteVersion}
           exposePlayer={setPlayer}
+          fullPlayerRequest={fullPlayerRequest}
           versionDialogRequest={versionRequest}
           onUploadMaster={handleUploadMaster}
           onUpdatePrice={handleUpdatePrice}
@@ -2586,6 +2589,7 @@ export default function DashboardPage() {
             setMiniActive(false);
             setView("project");
             window.scrollTo({ top: 0 });
+            setFullPlayerRequest(Date.now());
           }}
           onClose={() => {
             player.audio.pause();

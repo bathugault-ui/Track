@@ -35,7 +35,9 @@ import {
   Flame,
   ArrowLeftRight,
   Trash2,
+  Maximize2,
 } from "lucide-react";
+import FullPlayer, { type PinDraft } from "@/components/FullPlayer";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { roundBadge, roundInfo } from "@/lib/rounds";
 import { CommentCategory, TrackComment, TrackProject, TrackSection } from "@/lib/types";
@@ -107,6 +109,8 @@ interface StudioPlayerProps {
   exposePlayer?: (api: PlayerHandle | null) => void;
   /** Change de valeur pour ouvrir « Ajouter une version » (raccourci du bouton +). */
   versionDialogRequest?: number;
+  /** Change de valeur pour ouvrir le lecteur plein écran (ex : toucher le mini-lecteur). */
+  fullPlayerRequest?: number;
   /** Créateur : dépose (ou remplace) le master de livraison. */
   onUploadMaster?: (file: File, onProgress?: (message: string) => void) => Promise<string | void>;
   /** Créateur : change le prix du master (en centimes ; 0 = gratuit). Impossible une fois payé. */
@@ -225,6 +229,7 @@ export default function StudioPlayer({
   onDeleteVersion,
   exposePlayer,
   versionDialogRequest,
+  fullPlayerRequest,
   onUploadMaster,
   onUpdatePrice,
   onCheckPayment,
@@ -779,6 +784,15 @@ export default function StudioPlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [versionDialogRequest]);
 
+  // Lecteur plein écran : écouter en grand et épingler sans couper la musique
+  const [fullOpen, setFullOpen] = useState(false);
+  const fullRequestRef = useRef(0);
+  useEffect(() => {
+    if (!fullPlayerRequest || fullPlayerRequest === fullRequestRef.current) return;
+    fullRequestRef.current = fullPlayerRequest;
+    setFullOpen(true);
+  }, [fullPlayerRequest]);
+
   const seekTo = (sec: number, pinNote = false) => {
     const target = Math.max(0, Math.min(duration, Number(sec.toFixed(1))));
     if (audioRef.current) audioRef.current.currentTime = target;
@@ -1285,6 +1299,86 @@ export default function StudioPlayer({
     }
   };
 
+  /** Lecteur plein écran : épingle une note (ou un passage) sans arrêter la musique. */
+  const pinFromFull = async (pin: PinDraft) => {
+    await onAddComment({
+      project_id: project.id,
+      version_label: currentVersion?.label || "V1",
+      author_name: authorName.trim() || (mode === "creator" ? "Ingé Son" : "Client"),
+      author_role: mode,
+      timestamp_sec: pin.at,
+      ...(pin.end != null && pin.end > pin.at ? { end_sec: pin.end } : {}),
+      category: pin.category,
+      content: pin.content.trim(),
+      resolved: false,
+    });
+    if (mode === "client") setClientNoteSent(true);
+  };
+
+  // Écran verrouillé et centre de contrôle du téléphone : titre, version, lecture/pause, ±10 s,
+  // version précédente/suivante. Les commandes passent par ce lecteur (mêmes réglages).
+  const mediaRef = useRef({ toggle: togglePlay, seek: (_t: number) => {}, switchTo: (_i: number) => {}, index: 0, count: 1, playing: false, time: 0, duration: 0 });
+  mediaRef.current = {
+    toggle: togglePlay,
+    seek: (t: number) => seekTo(t),
+    switchTo: (i: number) => handleSwitchVersion(i),
+    index: activeVersionIndex,
+    count: project.versions.length,
+    playing: isPlaying,
+    time: currentTime,
+    duration,
+  };
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
+    const ms = navigator.mediaSession;
+    const logo = project.studio?.logo_url;
+    ms.metadata = new MediaMetadata({
+      title: project.title,
+      artist: [currentVersion?.label, project.studio?.name].filter(Boolean).join(" · "),
+      album: ".wave",
+      artwork: logo
+        ? [{ src: logo, sizes: "512x512" }]
+        : [
+            { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+            { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+          ],
+    });
+    const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        /* action non prise en charge par ce navigateur */
+      }
+    };
+    const m = () => mediaRef.current;
+    set("play", () => void (!m().playing && m().toggle()));
+    set("pause", () => void (m().playing && m().toggle()));
+    set("seekbackward", (d) => m().seek(Math.max(0, m().time - (d.seekOffset || 10))));
+    set("seekforward", (d) => m().seek(Math.min(m().duration, m().time + (d.seekOffset || 10))));
+    set("seekto", (d) => d.seekTime != null && m().seek(d.seekTime));
+    set("previoustrack", project.versions.length > 1 ? () => m().index > 0 && m().switchTo(m().index - 1) : null);
+    set("nexttrack", project.versions.length > 1 ? () => m().index < m().count - 1 && m().switchTo(m().index + 1) : null);
+    return () => {
+      (["play", "pause", "seekbackward", "seekforward", "seekto", "previoustrack", "nexttrack"] as MediaSessionAction[]).forEach((a) => set(a, null));
+      ms.metadata = null;
+    };
+  }, [project.title, project.studio?.name, project.studio?.logo_url, currentVersion?.label, project.versions.length]);
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
+  }, [isPlaying]);
+  // Barre de progression de l'écran verrouillé : mise à jour à chaque seconde entière
+  const positionSec = Math.floor(currentTime);
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
+    if (!(duration > 0)) return;
+    try {
+      navigator.mediaSession.setPositionState({ duration, position: Math.min(duration, Math.max(0, mediaRef.current.time)), playbackRate: 1 });
+    } catch {
+      /* valeurs refusées (durée inconnue) */
+    }
+  }, [positionSec, duration]);
+
   const [payError, setPayError] = useState("");
   const handlePayNow = async () => {
     if (!onUnlockPayment) return;
@@ -1751,6 +1845,31 @@ export default function StudioPlayer({
         onPlay={() => announceSolo("main")}
       />
       <p className="sr-only" aria-live="polite">{announce}</p>
+      <FullPlayer
+        open={fullOpen}
+        onClose={() => setFullOpen(false)}
+        mode={mode}
+        title={project.title}
+        studioName={project.studio?.name}
+        logoUrl={project.studio?.logo_url}
+        versions={project.versions.map((v) => ({ id: v.id, label: v.label }))}
+        activeIndex={activeVersionIndex}
+        onSwitchVersion={(i) => i >= 0 && i < project.versions.length && handleSwitchVersion(i)}
+        isPlaying={isPlaying}
+        canPlay={Boolean(effectiveAudioUrl)}
+        currentTime={currentTime}
+        duration={duration}
+        onToggle={() => void togglePlay()}
+        onSeek={(t) => seekTo(t)}
+        peaks={peaks}
+        sections={sections}
+        notes={rootComments.filter((c) => c.version_label === currentVersion?.label)}
+        freshIds={freshNotes}
+        categories={CATEGORY_META}
+        authorName={authorName}
+        onAuthorName={setAuthorName}
+        onPin={pinFromFull}
+      />
 
       {/* Guide client : une seule ligne d'étapes */}
       {mode === "client" && (
@@ -2045,6 +2164,15 @@ export default function StudioPlayer({
                 "Glissez sur l’onde pour vous déplacer ; appui long puis glisser pour boucler un passage."}
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setFullOpen(true)}
+            data-open-full-player=""
+            className="ml-auto self-start shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full border border-stone bg-surface text-sm font-semibold text-ink hover:border-stoneStrong transition"
+          >
+            <Maximize2 className="w-4 h-4" aria-hidden="true" />
+            <span className="max-sm:sr-only">Plein écran</span>
+          </button>
         </div>
 
         {livePeer && (
