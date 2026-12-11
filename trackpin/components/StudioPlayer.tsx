@@ -38,6 +38,7 @@ import {
   Maximize2,
 } from "lucide-react";
 import FullPlayer, { type PinDraft } from "@/components/FullPlayer";
+import { PickPin } from "@/components/PickPin";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { roundBadge, roundInfo } from "@/lib/rounds";
 import { CommentCategory, TrackComment, TrackProject, TrackSection } from "@/lib/types";
@@ -1288,6 +1289,11 @@ export default function StudioPlayer({
         resolved: false,
         ...voice,
       });
+      try {
+        navigator.vibrate?.(12); // petit « clac » de l'épingle (Android)
+      } catch {
+        /* pas de vibration */
+      }
       setContent("");
       setNoteOpen(false);
       setVoiceDraft(null);
@@ -2305,15 +2311,15 @@ export default function StudioPlayer({
                       aria-hidden="true"
                       data-zone-marker=""
                       style={{ left: `${leftPct}%`, width: `${Math.max(0.5, endPct - leftPct)}%`, backgroundColor: color }}
-                      className="pointer-events-none absolute top-[13px] z-10 h-1 rounded-full opacity-80"
+                      className="pointer-events-none absolute top-[19px] z-[9] h-1 rounded-full opacity-80"
                     />
                     <span
                       aria-hidden="true"
                       data-note-marker=""
-                      style={{ left: `${Math.min(99, Math.max(1, leftPct))}%`, backgroundColor: color }}
-                      className={`pointer-events-none absolute top-2 -translate-x-1/2 z-10 grid place-items-center w-3.5 h-3.5 rounded-full ring-2 ring-surface shadow transition-colors duration-500 ${freshNotes.has(c.id) ? "wv-drop" : ""}`}
+                      style={{ left: `${Math.min(97.5, Math.max(2.5, leftPct))}%` }}
+                      className="pointer-events-none absolute top-0.5 -translate-x-1/2 z-10"
                     >
-                      {c.resolved && <Check className="wv-check w-2.5 h-2.5 text-white" strokeWidth={4} />}
+                      <PickPin color={color} resolved={c.resolved} fresh={freshNotes.has(c.id)} />
                     </span>
                   </React.Fragment>
                 );
@@ -2323,10 +2329,10 @@ export default function StudioPlayer({
                   key={c.id}
                   aria-hidden="true"
                   data-note-marker=""
-                  style={{ left: `${Math.min(99, Math.max(1, leftPct))}%`, backgroundColor: c.resolved ? "#10B981" : meta.color }}
-                  className={`pointer-events-none absolute top-2 -translate-x-1/2 z-10 grid place-items-center w-3.5 h-3.5 rounded-full ring-2 ring-surface shadow transition-colors duration-500 ${freshNotes.has(c.id) ? "wv-drop" : ""}`}
+                  style={{ left: `${Math.min(97.5, Math.max(2.5, leftPct))}%` }}
+                  className="pointer-events-none absolute top-0.5 -translate-x-1/2 z-10"
                 >
-                  {c.resolved && <Check className="wv-check w-2.5 h-2.5 text-white" strokeWidth={4} />}
+                  <PickPin color={color} resolved={c.resolved} fresh={freshNotes.has(c.id)} />
                 </span>
               );
             })}

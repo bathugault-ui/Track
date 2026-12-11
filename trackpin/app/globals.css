@@ -286,3 +286,25 @@ input[type="checkbox"]:checked { animation: tp-pop 0.28s cubic-bezier(0.34, 1.56
 .wv-seek[data-dragging]::-webkit-slider-thumb, .wv-seek:active::-webkit-slider-thumb { transform: scale(1.45); }
 .wv-seek[data-dragging]::-moz-range-thumb, .wv-seek:active::-moz-range-thumb { transform: scale(1.45); }
 .wv-seek:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
+
+/* Épingle-médiator : elle tombe, se plante (pointe en bas) et une onde se propage autour */
+@keyframes wv-plant {
+  0% { transform: translateY(-36px) rotate(-18deg) scale(1.15); opacity: 0; }
+  55% { transform: translateY(3px) rotate(4deg); opacity: 1; }
+  75% { transform: translateY(-2px) rotate(-2deg); }
+  100% { transform: none; }
+}
+.wv-plant { transform-origin: 50% 100%; animation: wv-plant 0.62s cubic-bezier(0.2, 0.9, 0.25, 1.25) both; }
+@keyframes wv-pin-ripple {
+  from { transform: translate(-50%, -50%) scale(0.3); opacity: 0.9; }
+  to { transform: translate(-50%, -50%) scale(3); opacity: 0; }
+}
+.wv-pin-ripple {
+  position: absolute; left: 50%; bottom: -2px; width: 14px; height: 14px; border-radius: 999px; border: 2px solid;
+  pointer-events: none; opacity: 0; animation: wv-pin-ripple 0.7s ease-out 0.3s both;
+}
+svg .wv-check { transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) {
+  .wv-plant, .wv-pin-ripple { animation: none; }
+  .wv-pin-ripple { display: none; }
+}

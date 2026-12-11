@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-epingles-mediator",
+    date: "2026-12-11",
+    title: "Des épingles en forme de médiator",
+    items: [
+      "Les notes sont maintenant des médiators plantés sur l’onde, à la couleur de leur sujet ; une coche blanche quand elles sont corrigées.",
+      "Une nouvelle note tombe et se plante, avec une petite onde autour (et une légère vibration sur Android).",
+    ],
+  },
+  {
     id: "2026-12-11-lecteur-plein-ecran",
     date: "2026-12-11",
     title: "Lecteur plein écran et épingles à la volée",

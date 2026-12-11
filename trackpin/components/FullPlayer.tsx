@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, MapPin, Pause, Play, RotateCcw, RotateCw, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, RotateCcw, RotateCw, X } from "lucide-react";
+import { PickIcon, PickPin } from "@/components/PickPin";
 import type { CommentCategory, TrackComment, TrackSection } from "@/lib/types";
 import { sectionAt } from "@/lib/sections";
 
@@ -223,6 +224,11 @@ export default function FullPlayer(props: FullPlayerProps) {
     setError("");
     try {
       await onPin(draft);
+      try {
+        navigator.vibrate?.(12); // petit « clac » de l'épingle (Android)
+      } catch {
+        /* pas de vibration */
+      }
       setToast(draft.end != null ? `Épinglé de ${short(draft.at)} à ${short(draft.end)}` : `Épinglé à ${short(draft.at)}`);
       setDraft(null);
     } catch (err) {
@@ -355,12 +361,13 @@ export default function FullPlayer(props: FullPlayerProps) {
                     className="absolute top-0 -translate-x-1/2 grid place-items-center w-7 h-7"
                     style={{ left: `${left}%` }}
                   >
-                    <span
-                      className={`grid place-items-center w-4 h-4 rounded-full ring-2 ring-canvas shadow ${freshIds.has(c.id) ? "wv-drop" : ""} ${selectedId === c.id ? "scale-125" : ""} transition-transform`}
-                      style={{ backgroundColor: color }}
-                    >
-                      {c.resolved && <Check className="w-2.5 h-2.5 text-white" strokeWidth={4} aria-hidden="true" />}
-                    </span>
+                    <PickPin
+                      color={color}
+                      resolved={c.resolved}
+                      fresh={freshIds.has(c.id)}
+                      width={18}
+                      className={`transition-transform ${selectedId === c.id ? "scale-125" : ""}`}
+                    />
                   </button>
                 );
               })}
@@ -370,7 +377,9 @@ export default function FullPlayer(props: FullPlayerProps) {
                   className="absolute top-0 -translate-x-1/2 grid place-items-center w-7 h-7 pointer-events-none"
                   style={{ left: `${Math.min(98, Math.max(2, (draft.at / duration) * 100))}%` }}
                 >
-                  <MapPin className="w-6 h-6 -mt-1 text-ink fill-pop motion-safe:animate-bounce" strokeWidth={2} />
+                  <span className="motion-safe:animate-bounce">
+                    <PickPin color="#7DD3FC" width={20} />
+                  </span>
                 </span>
               )}
             </div>
@@ -540,7 +549,7 @@ export default function FullPlayer(props: FullPlayerProps) {
               data-full-pin-start=""
               className="inline-flex items-center justify-center gap-2.5 w-full min-h-[56px] rounded-2xl bg-ink text-onInk text-base font-semibold active:scale-[0.98] transition disabled:opacity-40"
             >
-              <MapPin className="w-5 h-5" aria-hidden="true" />
+              <PickIcon className="w-4 h-5" />
               Épingler une note à <span className="font-mono tabular-nums">{short(currentTime)}</span>
             </button>
           ) : (
@@ -644,7 +653,7 @@ export default function FullPlayer(props: FullPlayerProps) {
                   disabled={sending || !draft.content.trim()}
                   className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-ink text-onInk text-sm font-semibold disabled:opacity-40"
                 >
-                  <MapPin className="w-4 h-4" aria-hidden="true" />
+                  <PickIcon className="w-3.5 h-4" />
                   {sending ? "Envoi…" : "Épingler"}
                 </button>
               </div>
