@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-session-mao",
+    date: "2026-12-11",
+    title: "Session MAO",
+    items: [
+      "Liez chaque projet à sa session Logic, Ableton, FL Studio, Pro Tools… avec le chemin du fichier et vos notes.",
+      "« Copier le chemin » : collez-le dans le Finder (⌘ ⇧ G) ou Windows + R pour rouvrir la session en 2 secondes.",
+      "Visible par vous seul, jamais par le client.",
+    ],
+  },
+  {
     id: "2026-12-11-beta",
     date: "2026-12-11",
     title: "Bienvenue dans la bêta",

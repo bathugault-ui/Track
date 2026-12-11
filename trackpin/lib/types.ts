@@ -85,6 +85,10 @@ export interface TrackProject {
   activity?: ClientActivity[];
   /** Créateur uniquement : messages du client non lus (calculé, pas une colonne). */
   unread_messages?: number;
+  /** Créateur uniquement : session MAO liée au projet (logiciel, chemin du fichier, note). Jamais envoyée au client. */
+  session_daw?: string | null;
+  session_path?: string | null;
+  session_note?: string | null;
   /** Identité du studio affichée au client (nom, logo, couleur). */
   studio?: StudioBrand | null;
   versions: ProjectVersion[];

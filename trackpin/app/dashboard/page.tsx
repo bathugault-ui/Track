@@ -40,6 +40,7 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { BrandMark } from "@/components/BrandLogo";
 import ShareDialog from "@/components/ShareDialog";
 import ProjectEditDialog, { type ProjectEditPayload } from "@/components/ProjectEditDialog";
+import SessionCard, { type SessionPayload } from "@/components/SessionCard";
 import { useStudioTasks } from "@/lib/studioTasks";
 import { CARD_PAYMENTS } from "@/lib/paymentMode";
 import {
@@ -69,6 +70,9 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
   has_master: true,
   master_file_name: "Nuit_Blanche_MASTER_24bit.wav",
   master_size_bytes: 61_865_984,
+  session_daw: "logic",
+  session_path: "/Users/studio/Musique/Clients/Lucas/Nuit Blanche/Nuit Blanche.logicx",
+  session_note: "Voix : Waves CLA-76 + Soothe2. Bus master : Pro-L 2 à -9 LUFS.",
   versions: [
     {
       id: "v1",
@@ -623,6 +627,9 @@ export default function DashboardPage() {
         client_email: r.client_email,
         client_notify: r.client_notify,
         client_unsubscribed_at: r.client_unsubscribed_at,
+        session_daw: r.session_daw ?? null,
+        session_path: r.session_path ?? null,
+        session_note: r.session_note ?? null,
         // Versions dans l'ordre d'ajout : V1, V2, V3…
         versions: (
           await Promise.all(((r.project_versions || []) as Record<string, unknown>[]).map(mapOwnerVersion))
@@ -1669,6 +1676,15 @@ export default function DashboardPage() {
     setStatusMessage(`Projet « ${changes.title} » enregistré.`);
   };
 
+  const handleSaveSession = async (project: TrackProject, changes: SessionPayload) => {
+    if (isRealProject(project)) {
+      const { error } = await supabase!.from("projects").update(changes).eq("id", project.id);
+      if (error) throw new Error("Enregistrement impossible. Réessayez.");
+    }
+    setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, ...changes } : p)));
+    setStatusMessage(changes.session_daw || changes.session_path ? "Session MAO enregistrée." : "Session MAO retirée.");
+  };
+
   const handleMarkPaid = async (project: TrackProject) => {
     if (isRealProject(project)) {
       const { data } = await supabase!.auth.getSession();
@@ -1859,6 +1875,9 @@ export default function DashboardPage() {
           </p>
         )}
 
+        {previewRole === "creator" && (
+          <SessionCard project={activeProject} onSave={(changes) => handleSaveSession(activeProject, changes)} />
+        )}
         <div style={previewRole === "client" ? brandStyle(studio.accent) : undefined}>
         {previewRole === "client" && (
           <div className="mb-5 rounded-2xl overflow-hidden border border-stone">
