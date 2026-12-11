@@ -155,6 +155,11 @@ interface StudioPlayerProps {
 /** Onglets sous le lecteur : notes, client (créateur seulement), validation et livraison. */
 /** « V2 · Master Final » → « V2 » : assez court pour un bouton. */
 const shortLabel = (label: string) => label.split("·")[0].trim() || label;
+/** « 0:31 » : temps court pour la liste des notes. */
+const clock = (sec: number) => {
+  const t = Math.max(0, Math.floor(sec));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+};
 
 export type PlayerTab = "notes" | "client" | "delivery";
 
@@ -1885,6 +1890,8 @@ export default function StudioPlayer({
 
   // Réponses rapides du studio : un geste depuis le téléphone
   const QUICK_REPLIES = ["Corrigé dans la prochaine version", "Je regarde ça", "On en parle en session"] as const;
+  // Liste des notes compacte : texte long replié sur 2 lignes
+  const [expandedNotes, setExpandedNotes] = useState<Set<string>>(() => new Set());
   const [quickSending, setQuickSending] = useState<string | null>(null);
   const sendQuickReply = async (parent: TrackComment, text: string) => {
     setQuickSending(parent.id);
@@ -3259,11 +3266,8 @@ export default function StudioPlayer({
                   project.versions.some((v) => v.label === item.version_label);
                 const abActive = abId === item.id;
                 return (
-                  <li
-                    key={item.id}
-                    className="py-4"
-                  >
-                    <div className="flex items-start gap-3">
+                  <li key={item.id} className="py-3">
+                    <div className="flex items-start gap-2.5">
                       <button
                         type="button"
                         onClick={() => listenNote(item, item.version_label)}
@@ -3272,30 +3276,104 @@ export default function StudioPlayer({
                             ? `Écouter ${item.version_label} de ${formatTimecode(item.timestamp_sec)} à ${formatTimecode(item.end_sec)} en boucle`
                             : `Écouter ${item.version_label} à ${formatTimecode(item.timestamp_sec)}`
                         }
-                        className="min-h-[44px] px-2.5 rounded-lg bg-alabaster font-mono text-sm font-semibold text-ink hover:text-brandText transition shrink-0 tabular-nums"
+                        className="min-h-[44px] min-w-[52px] px-2 rounded-lg bg-alabaster font-mono text-sm font-semibold text-ink hover:text-brandText transition shrink-0 tabular-nums"
                       >
-                        {formatTimecode(item.timestamp_sec)}
+                        {clock(item.timestamp_sec)}
                         {item.end_sec != null && (
-                          <span className="block -mt-0.5 text-xs font-medium text-muted">→ {formatTimecode(item.end_sec)}</span>
+                          <span className="block -mt-0.5 text-xs font-medium text-muted">→ {clock(item.end_sec)}</span>
                         )}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-sm font-semibold text-ink">{item.author_name}</span>
-                          <span className="inline-flex items-center gap-1 text-xs text-muted">
-                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.color }} aria-hidden="true" />
+                        <div className="flex items-center gap-1 -mt-0.5 -mb-1">
+                          <p className="min-w-0 flex-1 flex items-center gap-1.5 text-xs text-muted">
+                          <span className="min-w-0 max-w-[55%] truncate text-sm font-semibold text-ink">{item.author_name}</span>
+                          <span className="shrink-0 w-2 h-2 rounded-full" style={{ backgroundColor: meta.color }} aria-hidden="true" />
+                          <span className="truncate">
                             {meta.label}
-                            {sectionAt(sections, item.timestamp_sec) && (
-                              <span className="font-semibold text-ink"> · {sectionAt(sections, item.timestamp_sec)!.label}</span>
-                            )}{" "}
-                            · {item.version_label}
+                            {sectionAt(sections, item.timestamp_sec) && ` · ${sectionAt(sections, item.timestamp_sec)!.label}`} · {shortLabel(item.version_label)}
                           </span>
+                        </p>
+                          <div className="shrink-0 flex items-center gap-1 -mr-1">
+                            <button
+                              type="button"
+                              aria-expanded={replyOpenId === item.id}
+                              onClick={() => openReply(item.id)}
+                              aria-label={`Répondre à ${item.author_name}${replies.length ? ` (${replies.length} réponse${replies.length > 1 ? "s" : ""})` : ""}`}
+                              title="Répondre"
+                              className={`relative grid place-items-center w-11 h-11 rounded-full transition ${
+                                replyOpenId === item.id ? "bg-ink text-onInk" : "text-muted hover:text-ink hover:bg-alabaster"
+                              }`}
+                            >
+                              <Reply className="w-[18px] h-[18px]" aria-hidden="true" />
+                              {replies.length > 0 && (
+                                <span aria-hidden="true" className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-alabaster text-[10px] font-bold leading-4 text-ink">
+                                  {replies.length}
+                                </span>
+                              )}
+                            </button>
+                            {mode === "creator" && onToggleResolve && (
+                              item.resolved ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onToggleResolve(item.id, false, null);
+                                    setAnnounce("Note rouverte.");
+                                  }}
+                                  aria-label={`Rouvrir la note de ${item.author_name}`}
+                                  title="Rouvrir"
+                                  className="grid place-items-center w-11 h-11 rounded-full text-muted hover:text-ink hover:bg-alabaster"
+                                >
+                                  <RotateCcw className="w-[18px] h-[18px]" aria-hidden="true" />
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onToggleResolve(item.id, true, fixValue || null);
+                                    setAnnounce(fixValue ? `Note corrigée en ${fixValue}.` : "Note marquée comme corrigée.");
+                                  }}
+                                  aria-label={`Marquer corrigée la note de ${item.author_name} à ${formatTimecode(item.timestamp_sec)}`}
+                                  title="Marquer corrigée"
+                                  className="grid place-items-center w-11 h-11 rounded-full bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                >
+                                  <Check className="w-5 h-5" strokeWidth={2.5} aria-hidden="true" />
+                                </button>
+                              )
+                            )}
+                          </div>
                         </div>
-                        {item.content && (
-                          <p className={`mt-1 text-[15px] leading-relaxed break-words ${item.resolved ? "text-muted" : "text-ink"}`}>
-                            {item.content}
-                          </p>
-                        )}
+                        {item.content && (() => {
+                          const long = item.content.length > 90 || item.content.includes("\n");
+                          const open = expandedNotes.has(item.id);
+                          return (
+                            <>
+                              <p
+                                className={`mt-0.5 text-[15px] leading-snug break-words whitespace-pre-line ${item.resolved ? "text-muted" : "text-ink"} ${
+                                  long && !open ? "line-clamp-2" : ""
+                                }`}
+                              >
+                                {item.content}
+                              </p>
+                              {long && (
+                                <button
+                                  type="button"
+                                  aria-expanded={open}
+                                  onClick={() =>
+                                    setExpandedNotes((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(item.id)) next.delete(item.id);
+                                      else next.add(item.id);
+                                      return next;
+                                    })
+                                  }
+                                  className="text-sm font-semibold text-muted hover:text-ink underline underline-offset-2"
+                                >
+                                  {open ? "Voir moins" : "Voir plus"}
+                                </button>
+                              )}
+                            </>
+                          );
+                        })()}
                         {item.voice_path && (
                           <div className="mt-2">
                             <VoiceClip src={voiceSrc(item.voice_path)} duration={item.voice_duration_sec} onPlay={pauseTrack} />
@@ -3393,69 +3471,6 @@ export default function StudioPlayer({
                       </ul>
                     )}
 
-                    <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-2 sm:pl-[4.5rem]">
-                      <button
-                        type="button"
-                        aria-expanded={replyOpenId === item.id}
-                        onClick={() => openReply(item.id)}
-                        className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink"
-                      >
-                        <Reply className="w-4 h-4" aria-hidden="true" /> Répondre
-                        {replies.length > 0 && <span className="text-muted font-normal">({replies.length})</span>}
-                      </button>
-                      {mode === "creator" && onToggleResolve && (
-                        item.resolved ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onToggleResolve(item.id, false, null);
-                              setAnnounce("Note rouverte.");
-                            }}
-                            className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink"
-                          >
-                            <RotateCcw className="w-4 h-4" aria-hidden="true" /> Rouvrir
-                          </button>
-                        ) : (
-                          <div className="ml-auto flex items-stretch gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onToggleResolve(item.id, true, fixValue || null);
-                                setAnnounce(fixValue ? `Note corrigée en ${fixValue}.` : "Note marquée comme corrigée.");
-                              }}
-                              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full text-sm font-semibold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
-                            >
-                              <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Marquer corrigée
-                            </button>
-                          </div>
-                        )
-                      )}
-                    </div>
-
-                    {mode === "creator" &&
-                      !item.resolved &&
-                      replyOpenId !== item.id &&
-                      !replies.some((r) => r.author_role === "creator") && (
-                        <div
-                          role="group"
-                          aria-label={`Réponse rapide à ${item.author_name}`}
-                          className="mt-1 flex flex-wrap items-center gap-1.5 sm:pl-[4.5rem]"
-                        >
-                          <Zap className="shrink-0 self-center w-4 h-4 text-muted" aria-hidden="true" />
-                          {QUICK_REPLIES.map((text) => (
-                            <button
-                              key={text}
-                              type="button"
-                              disabled={quickSending === item.id}
-                              onClick={() => void sendQuickReply(item, text)}
-                              className="shrink-0 min-h-[40px] px-3 rounded-full border border-stone bg-surface text-sm font-medium text-ink hover:border-stoneStrong disabled:opacity-50 whitespace-nowrap"
-                            >
-                              {text}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
                     {replyOpenId === item.id && (
                       <form onSubmit={(e) => sendReply(e, item)} className="mt-3 grid gap-2">
                         {!authorName.trim() && (
@@ -3476,6 +3491,25 @@ export default function StudioPlayer({
                         <label htmlFor={`reply-${item.id}`} className="text-sm font-semibold text-ink">
                           Réponse à {item.author_name}
                         </label>
+                        {mode === "creator" && !item.resolved && (
+                          <div role="group" aria-label="Réponses rapides" className="flex flex-wrap items-center gap-1.5">
+                            <Zap className="shrink-0 w-4 h-4 text-muted" aria-hidden="true" />
+                            {QUICK_REPLIES.map((text) => (
+                              <button
+                                key={text}
+                                type="button"
+                                disabled={quickSending === item.id}
+                                onClick={() => {
+                                  void sendQuickReply(item, text);
+                                  setReplyOpenId(null);
+                                }}
+                                className="shrink-0 min-h-[40px] px-3 rounded-full border border-stone bg-surface text-sm font-medium text-ink hover:border-stoneStrong disabled:opacity-50 whitespace-nowrap"
+                              >
+                                {text}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                         <textarea
                           id={`reply-${item.id}`}
                           rows={2}
