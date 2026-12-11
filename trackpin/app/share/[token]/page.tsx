@@ -216,6 +216,13 @@ export default function ShareClientPage() {
         watermark_enabled: true,
         watermark_interval_sec: 15,
         has_master: true,
+        sections: [
+          { t: 0, label: "Intro" },
+          { t: 2, label: "Couplet 1" },
+          { t: 5, label: "Refrain 1" },
+          { t: 8, label: "Couplet 2" },
+          { t: 10.5, label: "Outro" },
+        ],
         versions: [
           {
             id: "v1",

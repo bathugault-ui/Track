@@ -37,7 +37,7 @@ import { StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import type { FocusTarget } from "@/lib/dashboard";
 import Dialog from "@/components/Dialog";
-import { ClientActivity, ClientNotification, PreviewStatus, ProjectMessage, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
+import { ClientActivity, ClientNotification, PreviewStatus, ProjectMessage, ProjectVersion, TrackComment, TrackProject, TrackSection } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { BrandMark } from "@/components/BrandLogo";
 import ShareDialog from "@/components/ShareDialog";
@@ -80,6 +80,13 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
   bpm: 124,
   share_token: "demo-studio-2026",
   revision_rounds: 2,
+  sections: [
+    { t: 0, label: "Intro" },
+    { t: 2, label: "Couplet 1" },
+    { t: 5, label: "Refrain 1" },
+    { t: 8, label: "Couplet 2" },
+    { t: 10.5, label: "Outro" },
+  ],
   client_email: "lucas@exemple.fr",
   client_notify: true,
   price_cents: 15000,
@@ -745,6 +752,7 @@ export default function DashboardPage() {
         session_daw: r.session_daw ?? null,
         session_path: r.session_path ?? null,
         session_note: r.session_note ?? null,
+        sections: Array.isArray(r.sections) ? (r.sections as TrackSection[]) : [],
         // Versions dans l'ordre d'ajout : V1, V2, V3…
         versions: (
           await Promise.all(((r.project_versions || []) as Record<string, unknown>[]).map(mapOwnerVersion))
@@ -1730,6 +1738,18 @@ export default function DashboardPage() {
     setStatusMessage("Aperçu : retours envoyés (simulation). Votre client le fait depuis son lien.");
   };
 
+  /** Structure du morceau (Intro, Couplet 1, Refrain 1…) : visible par le client sur l'onde et dans ses notes. */
+  const handleUpdateSections = async (sections: TrackSection[]) => {
+    const project = activeProject;
+    setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, sections } : p)));
+    if (!isSupabaseConfigured || !supabase || project.id.startsWith("demo") || project.id.startsWith("local")) return;
+    const { error } = await supabase.from("projects").update({ sections }).eq("id", project.id);
+    if (error) {
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, sections: project.sections } : p)));
+      throw new Error("La structure n’a pas pu être enregistrée.");
+    }
+  };
+
   const handleUpdatePrice = async (priceCents: number) => {
     const project = activeProject;
     if (project.is_paid) throw new Error("Ce master est déjà payé : son prix ne peut plus changer.");
@@ -2270,6 +2290,7 @@ export default function DashboardPage() {
           onAddVersion={handleAddVersion}
           onUploadMaster={handleUploadMaster}
           onUpdatePrice={handleUpdatePrice}
+          onUpdateSections={handleUpdateSections}
           onUpdateRounds={handleUpdateRounds}
           onSendFeedback={handlePreviewSendFeedback}
           onApprove={handleApprove}

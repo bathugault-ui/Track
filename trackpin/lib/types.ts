@@ -46,6 +46,12 @@ export interface ProjectVersion {
   created_at?: string;
 }
 
+/** Repère de structure du morceau (Intro, Couplet 1, Refrain 1…), posé par le studio. */
+export interface TrackSection {
+  t: number;
+  label: string;
+}
+
 export interface TrackProject {
   id: string;
   user_id?: string;
@@ -70,6 +76,8 @@ export interface TrackProject {
   approved_at?: string | null;
   approved_by?: string | null;
   approved_version?: string | null;
+  /** Structure du morceau, triée par temps (vide si le studio ne l'a pas posée). */
+  sections?: TrackSection[];
   /** Tours de révision inclus, choisis par le studio (null ou absent = sans limite). */
   revision_rounds?: number | null;
   /** Le client a signalé avoir fini ses retours sur cette version (écrit par send_shared_feedback). */

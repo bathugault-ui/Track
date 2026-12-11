@@ -29,10 +29,13 @@ import {
   ZoomIn,
   ZoomOut,
   X,
+  ListMusic,
+  Zap,
 } from "lucide-react";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { roundBadge, roundInfo } from "@/lib/rounds";
-import { CommentCategory, TrackComment, TrackProject } from "@/lib/types";
+import { CommentCategory, TrackComment, TrackProject, TrackSection } from "@/lib/types";
+import { SECTION_PRESETS, addSection, nextSectionLabel, normalizeSections, removeSection, sectionAt } from "@/lib/sections";
 import {
   createDemoAudio,
   createDemoWavBlob,
@@ -62,6 +65,8 @@ interface StudioPlayerProps {
   onSendFeedback?: () => Promise<void>;
   /** Studio : change le nombre de tours de révision inclus (null = sans limite). */
   onUpdateRounds?: (rounds: number | null) => Promise<void>;
+  /** Studio : enregistre la structure du morceau (Intro, Couplet 1, Refrain 1…). */
+  onUpdateSections?: (sections: TrackSection[]) => Promise<void>;
   /** Créateur : marque une note corrigée (dans une version précise) ou la rouvre. */
   onToggleResolve?: (commentId: string, resolved: boolean, fixedInVersion?: string | null) => Promise<void>;
   /** Client : valide la version finale (nom + version exacte). */
@@ -179,6 +184,7 @@ export default function StudioPlayer({
   voiceDemo = false,
   onSendFeedback,
   onToggleResolve,
+  onUpdateSections,
   onUnlockPayment,
   onMarkPaid,
   onDeclarePaid,
@@ -282,6 +288,27 @@ export default function StudioPlayer({
   const [lufsMatch, setLufsMatch] = useState(true);
   const [bandFilter, setBandFilter] = useState<"full" | "bass" | "mids" | "highs">("full");
   const [toolsOpen, setToolsOpen] = useState(false);
+  // Structure du morceau (repères Intro / Couplet / Refrain…)
+  const [structureOpen, setStructureOpen] = useState(false);
+  const [sectionsLocal, setSectionsLocal] = useState<TrackSection[]>(() => normalizeSections(project.sections));
+  useEffect(() => {
+    setSectionsLocal(normalizeSections(project.sections));
+  }, [project.id, project.sections]);
+  const [sectionError, setSectionError] = useState("");
+  const [customSection, setCustomSection] = useState("");
+  const sections = sectionsLocal;
+  const saveSections = async (next: TrackSection[], message: string) => {
+    const prev = sectionsLocal;
+    setSectionsLocal(next);
+    setSectionError("");
+    setAnnounce(message);
+    try {
+      await onUpdateSections?.(next);
+    } catch {
+      setSectionsLocal(prev);
+      setSectionError("La structure n’a pas pu être enregistrée. Réessayez.");
+    }
+  };
   const [commentFilter, setCommentFilter] = useState<"open" | "resolved" | "all">("open");
   // Message lu par les lecteurs d'écran (note ajoutée, lecture...)
   const [announce, setAnnounce] = useState("");
@@ -1373,6 +1400,33 @@ export default function StudioPlayer({
     }
   };
 
+  // Réponses rapides du studio : un geste depuis le téléphone
+  const QUICK_REPLIES = ["Corrigé dans la prochaine version", "Je regarde ça", "On en parle en session"] as const;
+  const [quickSending, setQuickSending] = useState<string | null>(null);
+  const sendQuickReply = async (parent: TrackComment, text: string) => {
+    setQuickSending(parent.id);
+    setReplyError("");
+    try {
+      await onAddComment({
+        project_id: project.id,
+        version_label: parent.version_label,
+        author_name: authorName.trim() || project.studio?.name || "Studio",
+        author_role: mode,
+        timestamp_sec: parent.timestamp_sec,
+        ...(parent.end_sec != null ? { end_sec: parent.end_sec } : {}),
+        category: parent.category,
+        content: text,
+        resolved: false,
+        parent_id: parent.id,
+      });
+      setAnnounce(`Réponse envoyée : « ${text} ».`);
+    } catch {
+      setAnnounce("La réponse n’a pas pu être envoyée. Réessayez.");
+    } finally {
+      setQuickSending(null);
+    }
+  };
+
   // Corrigée dans quelle version (créateur)
 
   // Validation finale
@@ -1573,6 +1627,11 @@ export default function StudioPlayer({
             <p className="font-mono text-xl sm:text-2xl font-semibold text-ink tabular-nums">
               {formatPosition(currentTime)}
               <span className="text-muted font-normal text-base"> / {formatPosition(duration)}</span>
+              {sectionAt(sections, currentTime) && (
+                <span data-testid="current-section" className="ml-2 align-middle inline-block px-2 py-0.5 rounded-md bg-alabaster font-sans text-sm font-semibold text-ink">
+                  {sectionAt(sections, currentTime)!.label}
+                </span>
+              )}
             </p>
             <p className={`text-sm ${audioUnavailableMessage ? "text-vermilionInk font-medium" : "text-muted"}`}>
               {audioUnavailableMessage ||
@@ -1659,6 +1718,26 @@ export default function StudioPlayer({
                 <span className={`flex-1 w-0.5 rounded-full ${livePeer.writing ? "bg-[#FF7A45]" : "bg-emerald-500"} opacity-80`} />
               </span>
             )}
+            {/* Structure du morceau : un trait et un nom au début de chaque partie */}
+            {duration > 0 &&
+              sections.map((sec, i) => {
+                const left = (sec.t / duration) * 100;
+                const next = sections[i + 1];
+                const width = ((next ? next.t : duration) - sec.t) / duration * 100;
+                return (
+                  <span
+                    key={`${sec.t}-${sec.label}`}
+                    aria-hidden="true"
+                    data-section-marker=""
+                    className="pointer-events-none absolute inset-y-0 z-[5] border-l border-ink/30"
+                    style={{ left: `${left}%`, width: `${width}%` }}
+                  >
+                    <span className="absolute left-1 bottom-[18px] max-w-[calc(100%-0.5rem)] truncate px-1.5 py-0.5 rounded bg-surface/85 text-[11px] font-semibold leading-none text-ink">
+                      {sec.label}
+                    </span>
+                  </span>
+                );
+              })}
             {/* Repères visuels des notes (la liste des notes reste la version accessible) */}
             {project.comments.map((c) => {
               const leftPct = duration > 0 ? (c.timestamp_sec / duration) * 100 : 0;
@@ -1755,9 +1834,22 @@ export default function StudioPlayer({
             className="-ml-2 inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink transition"
           >
             <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-            Outils d’écoute
+            Outils<span className="max-sm:sr-only"> d’écoute</span>
             <ChevronDown className={`w-4 h-4 transition-transform ${toolsOpen ? "rotate-180" : ""}`} aria-hidden="true" />
           </button>
+          {mode === "creator" && onUpdateSections && (
+            <button
+              type="button"
+              aria-expanded={structureOpen}
+              aria-controls="structure-panel"
+              onClick={() => setStructureOpen(!structureOpen)}
+              className="mr-auto inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink transition"
+            >
+              <ListMusic className="w-4 h-4" aria-hidden="true" />
+              Structure
+              {sections.length === 0 && <span className="w-2 h-2 rounded-full bg-brand" aria-hidden="true" />}
+            </button>
+          )}
           <div role="group" aria-label="Zoom de la forme d’onde" className="flex items-center -mr-2">
             <button
               type="button"
@@ -1782,6 +1874,94 @@ export default function StudioPlayer({
             </button>
           </div>
         </div>
+
+        {structureOpen && mode === "creator" && onUpdateSections && (
+          <div id="structure-panel" className="mt-1 p-3 sm:p-4 rounded-xl bg-alabaster">
+            <p className="text-sm font-semibold text-ink">Structure du morceau</p>
+            <p className="mt-0.5 text-sm text-muted">
+              Placez la lecture au début d’une partie, puis touchez son nom. Le client la voit sur l’onde et dans ses notes.
+            </p>
+            <div role="group" aria-label={`Ajouter une partie à ${formatTimecode(currentTime)}`} className="mt-3 flex flex-wrap gap-1.5">
+              {SECTION_PRESETS.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => {
+                    const at = Number(currentTime.toFixed(1));
+                    const label = nextSectionLabel(sections, name, at);
+                    const next = addSection(sections, at, label);
+                    void saveSections(next, `${sectionAt(next, at)?.label || label} à ${formatTimecode(at)}.`);
+                  }}
+                  className="inline-flex items-center gap-1 min-h-[40px] px-3 rounded-full bg-surface border border-stone text-sm font-semibold text-ink hover:border-stoneStrong"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  {name}
+                </button>
+              ))}
+            </div>
+            <form
+              className="mt-2 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = customSection.trim();
+                if (!name) return;
+                const at = Number(currentTime.toFixed(1));
+                void saveSections(addSection(sections, at, name.slice(0, 40)), `${name} à ${formatTimecode(at)}.`);
+                setCustomSection("");
+              }}
+            >
+              <label htmlFor="custom-section" className="sr-only">
+                Autre partie
+              </label>
+              <input
+                id="custom-section"
+                type="text"
+                maxLength={40}
+                value={customSection}
+                onChange={(e) => setCustomSection(e.target.value)}
+                placeholder="Autre : Break, Solo…"
+                className="min-w-0 flex-1 min-h-[44px] px-3 rounded-xl bg-surface border border-stoneStrong text-ink placeholder:text-muted"
+              />
+              <button
+                type="submit"
+                disabled={!customSection.trim()}
+                className="shrink-0 min-h-[44px] px-4 rounded-full bg-ink text-onInk text-sm font-semibold disabled:opacity-40"
+              >
+                Ajouter à {formatTimecode(currentTime).replace(/^00:/, "0:")}
+              </button>
+            </form>
+            {sections.length > 0 && (
+              <ul aria-label="Parties du morceau" className="mt-3 grid gap-1">
+                {sections.map((sec) => (
+                  <li key={`${sec.t}-${sec.label}`} className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => seekTo(sec.t)}
+                      aria-label={`Aller à ${sec.label}, ${formatTimecode(sec.t)}`}
+                      className="min-h-[40px] px-2 rounded-lg bg-surface font-mono text-sm font-semibold tabular-nums text-ink"
+                    >
+                      {formatTimecode(sec.t).replace(/^00:/, "0:")}
+                    </button>
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{sec.label}</span>
+                    <button
+                      type="button"
+                      onClick={() => void saveSections(removeSection(sections, sec.t), `${sec.label} retiré.`)}
+                      aria-label={`Retirer ${sec.label}`}
+                      className="grid place-items-center w-10 h-10 rounded-full text-muted hover:text-ink hover:bg-surface"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {sectionError && (
+              <p role="alert" className="mt-2 text-sm font-medium text-vermilionInk">
+                {sectionError}
+              </p>
+            )}
+          </div>
+        )}
 
         {toolsOpen && (
           <div id="studio-tools" className="mt-1 p-3 sm:p-4 rounded-xl bg-alabaster grid gap-3 sm:grid-cols-2">
@@ -1995,6 +2175,9 @@ export default function StudioPlayer({
                 Note à <span className="font-mono text-brandText tabular-nums">{formatTimecode(noteTime)}</span>
               </>
             )}
+            {sectionAt(sections, noteTime) && (
+              <span className="font-medium text-muted"> · {sectionAt(sections, noteTime)!.label}</span>
+            )}
           </h2>
           {draftTime !== null && draftEnd !== null && (
             <button
@@ -2188,7 +2371,11 @@ export default function StudioPlayer({
                           <span className="text-sm font-semibold text-ink">{item.author_name}</span>
                           <span className="inline-flex items-center gap-1 text-xs text-muted">
                             <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.color }} aria-hidden="true" />
-                            {meta.label} · {item.version_label}
+                            {meta.label}
+                            {sectionAt(sections, item.timestamp_sec) && (
+                              <span className="font-semibold text-ink"> · {sectionAt(sections, item.timestamp_sec)!.label}</span>
+                            )}{" "}
+                            · {item.version_label}
                           </span>
                         </div>
                         {item.content && (
@@ -2331,6 +2518,30 @@ export default function StudioPlayer({
                         )
                       )}
                     </div>
+
+                    {mode === "creator" &&
+                      !item.resolved &&
+                      replyOpenId !== item.id &&
+                      !replies.some((r) => r.author_role === "creator") && (
+                        <div
+                          role="group"
+                          aria-label={`Réponse rapide à ${item.author_name}`}
+                          className="mt-1 flex flex-wrap items-center gap-1.5 sm:pl-[4.5rem]"
+                        >
+                          <Zap className="shrink-0 self-center w-4 h-4 text-muted" aria-hidden="true" />
+                          {QUICK_REPLIES.map((text) => (
+                            <button
+                              key={text}
+                              type="button"
+                              disabled={quickSending === item.id}
+                              onClick={() => void sendQuickReply(item, text)}
+                              className="shrink-0 min-h-[40px] px-3 rounded-full border border-stone bg-surface text-sm font-medium text-ink hover:border-stoneStrong disabled:opacity-50 whitespace-nowrap"
+                            >
+                              {text}
+                            </button>
+                          ))}
+                        </div>
+                      )}
 
                     {replyOpenId === item.id && (
                       <form onSubmit={(e) => sendReply(e, item)} className="mt-3 grid gap-2">

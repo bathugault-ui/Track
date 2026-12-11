@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-structure-reponses",
+    date: "2026-12-11",
+    title: "Structure du morceau et réponses rapides",
+    items: [
+      "Bouton « Structure » sous l’onde : posez Intro, Couplet, Refrain… en un geste. Le client les voit sur l’onde, et chaque note indique sa partie (« Refrain 2 · 1:12 »).",
+      "Sous chaque note du client : « Corrigé dans la prochaine version », « Je regarde ça » ou « On en parle en session », envoyés d’un seul geste.",
+    ],
+  },
+  {
     id: "2026-12-11-boucle-sous-titres",
     date: "2026-12-11",
     title: "Boucler un passage et sous-titres des notes",
