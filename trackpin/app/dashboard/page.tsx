@@ -44,6 +44,10 @@ import ShareDialog from "@/components/ShareDialog";
 import ProjectEditDialog, { type ProjectEditPayload } from "@/components/ProjectEditDialog";
 import SessionCard, { type SessionPayload } from "@/components/SessionCard";
 import FeedbackButton from "@/components/FeedbackButton";
+import ReferencePanel from "@/components/ReferencePanel";
+import StemsPanel from "@/components/StemsPanel";
+import { useProjectFiles } from "@/lib/projectFiles";
+import OnboardingChecklist, { type OnboardingStep } from "@/components/OnboardingChecklist";
 import { isOwnerAccount } from "@/lib/owner";
 import { useStudioTasks } from "@/lib/studioTasks";
 import { CARD_PAYMENTS } from "@/lib/paymentMode";
@@ -56,6 +60,12 @@ import {
 
 /** Nom de fichier sûr pour Supabase Storage. */
 const safeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
+
+/** Aperçu « nouveau compte » (démo sans base) : tableau de bord vide, comme après une inscription. */
+const isFreshDemo = () => typeof window !== "undefined" && (window as unknown as { __tpFresh?: boolean }).__tpFresh === true;
+
+/** Projet d'exemple ouvert depuis « Bien démarrer » : local, jamais enregistré. */
+const EXAMPLE_ID = "demo-example";
 
 const INITIAL_DEMO_PROJECT: TrackProject = {
   id: "demo-project-1",
@@ -309,7 +319,7 @@ export default function DashboardPage() {
   const closeEditProject = useCallback(() => setEditProject(null), []);
 
   const [projects, setProjects] = useState<TrackProject[]>(
-    isSupabaseConfigured ? [] : withDemoActivity([INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS])
+    isSupabaseConfigured || isFreshDemo() ? [] : withDemoActivity([INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS])
   );
   const [view, setView] = useState<"dashboard" | "project">("dashboard");
   const [studio, setStudio] = useState<StudioBrand>({
@@ -408,6 +418,94 @@ export default function DashboardPage() {
 
   const activeProject: TrackProject | undefined =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
+
+  // ---------- Bien démarrer ----------
+  const onboardingKey = `wave-onboarding:${userId || "demo"}`;
+  const [onboarding, setOnboarding] = useState<{ shared?: boolean; hidden?: boolean }>({});
+  useEffect(() => {
+    try {
+      setOnboarding(JSON.parse(localStorage.getItem(onboardingKey) || "{}"));
+    } catch {
+      setOnboarding({});
+    }
+  }, [onboardingKey]);
+  const patchOnboarding = (patch: { shared?: boolean; hidden?: boolean }) =>
+    setOnboarding((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem(onboardingKey, JSON.stringify(next));
+      } catch {
+        /* navigation privée */
+      }
+      return next;
+    });
+  const ownProjects = projects.filter((p) => p.id !== EXAMPLE_ID);
+  const hasExample = projects.some((p) => p.id === EXAMPLE_ID);
+  const onboardingSteps: OnboardingStep[] = [
+    {
+      id: "project",
+      title: "Déposez un premier mix",
+      text: "Un WAV ou un MP3, et votre prix si le client doit régler avant le master.",
+      done: ownProjects.length > 0,
+      action: { label: "Créer un projet", onClick: () => setShowNewModal(true) },
+    },
+    {
+      id: "share",
+      title: "Envoyez le lien à votre client",
+      text: "Il écoute dans son navigateur, sans compte à créer.",
+      done: Boolean(onboarding.shared) || ownProjects.some((p) => (p.activity || []).some((a) => a.kind === "open")),
+      action: ownProjects[0]
+        ? {
+            label: "Copier le lien client",
+            onClick: () => {
+              void copyShareUrl(ownProjects[0]);
+              patchOnboarding({ shared: true });
+            },
+          }
+        : undefined,
+    },
+    {
+      id: "feedback",
+      title: "Recevez ses retours",
+      text: "Il touche l’onde pour noter pile au bon moment, à l’écrit ou en vocal.",
+      done: ownProjects.some((p) => p.comments.some((c) => c.author_role === "client")),
+      action: !hasExample ? { label: "Voir à quoi ça ressemble", onClick: () => openExample() } : undefined,
+    },
+    {
+      id: "reply",
+      title: "Répondez ou envoyez une V2",
+      text: "Répondez note par note, puis déposez la version corrigée : il compare au même endroit.",
+      done: ownProjects.some((p) => p.versions.length > 1 || p.comments.some((c) => c.author_role === "creator" && c.parent_id)),
+      action: (() => {
+        const target = ownProjects.find((p) => p.comments.some((c) => c.author_role === "client"));
+        return target ? { label: "Ouvrir le projet", onClick: () => openProject(target.id) } : undefined;
+      })(),
+    },
+  ];
+  const showOnboarding =
+    !onboarding.hidden && onboardingSteps.some((s) => !s.done) && (!isSupabaseConfigured || Boolean(userEmail));
+
+  const openExample = () => {
+    setProjects((prev) =>
+      prev.some((p) => p.id === EXAMPLE_ID)
+        ? prev
+        : [...prev, { ...withDemoActivity([INITIAL_DEMO_PROJECT])[0], id: EXAMPLE_ID, title: "Exemple · Nuit Blanche", share_token: "demo-example" }]
+    );
+    openProject(EXAMPLE_ID);
+  };
+  const removeExample = () => {
+    setProjects((prev) => prev.filter((p) => p.id !== EXAMPLE_ID));
+    setView("dashboard");
+  };
+
+  // Références du client et stems du projet ouvert
+  const projectFiles = useProjectFiles(
+    view !== "project" || !activeProject
+      ? null
+      : isSupabaseConfigured && supabase && !activeProject.id.startsWith("demo") && !activeProject.id.startsWith("local")
+      ? { kind: "creator", projectId: activeProject.id }
+      : { kind: "demo", projectId: activeProject.id }
+  );
 
   // ---------- En direct avec le client du projet ouvert ----------
   const liveEnabled = Boolean(
@@ -1650,6 +1748,7 @@ export default function DashboardPage() {
     const url = `${window.location.origin}/share/${project.share_token}`;
     try {
       await navigator.clipboard.writeText(url);
+      if (project.id !== EXAMPLE_ID) patchOnboarding({ shared: true });
       setCopiedLink(true);
       setStatusMessage(`Lien client copié : ${project.title}.`);
       setTimeout(() => setCopiedLink(false), 2500);
@@ -1829,7 +1928,16 @@ export default function DashboardPage() {
               <ChevronRight className="w-5 h-5 shrink-0 text-muted" aria-hidden="true" />
             </Link>
           )}
+          {showOnboarding && (
+            <OnboardingChecklist
+              steps={onboardingSteps}
+              welcome={ownProjects.length === 0 && !hasExample}
+              onExample={hasExample ? undefined : openExample}
+              onHide={() => patchOnboarding({ hidden: true })}
+            />
+          )}
           <CreatorDashboard
+            emptyState={showOnboarding ? null : undefined}
             projects={projects.map((p) => ({ ...p, unread_messages: unreadFor(p.id) }))}
             onOpen={openProject}
             onCopyLink={(p) => copyShareUrl(p)}
@@ -1899,7 +2007,18 @@ export default function DashboardPage() {
           </p>
         )}
 
-        {previewRole === "creator" && (
+        {activeProject.id === EXAMPLE_ID && (
+          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-stoneStrong/60 bg-surface px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm text-ink">
+              <strong className="font-semibold">Projet d’exemple.</strong> Explorez librement : rien n’est enregistré ni envoyé.
+              {canPreviewClient ? " Essayez « Vue client » pour voir ce que reçoit votre client." : ""}
+            </p>
+            <button type="button" onClick={removeExample} className="min-h-[44px] text-sm font-semibold text-ink underline underline-offset-2">
+              Retirer l’exemple
+            </button>
+          </div>
+        )}
+        {previewRole === "creator" && activeProject.id !== EXAMPLE_ID && (
           <SessionCard
             project={activeProject}
             demo={!isSupabaseConfigured}
@@ -1945,6 +2064,21 @@ export default function DashboardPage() {
           onSendFeedback={handlePreviewSendFeedback}
           onApprove={handleApprove}
           onReopenApproval={handleReopenApproval}
+          belowPlayer={
+            <ReferencePanel
+              mode={previewRole}
+              store={projectFiles}
+              mixLoudness={activeProject.versions[activeProject.versions.length - 1]?.lufs_integrated}
+            />
+          }
+          deliveryExtra={
+            <StemsPanel
+              mode={previewRole}
+              store={projectFiles}
+              locked={activeProject.price_cents > 0 && !activeProject.is_paid}
+              shareToken={activeProject.share_token}
+            />
+          }
           creatorPanel={
             <>
             <ClientActivityPanel project={activeProject} />
@@ -2040,6 +2174,9 @@ export default function DashboardPage() {
         open={share.open}
         justCreated={share.justCreated}
         onClose={() => setShare({ open: false, justCreated: false })}
+        onShared={() => {
+          if (activeProject && activeProject.id !== EXAMPLE_ID) patchOnboarding({ shared: true });
+        }}
       />
 
       <Dialog

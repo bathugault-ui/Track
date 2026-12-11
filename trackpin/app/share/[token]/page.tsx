@@ -17,6 +17,9 @@ import { ProjectMessage, ProjectVersion, TrackComment, TrackProject } from "@/li
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { generateDeterministicPeaks } from "@/lib/audioUtils";
 import { useLiveRoom } from "@/lib/liveRoom";
+import { useProjectFiles } from "@/lib/projectFiles";
+import ReferencePanel from "@/components/ReferencePanel";
+import StemsPanel from "@/components/StemsPanel";
 
 type SharedVersionRow = Omit<ProjectVersion, "audio_url" | "preview_url" | "file_path">;
 type SharedProjectRow = Omit<TrackProject, "versions" | "comments"> & {
@@ -225,6 +228,10 @@ export default function ShareClientPage() {
 
   const isLive = Boolean(isSupabaseConfigured && supabase && project && project.id !== "shared-demo");
   isLiveRef.current = isLive;
+  // Références du client et stems livrés avec le master
+  const files = useProjectFiles(
+    !project ? null : isLive ? { kind: "client", token, authorName: clientName.trim() || undefined } : { kind: "demo", projectId: project.id }
+  );
 
   useEffect(() => {
     try {
@@ -647,6 +654,8 @@ export default function ShareClientPage() {
           onOpenGuide={() => setGuideOpen(true)}
           onLiveActivity={room.setActivity}
           onNoteTyping={(on, at) => room.setTyping(on, "note", at)}
+          belowPlayer={<ReferencePanel mode="client" store={files} mixLoudness={project.versions[project.versions.length - 1]?.lufs_integrated} />}
+          deliveryExtra={<StemsPanel mode="client" store={files} locked={project.price_cents > 0 && !project.is_paid} shareToken={token} />}
         />
       </main>
       <StudioFooter studio={studio} />

@@ -19,11 +19,14 @@ export default function ShareDialog({
   open,
   justCreated = false,
   onClose,
+  onShared,
 }: {
   project: TrackProject | undefined;
   open: boolean;
   justCreated?: boolean;
   onClose: () => void;
+  /** Le studio a copié ou partagé le lien. */
+  onShared?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
@@ -52,6 +55,7 @@ export default function ShareDialog({
   const nativeShare = async () => {
     try {
       await navigator.share({ title: project.title, text: message });
+      onShared?.();
       setStatus("Lien partagé.");
     } catch (e) {
       // Partage annulé par l'utilisateur : rien à signaler
@@ -61,6 +65,7 @@ export default function ShareDialog({
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
+      onShared?.();
       setCopied(true);
       setStatus("Lien copié.");
       setTimeout(() => setCopied(false), 2500);
@@ -100,13 +105,14 @@ export default function ShareDialog({
         )}
 
         <div className="grid grid-cols-2 gap-2">
-          <a href={`https://wa.me/?text=${enc(message)}`} target="_blank" rel="noopener noreferrer" className={tile}>
+          <a onClick={() => onShared?.()} href={`https://wa.me/?text=${enc(message)}`} target="_blank" rel="noopener noreferrer" className={tile}>
             <MessageCircle className="w-5 h-5 text-emerald-600" aria-hidden="true" /> WhatsApp
           </a>
-          <a href={`sms:?&body=${enc(message)}`} className={tile}>
+          <a onClick={() => onShared?.()} href={`sms:?&body=${enc(message)}`} className={tile}>
             <MessageSquare className="w-5 h-5 text-sky-600" aria-hidden="true" /> SMS
           </a>
           <a
+            onClick={() => onShared?.()}
             href={`mailto:${enc(email)}?subject=${enc(`« ${project.title} » à écouter`)}&body=${enc(message)}`}
             className={tile}
           >

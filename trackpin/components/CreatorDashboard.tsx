@@ -52,6 +52,8 @@ interface CreatorDashboardProps {
   payoutState?: PayoutState;
   /** Crayon sur une carte projet : nom, BPM, e-mail client, suppression. */
   onEditProject?: (project: TrackProject) => void;
+  /** Remplace l'accueil « aucun projet » (ex. par « Bien démarrer », affiché au-dessus). */
+  emptyState?: React.ReactNode;
   /** Tâches perso du studio + tâches automatiques masquées. */
   taskStore?: TaskStore;
 }
@@ -110,6 +112,7 @@ export default function CreatorDashboard({
   onEditPayouts,
   payoutState,
   onEditProject,
+  emptyState,
   taskStore,
 }: CreatorDashboardProps) {
   const [filter, setFilter] = useState<Filter>("all");
@@ -168,6 +171,7 @@ export default function CreatorDashboard({
   };
 
   if (projects.length === 0) {
+    if (emptyState !== undefined) return <>{emptyState}</>;
     return (
       <section className="max-w-xl mx-auto text-center bg-surface border border-stone rounded-2xl p-8">
         <h1 className="font-display uppercase text-5xl leading-[0.95] text-ink">Bienvenue sur <span className="normal-case">.wave</span></h1>

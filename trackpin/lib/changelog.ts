@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-references-stems",
+    date: "2026-12-11",
+    title: "Références et stems",
+    items: [
+      "Références : votre client ajoute « le son qu’il vise » (fichier ou lien Spotify, YouTube…), à écouter au même volume que votre mix.",
+      "Stems : déposez instru, voix, a cappella… dans « Livraison ». Ils se débloquent avec le master, au règlement.",
+      "Nouveaux comptes : « Bien démarrer » guide pas à pas, avec un projet d’exemple à explorer.",
+    ],
+  },
+  {
     id: "2026-12-11-avis",
     date: "2026-12-11",
     title: "Donnez votre avis en 2 clics",

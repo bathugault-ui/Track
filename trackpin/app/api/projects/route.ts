@@ -54,6 +54,11 @@ export async function DELETE(req: Request) {
   const { data: voiceFiles } = await admin.storage.from("voice-notes").list(project.id, { limit: 1000 });
   const voices = (voiceFiles || []).map((f) => `${project.id}/${f.name}`);
 
+  // Références (par projet) et stems (dans le dossier du studio)
+  const { data: extraFiles } = await admin.from("project_files").select("kind, file_path").eq("project_id", project.id);
+  const references = (extraFiles || []).filter((f) => f.kind === "reference" && f.file_path && !f.file_path.startsWith("pending/")).map((f) => f.file_path as string);
+  const stems = (extraFiles || []).filter((f) => f.kind === "stem").map((f) => f.file_path).filter((p): p is string => isOwnedPath(p, user.id));
+
   const { error } = await admin.from("projects").delete().eq("id", project.id).eq("user_id", user.id);
   if (error) return NextResponse.json({ error: "Suppression impossible. Réessayez." }, { status: 500 });
 
@@ -61,7 +66,8 @@ export async function DELETE(req: Request) {
   const removals: [string, string[]][] = [
     ["audio-originals", originals],
     ["audio-previews", previews],
-    ["locked-masters", masters],
+    ["locked-masters", [...masters, ...stems]],
+    ["references", references],
     ["voice-notes", voices],
   ];
   await Promise.all(

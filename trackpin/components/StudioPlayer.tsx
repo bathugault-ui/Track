@@ -47,6 +47,7 @@ import { downloadMidiMarkers } from "@/lib/midiExport";
 import Dialog from "@/components/Dialog";
 import { CARD_PAYMENTS } from "@/lib/paymentMode";
 import { useTheme } from "@/components/ThemeToggle";
+import { SOLO_EVENT, announceSolo } from "@/components/ReferencePanel";
 
 interface StudioPlayerProps {
   project: TrackProject;
@@ -92,6 +93,10 @@ interface StudioPlayerProps {
   onUpdatePrice?: (priceCents: number) => Promise<void>;
   /** Créateur : bloc affiché en tête de la colonne latérale (ex : carte « Client »). */
   creatorPanel?: React.ReactNode;
+  /** Sous le lecteur, avant les onglets (ex. références du client). */
+  belowPlayer?: React.ReactNode;
+  /** Dans « Livraison », sous le master (ex. stems). */
+  deliveryExtra?: React.ReactNode;
   /** Client : appelé une fois par version, après 10 secondes d'écoute réelle (« Vu par le client »). */
   onListened?: (versionLabel: string) => void;
   /** Ouvre un onglet depuis l'extérieur (ex : tâche du tableau de bord) ; « at » distingue deux demandes identiques. */
@@ -189,6 +194,8 @@ export default function StudioPlayer({
   onApprove,
   onReopenApproval,
   creatorPanel,
+  belowPlayer,
+  deliveryExtra,
   requestedTab,
   onListened,
   onPeaksUpgraded,
@@ -395,6 +402,14 @@ export default function StudioPlayer({
 
   // Refs Audio
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // Une référence démarre : le mix se met en pause
+  useEffect(() => {
+    const onSolo = (e: Event) => {
+      if ((e as CustomEvent).detail !== "main") audioRef.current?.pause();
+    };
+    window.addEventListener(SOLO_EVENT, onSolo);
+    return () => window.removeEventListener(SOLO_EVENT, onSolo);
+  }, []);
   // Position à rejoindre dès que la nouvelle version est chargée (« Écouter en V3 »)
   const pendingSeekRef = useRef<number | null>(null);
   // Avant / après d'une note corrigée : boucle autour du passage, bascule de version au même instant
@@ -1239,6 +1254,7 @@ export default function StudioPlayer({
         crossOrigin="anonymous"
         controlsList="nodownload noplaybackrate"
         onContextMenu={(e) => e.preventDefault()}
+        onPlay={() => announceSolo("main")}
       />
       <p className="sr-only" aria-live="polite">{announce}</p>
 
@@ -1550,6 +1566,8 @@ export default function StudioPlayer({
         )}
 
       </section>
+
+      {belowPlayer}
 
       {/* Onglets : une seule partie affichée à la fois, pour éviter de longs défilements */}
       <div className="space-y-3">
@@ -2489,6 +2507,8 @@ export default function StudioPlayer({
               )}
             </div>
           )}
+
+          {deliveryExtra}
 
           {showRegenerate && (
             <details
