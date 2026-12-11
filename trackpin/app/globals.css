@@ -162,7 +162,8 @@ button:hover > .tp-arrow { translate: 3px 0; }
 :root[data-theme="dark"] .text-vermilionDeep { color: #FF8A65; }
 :root[data-theme="dark"] .text-orange-800 { color: #FDBA74; }
 :root[data-theme="dark"] .text-amber-700,
-:root[data-theme="dark"] .text-amber-800 { color: #FCD34D; }
+:root[data-theme="dark"] .text-amber-800,
+:root[data-theme="dark"] .text-amber-900 { color: #FCD34D; }
 :root[data-theme="dark"] .text-sky-700,
 :root[data-theme="dark"] .text-sky-800 { color: #7DD3FC; }
 :root[data-theme="dark"] .text-pink-800 { color: #F9A8D4; }

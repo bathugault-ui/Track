@@ -17,6 +17,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       "Liez chaque projet à sa session Logic, Ableton, FL Studio, Pro Tools… avec le chemin du fichier et vos notes.",
       "« Copier le chemin » : collez-le dans le Finder (⌘ ⇧ G) ou Windows + R pour rouvrir la session en 2 secondes.",
+      "« Parcourir… » : choisissez votre fichier de session, le logiciel est reconnu tout seul.",
+      "Sur Chrome ou Edge (ordinateur) : liez le dossier du projet pour voir vos derniers bounces et les envoyer au client en un clic.",
       "Visible par vous seul, jamais par le client.",
     ],
   },

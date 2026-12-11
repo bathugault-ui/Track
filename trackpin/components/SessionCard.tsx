@@ -1,11 +1,26 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Check, ChevronDown, Copy, FolderOpen, Pencil, Plus, Trash2 } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Copy, FileAudio, FolderOpen, FolderPlus, Pencil, Plus, RefreshCw, Send, Trash2, Unlock } from "lucide-react";
 import Dialog from "@/components/Dialog";
 import type { TrackProject } from "@/lib/types";
+import {
+  dawFromFileName,
+  demoLinked,
+  demoScan,
+  folderSupported,
+  forgetFolder,
+  isTouchOnly,
+  loadFolder,
+  pickFolder,
+  saveFolder,
+  scanFolder,
+  type DirHandle,
+  type FolderAudio,
+  type FolderScan,
+} from "@/lib/sessionFolder";
 
-/** Logiciels proposés (le studio peut aussi en taper un autre). */
+/** Logiciels proposés. */
 export const DAWS: { id: string; label: string; short: string; ext: string; color: string }[] = [
   { id: "logic", label: "Logic Pro", short: "Lo", ext: ".logicx", color: "#3A3A3C" },
   { id: "ableton", label: "Ableton Live", short: "Ab", ext: ".als", color: "#111111" },
@@ -28,14 +43,18 @@ export function dawInfo(id?: string | null) {
   return DAWS.find((d) => d.id === id) || { id, label: id, short: id.slice(0, 2).toUpperCase(), ext: "", color: "#5C5C5C" };
 }
 
+const cleanPath = (path: string) => path.trim().replace(/^["']|["']$/g, "");
+
 /** Nom du fichier à partir du chemin (Mac ou Windows). */
 export function sessionFileName(path?: string | null) {
   if (!path) return "";
-  const clean = path.trim().replace(/^["']|["']$/g, "").replace(/[\\/]+$/, "");
+  const clean = cleanPath(path).replace(/[\\/]+$/, "");
   return clean.split(/[\\/]/).pop() || clean;
 }
 
 const isWindowsPath = (path: string) => /^[a-zA-Z]:\\|^\\\\/.test(path.trim());
+/** Chemin utilisable dans le Finder ou « Exécuter » (et pas seulement un nom de fichier). */
+export const isFullPath = (path: string) => /^(\/|~\/|[a-zA-Z]:[\\/]|\\\\)/.test(cleanPath(path));
 
 async function copyText(text: string) {
   try {
@@ -59,6 +78,19 @@ async function copyText(text: string) {
   }
 }
 
+function ago(ms: number) {
+  const min = Math.round((Date.now() - ms) / 60000);
+  if (min < 1) return "à l’instant";
+  if (min < 60) return `il y a ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `il y a ${h} h`;
+  const d = Math.round(h / 24);
+  if (d < 7) return d === 1 ? "hier" : `il y a ${d} jours`;
+  return new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
+
+const sizeLabel = (bytes: number) => (bytes >= 1_048_576 ? `${Math.round(bytes / 1_048_576)} Mo` : `${Math.max(1, Math.round(bytes / 1024))} Ko`);
+
 function DawBadge({ id, size = 40 }: { id: string; size?: number }) {
   const d = dawInfo(id)!;
   return (
@@ -72,26 +104,319 @@ function DawBadge({ id, size = 40 }: { id: string; size?: number }) {
   );
 }
 
+/* ---------- Dossier lié ---------- */
+
+type FolderStatus = "loading" | "none" | "permission" | "ready" | "error";
+
+interface FolderState {
+  status: FolderStatus;
+  name: string;
+  scan: FolderScan | null;
+  available: boolean;
+  link: (handle: DirHandle | "demo") => Promise<FolderScan | null>;
+  unlink: () => Promise<void>;
+  allow: () => Promise<void>;
+  refresh: () => Promise<void>;
+}
+
+const baseTitle = (title: string) => title.split(/[—–(]/)[0].trim() || "Projet";
+
+function useFolder(projectId: string, projectTitle: string, demo: boolean): FolderState {
+  const [status, setStatus] = useState<FolderStatus>("loading");
+  const [name, setName] = useState("");
+  const [scan, setScan] = useState<FolderScan | null>(null);
+  const handleRef = useRef<DirHandle | null>(null);
+  const [available, setAvailable] = useState(demo);
+
+  const read = useCallback(async (h: DirHandle) => {
+    try {
+      const s = await scanFolder(h);
+      setScan(s);
+      setStatus("ready");
+      return s;
+    } catch {
+      setStatus("error");
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    setScan(null);
+    setName("");
+    handleRef.current = null;
+    if (demo) {
+      setAvailable(true);
+      if (demoLinked.has(projectId)) {
+        setName(baseTitle(projectTitle));
+        setScan(demoScan(projectTitle));
+        setStatus("ready");
+      } else setStatus("none");
+      return;
+    }
+    const ok = folderSupported();
+    setAvailable(ok && !isTouchOnly());
+    if (!ok) {
+      setStatus("none");
+      return;
+    }
+    setStatus("loading");
+    void loadFolder(projectId).then(async (h) => {
+      if (!alive) return;
+      if (!h) return setStatus("none");
+      handleRef.current = h;
+      setName(h.name);
+      const perm = h.queryPermission ? await h.queryPermission({ mode: "read" }).catch(() => "prompt" as PermissionState) : "granted";
+      if (!alive) return;
+      if (perm === "granted") void read(h);
+      else setStatus("permission");
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, demo]);
+
+  const link = async (handle: DirHandle | "demo") => {
+    if (handle === "demo") {
+      demoLinked.add(projectId);
+      const s = demoScan(projectTitle);
+      setName(baseTitle(projectTitle));
+      setScan(s);
+      setStatus("ready");
+      return s;
+    }
+    handleRef.current = handle;
+    setName(handle.name);
+    await saveFolder(projectId, handle).catch(() => null);
+    return read(handle);
+  };
+
+  const unlink = async () => {
+    demoLinked.delete(projectId);
+    handleRef.current = null;
+    if (!demo) await forgetFolder(projectId);
+    setScan(null);
+    setName("");
+    setStatus("none");
+  };
+
+  const allow = async () => {
+    const h = handleRef.current;
+    if (!h?.requestPermission) return;
+    const perm = await h.requestPermission({ mode: "read" }).catch(() => "denied" as PermissionState);
+    if (perm === "granted") await read(h);
+  };
+
+  const refresh = async () => {
+    if (demo) {
+      setScan(demoScan(projectTitle));
+      return;
+    }
+    if (handleRef.current) await read(handleRef.current);
+  };
+
+  return { status, name, scan, available, link, unlink, allow, refresh };
+}
+
+function FolderPanel({
+  folder,
+  versionCount,
+  onSendVersion,
+}: {
+  folder: FolderState;
+  versionCount: number;
+  onSendVersion: (label: string, file: File) => Promise<void>;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const [picked, setPicked] = useState<FolderAudio | null>(null);
+  const [label, setLabel] = useState("");
+  const [sending, setSending] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const next = `V${versionCount + 1}`;
+  const files = folder.scan?.audio || [];
+  const shown = showAll ? files.slice(0, 20) : files.slice(0, 3);
+
+  const choose = (f: FolderAudio) => {
+    setPicked(f);
+    setMsg(null);
+    const base = f.name.replace(/\.(wav|mp3)$/i, "");
+    // « Nuit Blanche V3 (bounce) » → « V3 » ; « Mix voix en avant » → « V3 · Mix voix en avant »
+    setLabel(/\bv\d+\b/i.test(base) ? next : `${next} · ${base}`.slice(0, 60));
+  };
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!picked) return;
+    setSending(true);
+    setMsg(null);
+    try {
+      const file = await picked.getFile();
+      const clean = label.trim().replace(/·\s*$/, "").trim() || next;
+      await onSendVersion(clean, file);
+      setMsg({ ok: true, text: `« ${clean} » ajoutée au projet.` });
+      setPicked(null);
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof Error ? err.message : "Envoi impossible. Réessayez." });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await folder.refresh();
+    setRefreshing(false);
+  };
+
+  return (
+    <div className="mt-3 border-t border-stone pt-2">
+      <div className="flex items-center gap-2">
+        <FolderOpen className="w-4 h-4 shrink-0 text-muted" aria-hidden="true" />
+        <h3 className="min-w-0 flex-1 truncate text-sm font-bold text-ink">Dossier « {folder.name} »</h3>
+        {folder.status === "ready" && (
+          <button
+            type="button"
+            onClick={refresh}
+            aria-label="Actualiser le dossier"
+            className="inline-flex w-11 h-11 shrink-0 items-center justify-center rounded-full text-muted hover:text-ink hover:bg-canvas"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {folder.status === "error" && (
+        <p className="mt-1 text-sm text-vermilionInk">Dossier introuvable : il a peut-être été déplacé. Liez-le à nouveau avec le crayon.</p>
+      )}
+      {folder.status === "permission" && (
+        <div className="mt-1">
+          <p className="text-sm text-muted">Votre navigateur demande votre accord pour relire ce dossier.</p>
+          <button
+            type="button"
+            onClick={() => void folder.allow()}
+            className="mt-2 inline-flex w-full items-center justify-center gap-2 min-h-[48px] px-5 rounded-full border border-stoneStrong text-sm font-bold text-ink hover:bg-canvas"
+          >
+            <Unlock className="w-4 h-4" aria-hidden="true" /> Autoriser l’accès au dossier
+          </button>
+        </div>
+      )}
+
+      {folder.status === "ready" &&
+        (files.length === 0 ? (
+          <p className="mt-1 text-sm text-muted">Aucun bounce WAV ou MP3 dans ce dossier pour l’instant.</p>
+        ) : (
+          <>
+            <p className="text-xs text-muted">Derniers bounces, du plus récent au plus ancien</p>
+            <ul className="mt-2 space-y-2">
+              {shown.map((f) => {
+                const isPicked = picked?.name === f.name && picked.folder === f.folder;
+                return (
+                  <li key={`${f.folder}/${f.name}`} className="rounded-xl bg-canvas border border-stone p-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <FileAudio className="w-5 h-5 shrink-0 text-muted" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-ink" title={f.name}>
+                          {f.name}
+                        </p>
+                        <p className="truncate text-xs text-muted">{[f.folder, ago(f.lastModified), sizeLabel(f.size)].filter(Boolean).join(" · ")}</p>
+                      </div>
+                      {!isPicked && (
+                        <button
+                          type="button"
+                          onClick={() => choose(f)}
+                          aria-label={`Envoyer ${f.name} comme ${next}`}
+                          className="inline-flex shrink-0 items-center gap-1.5 min-h-[44px] px-3.5 rounded-full bg-ink text-onInk text-sm font-bold hover:opacity-90"
+                        >
+                          <Send className="w-3.5 h-3.5" aria-hidden="true" /> {next}
+                        </button>
+                      )}
+                    </div>
+                    {isPicked && (
+                      <form onSubmit={send} className="mt-2">
+                        <label className="block text-xs font-semibold text-ink">
+                          Nom de la version
+                          <input
+                            value={label}
+                            onChange={(e) => setLabel(e.target.value)}
+                            maxLength={60}
+                            className="mt-1 w-full min-h-[44px] px-3 rounded-lg bg-surface border border-stoneStrong/70 text-base text-ink focus:outline-none focus:ring-2 focus:ring-ink"
+                          />
+                        </label>
+                        <div className="mt-2 flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setPicked(null)}
+                            disabled={sending}
+                            className="min-h-[44px] px-4 rounded-full border border-stone text-sm font-semibold text-ink hover:bg-surface"
+                          >
+                            Annuler
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={sending}
+                            className="flex-1 inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-full bg-ink text-onInk text-sm font-bold hover:opacity-90 disabled:opacity-60"
+                          >
+                            <Send className="w-4 h-4" aria-hidden="true" />
+                            {sending ? "Envoi…" : "Envoyer au client"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {files.length > 3 && (
+              <button
+                type="button"
+                aria-expanded={showAll}
+                onClick={() => setShowAll((v) => !v)}
+                className="mt-1 min-h-[44px] text-sm font-semibold text-ink underline underline-offset-2"
+              >
+                {showAll ? "Voir moins" : `Voir les ${Math.min(files.length, 20)} fichiers`}
+              </button>
+            )}
+          </>
+        ))}
+      <p aria-live="polite" className={`text-sm font-semibold ${msg?.ok ? "text-ink" : "text-vermilionInk"} ${msg ? "mt-2" : ""}`}>
+        {msg?.ok && <Check className="inline w-4 h-4 mr-1 -mt-0.5" aria-hidden="true" />}
+        {msg?.text}
+      </p>
+    </div>
+  );
+}
+
+/* ---------- Encadré ---------- */
+
 interface CardProps {
   project: TrackProject;
   onSave: (changes: SessionPayload) => Promise<void>;
+  /** Ajoute un bounce du dossier lié comme nouvelle version. */
+  onSendVersion: (label: string, file: File) => Promise<void>;
+  /** Aperçu sans compte : dossier simulé. */
+  demo?: boolean;
 }
 
 /** Encadré « Session MAO » du projet : visible uniquement par le studio. */
-export default function SessionCard({ project, onSave }: CardProps) {
+export default function SessionCard({ project, onSave, onSendVersion, demo = false }: CardProps) {
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState<"" | "ok" | "fail">("");
   const [noteOpen, setNoteOpen] = useState(false);
+  const folder = useFolder(project.id, project.title, demo);
   const path = project.session_path?.trim() || "";
   const daw = dawInfo(project.session_daw);
-  const hasSession = Boolean(path || daw);
+  const linked = folder.status !== "none" && folder.status !== "loading";
+  const hasSession = Boolean(path || daw || linked);
+  const fullPath = Boolean(path) && isFullPath(path);
 
   useEffect(() => setCopied(""), [project.id, path]);
-
   useEffect(() => setNoteOpen(false), [project.id]);
 
   const copy = async () => {
-    const ok = await copyText(path);
+    const ok = await copyText(cleanPath(path));
     setCopied(ok ? "ok" : "fail");
     window.setTimeout(() => setCopied(""), 6000);
   };
@@ -111,7 +436,9 @@ export default function SessionCard({ project, onSave }: CardProps) {
             <span id="session-title" className="block text-sm font-bold text-ink">
               Lier la session MAO
             </span>
-            <span className="block text-sm text-muted">Retrouvez votre fichier Logic, Ableton, FL… en 2 secondes.</span>
+            <span className="block text-sm text-muted">
+              {folder.available ? "Votre fichier Logic, Ableton, FL… et le dossier de vos bounces." : "Retrouvez votre fichier Logic, Ableton, FL… en 2 secondes."}
+            </span>
           </span>
         </button>
       ) : (
@@ -129,7 +456,7 @@ export default function SessionCard({ project, onSave }: CardProps) {
                 Session MAO{daw ? ` · ${daw.label}` : ""}
               </h2>
               <p className="truncate text-sm font-semibold text-ink" title={path || undefined}>
-                {sessionFileName(path) || "Chemin non renseigné"}
+                {sessionFileName(path) || (linked ? `Dossier « ${folder.name} »` : "Chemin non renseigné")}
               </p>
             </div>
             <button
@@ -142,7 +469,7 @@ export default function SessionCard({ project, onSave }: CardProps) {
             </button>
           </div>
 
-          {path && (
+          {fullPath && (
             <>
               <button
                 type="button"
@@ -161,30 +488,47 @@ export default function SessionCard({ project, onSave }: CardProps) {
               </p>
             </>
           )}
+          {path && !fullPath && (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="mt-3 w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full border border-stoneStrong text-sm font-bold text-ink hover:bg-canvas"
+            >
+              <Copy className="w-4 h-4" aria-hidden="true" /> Ajouter le chemin complet
+            </button>
+          )}
 
-          <button
-            type="button"
-            aria-expanded={noteOpen}
-            onClick={() => setNoteOpen((v) => !v)}
-            className="mt-1 inline-flex items-center gap-1 min-h-[44px] text-sm font-semibold text-ink"
-          >
-            <ChevronDown className={`w-4 h-4 transition-transform ${noteOpen ? "rotate-180" : ""}`} aria-hidden="true" />
-            {project.session_note ? "Détails et notes" : "Détails"}
-          </button>
-          {noteOpen && (
-            <div className="space-y-2 pb-1">
-              {path && <p className="rounded-lg bg-canvas border border-stone px-3 py-2 font-mono text-xs text-muted break-all select-all">{path}</p>}
-              {project.session_note && <p className="whitespace-pre-wrap text-sm text-ink">{project.session_note}</p>}
-              <p className="text-xs text-muted">Visible par vous seul, jamais par le client.</p>
-            </div>
+          {linked && <FolderPanel folder={folder} versionCount={project.versions.length} onSendVersion={onSendVersion} />}
+
+          {(path || project.session_note) && (
+            <>
+              <button
+                type="button"
+                aria-expanded={noteOpen}
+                onClick={() => setNoteOpen((v) => !v)}
+                className="mt-1 inline-flex items-center gap-1 min-h-[44px] text-sm font-semibold text-ink"
+              >
+                <ChevronDown className={`w-4 h-4 transition-transform ${noteOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                {project.session_note ? "Détails et notes" : "Détails"}
+              </button>
+              {noteOpen && (
+                <div className="space-y-2 pb-1">
+                  {path && <p className="rounded-lg bg-canvas border border-stone px-3 py-2 font-mono text-xs text-muted break-all select-all">{path}</p>}
+                  {project.session_note && <p className="whitespace-pre-wrap text-sm text-ink">{project.session_note}</p>}
+                  <p className="text-xs text-muted">Visible par vous seul, jamais par le client.</p>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
 
-      <SessionDialog open={editing} project={project} onClose={() => setEditing(false)} onSave={onSave} />
+      <SessionDialog open={editing} project={project} folder={folder} demo={demo} onClose={() => setEditing(false)} onSave={onSave} />
     </section>
   );
 }
+
+/* ---------- Fenêtre de réglage ---------- */
 
 const field =
   "mt-1 w-full min-h-[48px] px-4 rounded-xl bg-canvas border border-stoneStrong/70 text-base text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ink";
@@ -192,11 +536,15 @@ const field =
 function SessionDialog({
   open,
   project,
+  folder,
+  demo,
   onClose,
   onSave,
 }: {
   open: boolean;
   project: TrackProject;
+  folder: FolderState;
+  demo: boolean;
   onClose: () => void;
   onSave: (changes: SessionPayload) => Promise<void>;
 }) {
@@ -206,6 +554,10 @@ function SessionDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [help, setHelp] = useState(false);
+  const [info, setInfo] = useState("");
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [touch, setTouch] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -215,7 +567,59 @@ function SessionDialog({
     setBusy(false);
     setError("");
     setHelp(false);
-  }, [open, project]);
+    setInfo("");
+    setTouch(isTouchOnly() && !demo);
+  }, [open, project, demo]);
+
+  const linked = folder.status !== "none" && folder.status !== "loading";
+
+  /** Fichier de session choisi : on reconnaît le logiciel et le nom (le navigateur ne donne jamais le chemin). */
+  const applySessionName = (name: string, where = "") => {
+    const found = dawFromFileName(name);
+    if (found) setDaw(found);
+    const current = cleanPath(path);
+    const label = found ? `${dawInfo(found)!.label} reconnu. ` : "";
+    if (isFullPath(current)) {
+      // On garde le dossier déjà saisi et on remplace seulement le nom du fichier.
+      const sep = isWindowsPath(current) ? "\\" : "/";
+      const dir = current.replace(/[\\/][^\\/]*[\\/]?$/, "");
+      if (sessionFileName(current) !== name) setPath(`${dir}${sep}${name}`);
+      setInfo(`${label}Vérifiez que le dossier du chemin est le bon.`);
+    } else {
+      setPath(where ? `${where}/${name}` : name);
+      setInfo(`${label}Le navigateur ne donne que le nom, pas l’emplacement : collez le chemin complet pour pouvoir le copier.`);
+    }
+  };
+
+  const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (f) applySessionName(f.name);
+  };
+
+  const linkFolder = async () => {
+    setError("");
+    setFolderBusy(true);
+    try {
+      const handle = demo ? "demo" : await pickFolder();
+      if (!handle) return;
+      const scan = await folder.link(handle);
+      const n = scan?.audio.length || 0;
+      const found = `${n} fichier${n > 1 ? "s" : ""} audio trouvé${n > 1 ? "s" : ""}.`;
+      const session = scan?.sessions[0];
+      if (session && (!daw || !isFullPath(path))) {
+        const parts = session.split("/");
+        const name = parts.pop()!;
+        const root = handle === "demo" ? baseTitle(project.title) : handle.name;
+        applySessionName(name, [root, ...parts].join("/"));
+        setInfo((v) => `Dossier lié : ${found} ${v}`);
+      } else setInfo(`Dossier lié : ${found}`);
+    } catch {
+      setError("Impossible d’ouvrir ce dossier. Réessayez avec un autre.");
+    } finally {
+      setFolderBusy(false);
+    }
+  };
 
   const submit = async (payload: SessionPayload) => {
     setBusy(true);
@@ -231,15 +635,20 @@ function SessionDialog({
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanPath = path.trim().replace(/^["']|["']$/g, "");
-    if (!daw && !cleanPath) return setError("Choisissez un logiciel ou collez le chemin de la session.");
-    void submit({ session_daw: daw || null, session_path: cleanPath.slice(0, 600) || null, session_note: note.trim().slice(0, 1000) || null });
+    const p = cleanPath(path);
+    if (!daw && !p && !linked) return setError("Choisissez un logiciel, un fichier de session ou un dossier.");
+    void submit({ session_daw: daw || null, session_path: p.slice(0, 600) || null, session_note: note.trim().slice(0, 1000) || null });
   };
 
-  const hadSession = Boolean(project.session_daw || project.session_path || project.session_note);
+  const remove = async () => {
+    await folder.unlink();
+    await submit({ session_daw: null, session_path: null, session_note: null });
+  };
+
+  const hadSession = Boolean(project.session_daw || project.session_path || project.session_note || linked);
 
   return (
-    <Dialog open={open} onClose={onClose} title="Session MAO" description="Retrouvez le fichier de ce projet sur votre ordinateur. Le client ne le voit jamais.">
+    <Dialog open={open} onClose={onClose} title="Session MAO" description="Retrouvez le fichier et les bounces de ce projet. Le client ne voit jamais cette partie.">
       <form onSubmit={save} noValidate>
         <fieldset>
           <legend className="text-sm font-semibold text-ink">Logiciel</legend>
@@ -261,39 +670,110 @@ function SessionDialog({
           </div>
         </fieldset>
 
-        <label className="mt-5 block text-sm font-semibold text-ink">
-          Chemin de la session
-          <input
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            placeholder={`/Users/moi/Musique/${project.title.split(/[—–-]/)[0].trim() || "Projet"}${dawInfo(daw)?.ext || ".logicx"}`}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            maxLength={600}
-            className={`${field} font-mono text-sm`}
-          />
-        </label>
-        <button
-          type="button"
-          aria-expanded={help}
-          onClick={() => setHelp((v) => !v)}
-          className="mt-1 inline-flex items-center gap-1 min-h-[44px] text-sm font-semibold text-ink underline underline-offset-2"
-        >
-          Comment copier ce chemin ?
-        </button>
-        {help && (
-          <ul className="mb-1 space-y-2 rounded-xl bg-surface border border-stone p-3 text-sm text-ink">
-            <li>
-              <strong className="font-semibold">Mac :</strong> clic droit sur le fichier de session, maintenez la touche ⌥ Option, puis
-              « Copier … en tant que chemin d’accès ».
-            </li>
-            <li>
-              <strong className="font-semibold">Windows :</strong> Maj + clic droit sur le fichier, puis « Copier en tant que chemin d’accès ».
-            </li>
-            <li className="text-muted">Collez-le ici. Vous pouvez le renseigner depuis l’ordinateur du studio, il sera aussi visible sur votre téléphone.</li>
-          </ul>
-        )}
+        <div className="mt-5">
+          <label htmlFor="session-path" className="block text-sm font-semibold text-ink">
+            Fichier de session
+          </label>
+          <div className="mt-1 flex gap-2">
+            <input
+              id="session-path"
+              value={path}
+              onChange={(e) => {
+                setPath(e.target.value);
+                setInfo("");
+              }}
+              placeholder={`/Users/moi/Musique/${baseTitle(project.title)}${dawInfo(daw)?.ext || ".logicx"}`}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              maxLength={600}
+              className={`${field} !mt-0 min-w-0 flex-1 font-mono text-sm`}
+            />
+            {!touch && (
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                className="shrink-0 min-h-[48px] px-4 rounded-xl border border-stoneStrong text-sm font-semibold text-ink hover:bg-surface"
+              >
+                Parcourir…
+              </button>
+            )}
+            <input ref={fileInput} type="file" className="hidden" tabIndex={-1} aria-hidden="true" onChange={onPickFile} />
+          </div>
+          <p aria-live="polite" className={`text-sm text-muted ${info ? "mt-1.5" : ""}`}>
+            {info}
+          </p>
+          <button
+            type="button"
+            aria-expanded={help}
+            onClick={() => setHelp((v) => !v)}
+            className="mt-1 inline-flex items-center gap-1 min-h-[44px] text-sm font-semibold text-ink underline underline-offset-2"
+          >
+            Comment copier le chemin complet ?
+          </button>
+          {help && (
+            <ul className="mb-1 space-y-2 rounded-xl bg-surface border border-stone p-3 text-sm text-ink">
+              <li>
+                <strong className="font-semibold">Mac :</strong> clic droit sur le fichier de session, maintenez la touche ⌥ Option, puis
+                « Copier … en tant que chemin d’accès ».
+              </li>
+              <li>
+                <strong className="font-semibold">Windows :</strong> Maj + clic droit sur le fichier, puis « Copier en tant que chemin d’accès ».
+              </li>
+              <li className="text-muted">Collez-le ici. Il sera aussi visible sur votre téléphone.</li>
+            </ul>
+          )}
+        </div>
+
+        <div className="mt-4 rounded-xl border border-stone bg-surface p-3">
+          <p className="text-sm font-semibold text-ink">Dossier du projet</p>
+          {folder.available ? (
+            linked ? (
+              <div className="mt-1 flex flex-wrap items-center gap-x-2">
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-sm text-ink">
+                  <FolderOpen className="w-4 h-4 shrink-0 text-muted" aria-hidden="true" />
+                  <span className="truncate">« {folder.name} » lié</span>
+                </span>
+                <span className="ml-auto flex gap-1">
+                  <button type="button" onClick={linkFolder} disabled={folderBusy} className="min-h-[44px] px-3 rounded-full text-sm font-semibold text-ink hover:bg-canvas">
+                    Changer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void folder.unlink();
+                      setInfo("");
+                    }}
+                    className="min-h-[44px] px-3 rounded-full text-sm font-semibold text-vermilionInk hover:bg-canvas"
+                  >
+                    Délier
+                  </button>
+                </span>
+              </div>
+            ) : (
+              <>
+                <p className="mt-0.5 text-sm text-muted">Vos derniers bounces s’affichent dans le projet, prêts à envoyer au client en un clic.</p>
+                <button
+                  type="button"
+                  onClick={linkFolder}
+                  disabled={folderBusy}
+                  className="mt-2 w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-full border border-stoneStrong text-sm font-bold text-ink hover:bg-canvas disabled:opacity-60"
+                >
+                  <FolderPlus className="w-4 h-4" aria-hidden="true" /> {folderBusy ? "Lecture…" : "Choisir le dossier…"}
+                </button>
+              </>
+            )
+          ) : (
+            <p className="mt-0.5 text-sm text-muted">
+              {touch
+                ? "À faire depuis votre ordinateur, dans Chrome ou Edge."
+                : "Disponible dans Chrome ou Edge : ouvrez .wave avec l’un d’eux pour lier le dossier de vos bounces."}
+            </p>
+          )}
+          {!demo && folder.available && (
+            <p className="mt-1.5 text-xs text-muted">Mémorisé sur cet ordinateur uniquement. Rien n’est envoyé tant que vous n’envoyez pas un bounce.</p>
+          )}
+        </div>
 
         <label className="mt-4 block text-sm font-semibold text-ink">
           Notes <span className="font-normal text-muted">(facultatif)</span>
@@ -318,7 +798,7 @@ function SessionDialog({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void submit({ session_daw: null, session_path: null, session_note: null })}
+              onClick={() => void remove()}
               className="sm:mr-auto inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-full text-sm font-semibold text-vermilionInk hover:bg-alabaster"
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" /> Retirer la session

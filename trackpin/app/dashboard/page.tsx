@@ -1876,7 +1876,12 @@ export default function DashboardPage() {
         )}
 
         {previewRole === "creator" && (
-          <SessionCard project={activeProject} onSave={(changes) => handleSaveSession(activeProject, changes)} />
+          <SessionCard
+            project={activeProject}
+            demo={!isSupabaseConfigured}
+            onSave={(changes) => handleSaveSession(activeProject, changes)}
+            onSendVersion={handleAddVersion}
+          />
         )}
         <div style={previewRole === "client" ? brandStyle(studio.accent) : undefined}>
         {previewRole === "client" && (
