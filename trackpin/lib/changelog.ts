@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-mot-du-studio",
+    date: "2026-12-11",
+    title: "Le mot du studio et « je suis dessus »",
+    items: [
+      "En envoyant une version, ajoutez un mot pour votre client (« J’ai surtout travaillé le refrain »). Il s’affiche en haut de sa page avant qu’il écoute, et dans l’e-mail de la nouvelle version.",
+      "Quand vous ouvrez un projet, votre client voit « Votre studio travaille sur votre V3 en ce moment », puis « a travaillé dessus il y a 2 h ». Moins de « alors, ça avance ? ».",
+    ],
+  },
+  {
     id: "2026-12-11-cloche-email",
     date: "2026-12-11",
     title: "Votre client peut laisser son e-mail",

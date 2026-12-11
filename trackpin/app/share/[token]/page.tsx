@@ -23,6 +23,7 @@ import ReferencePanel from "@/components/ReferencePanel";
 import FirstMixCard from "@/components/FirstMixCard";
 import { UndoHost } from "@/components/Undo";
 import StemsPanel from "@/components/StemsPanel";
+import StudioUpdate from "@/components/StudioUpdate";
 
 type SharedVersionRow = Omit<ProjectVersion, "audio_url" | "preview_url" | "file_path">;
 type SharedProjectRow = Omit<TrackProject, "versions" | "comments"> & {
@@ -222,6 +223,7 @@ export default function ShareClientPage() {
         watermark_enabled: true,
         watermark_interval_sec: 15,
         has_master: true,
+        studio_working_at: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
         sections: [
           { t: 0, label: "Intro" },
           { t: 2, label: "Couplet 1" },
@@ -248,6 +250,7 @@ export default function ShareClientPage() {
             duration_seconds: 12,
             lufs_integrated: -14,
             peaks: generateDeterministicPeaks(`${token}-v2`),
+            studio_note: "J’ai remonté la voix sur les refrains et redonné du punch au kick du couplet 2. Écoute au casque si tu peux, dis-moi pour la reverb de l’outro !",
             created_at: "2026-12-10T10:00:00Z",
           },
         ],
@@ -746,6 +749,8 @@ export default function ShareClientPage() {
             <FirstMixCard mode="client" studioName={studio.name} title={project.title} />
           </div>
         ) : (
+        <>
+        <StudioUpdate project={project} studioName={studio.name} studioHere={Boolean(isLive && room.peer?.role === "creator")} />
         <StudioPlayer
           project={project}
           mode="client"
@@ -766,6 +771,7 @@ export default function ShareClientPage() {
           onNoteTyping={(on, at) => room.setTyping(on, "note", at)}
           deliveryExtra={<StemsPanel mode="client" store={files} locked={project.price_cents > 0 && !project.is_paid} shareToken={token} />}
         />
+        </>
         )}
         {hasListened && <InstallApp variant="client" compact appLabel={project.title} demo={!isLive} className="mt-5" />}
       </main>

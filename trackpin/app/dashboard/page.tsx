@@ -613,6 +613,25 @@ export default function DashboardPage() {
       } else if (sig === "note") void reloadComments(id);
     },
   });
+  // « Je suis dessus » : projet ouvert et page visible, le client voit que le studio y travaille
+  const workingProjectId = liveEnabled && activeProject ? activeProject.id : null;
+  useEffect(() => {
+    if (!workingProjectId || !supabase) return;
+    let last = 0;
+    const beat = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 60_000) return;
+      last = Date.now();
+      void supabase!.from("projects").update({ studio_working_at: new Date().toISOString() }).eq("id", workingProjectId);
+    };
+    beat();
+    const timer = window.setInterval(beat, 4 * 60_000);
+    document.addEventListener("visibilitychange", beat);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", beat);
+    };
+  }, [workingProjectId]);
+
   // Démonstration : un client fictif écoute, écrit, répond
   const [demoPeer, setDemoPeer] = useState<LivePeer | null>(null);
   const [demoTyping, setDemoTyping] = useState<LiveTyping | null>(null);
@@ -769,6 +788,7 @@ export default function DashboardPage() {
       duration_seconds: Number(v.duration_seconds || 0),
       lufs_integrated: Number(v.lufs_integrated || -14),
       peaks: Array.isArray(v.peaks) ? (v.peaks as number[]) : [],
+      studio_note: v.studio_note ? String(v.studio_note) : null,
       created_at: v.created_at ? String(v.created_at) : undefined,
     };
   };
@@ -1715,7 +1735,8 @@ export default function DashboardPage() {
     setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, versions: p.versions.filter((v) => v.id !== versionId) } : p)));
   };
 
-  const handleAddVersion = async (label: string, original: File, onProgress?: (message: string) => void): Promise<string> => {
+  const handleAddVersion = async (label: string, original: File, onProgress?: (message: string) => void, studioNote?: string): Promise<string> => {
+    const note = studioNote?.trim().slice(0, 600) || null;
     let file = original;
     const project = activeProject;
     if (!/\.(wav|mp3)$/i.test(file.name)) {
@@ -1745,6 +1766,7 @@ export default function DashboardPage() {
         duration_seconds: extracted.duration,
         lufs_integrated: -14,
         peaks: extracted.peaks,
+        studio_note: note,
         created_at: new Date().toISOString(),
       };
       setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, versions: [...p.versions, version] } : p)));
@@ -1770,6 +1792,7 @@ export default function DashboardPage() {
         duration_seconds: extracted.duration,
         peaks: extracted.peaks,
         preview_status: watermark ? "pending" : "none",
+        ...(note ? { studio_note: note } : {}),
       })
       .select("id")
       .single();

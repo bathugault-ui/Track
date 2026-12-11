@@ -81,7 +81,7 @@ export async function POST(req: Request) {
       if (typeof refId !== "string") return notFound();
       const { data: v } = await admin
         .from("project_versions")
-        .select("id, project_id, label, created_at")
+        .select("id, project_id, label, created_at, studio_note")
         .eq("id", refId)
         .single();
       if (!v || v.project_id !== project.id) return notFound();
@@ -104,7 +104,12 @@ export async function POST(req: Request) {
         return `${sec ? `${sec.label} · ` : ""}${at} — ${excerpt(c.content || (c.voice_path ? "Note vocale" : "Note"), 90)}`;
       });
       if ((fixed || []).length > 10) changes.push("… et d’autres corrections");
-      result = await notifyClient(admin, project, "new_version", v.id, { baseUrl, versionLabel: v.label, changes });
+      result = await notifyClient(admin, project, "new_version", v.id, {
+        baseUrl,
+        versionLabel: v.label,
+        changes,
+        replyExcerpt: v.studio_note ? excerpt(String(v.studio_note), 400) : null,
+      });
       break;
     }
     case "reply": {

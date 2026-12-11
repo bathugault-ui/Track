@@ -109,7 +109,7 @@ interface StudioPlayerProps {
   /** Copie d'écoute du client : bip activé ou non, et intervalle du bip. */
   onRegeneratePreview?: (intervalSec: number, beep: boolean) => Promise<void>;
   /** Créateur : ajoute une version (V2, V3…) à partir d'un fichier WAV ou MP3. */
-  onAddVersion?: (label: string, file: File, onProgress?: (message: string) => void) => Promise<string | void>;
+  onAddVersion?: (label: string, file: File, onProgress?: (message: string) => void, studioNote?: string) => Promise<string | void>;
   /** Supprime une version et ses fichiers (libère de la place). Refusé pour la dernière ou la version validée. */
   onDeleteVersion?: (versionId: string) => Promise<void>;
   /** Mini-lecteur du studio : accès au son en cours pour continuer l'écoute hors du projet. */
@@ -322,6 +322,8 @@ export default function StudioPlayer({
   const closeDeleteVersion = useCallback(() => setDeleteVersionOpen(false), []);
   const [versionLabel, setVersionLabel] = useState("");
   const [versionFile, setVersionFile] = useState<File | null>(null);
+  // Mot du studio pour le client, affiché en haut de sa page et repris dans l'e-mail
+  const [versionNote, setVersionNote] = useState("");
   const [addingVersion, setAddingVersion] = useState(false);
   // Avancement (ex : compression sans perte) et confirmation visible après l'envoi
   const [uploadStep, setUploadStep] = useState("");
@@ -330,6 +332,7 @@ export default function StudioPlayer({
   const openVersionDialog = () => {
     setVersionLabel(`V${versionCount + 1} · `);
     setVersionFile(null);
+    setVersionNote("");
     setVersionError("");
     setVersionDialogOpen(true);
   };
@@ -345,7 +348,7 @@ export default function StudioPlayer({
     setAddingVersion(true);
     setVersionError("");
     try {
-      const note = await onAddVersion(label, versionFile, setUploadStep);
+      const note = await onAddVersion(label, versionFile, setUploadStep, versionNote.trim() || undefined);
       flyPaperPlane(sendButton);
       setVersionDialogOpen(false);
       setAnnounce(`Version ${label} ajoutée.`);
@@ -4123,6 +4126,24 @@ export default function StudioPlayer({
                   onChange={(e) => setVersionFile(e.target.files?.[0] || null)}
                 />
               </label>
+            </div>
+            <div>
+              <label htmlFor="version-note" className="block text-sm font-semibold text-ink mb-1.5">
+                Un mot pour le client <span className="font-normal text-muted">(facultatif)</span>
+              </label>
+              <textarea
+                id="version-note"
+                rows={3}
+                maxLength={600}
+                value={versionNote}
+                onChange={(e) => setVersionNote(e.target.value)}
+                aria-describedby="version-note-hint"
+                placeholder="Ex : J’ai surtout travaillé le refrain. Écoute au casque si tu peux !"
+                className="w-full px-3.5 py-3 rounded-xl bg-surface border border-stoneStrong text-ink placeholder:text-muted resize-y"
+              />
+              <p id="version-note-hint" className="mt-1 text-sm text-muted">
+                Affiché en haut de sa page avant qu’il écoute, et dans l’e-mail de la nouvelle version.
+              </p>
             </div>
             {project.price_cents > 0 && !project.is_paid && (
               <p className="text-sm text-muted">

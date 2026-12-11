@@ -45,6 +45,8 @@ export interface ProjectVersion {
   duration_seconds: number;
   lufs_integrated: number;
   peaks: number[];
+  /** Mot du studio pour cette version (« J'ai surtout travaillé le refrain »), affiché chez le client. */
+  studio_note?: string | null;
   created_at?: string;
 }
 
@@ -85,6 +87,8 @@ export interface TrackProject {
   /** Le client a signalé avoir fini ses retours sur cette version (écrit par send_shared_feedback). */
   feedback_sent_version?: string | null;
   feedback_sent_at?: string | null;
+  /** « Je suis dessus » : dernier passage du studio sur le projet. */
+  studio_working_at?: string | null;
   /** Créateur uniquement : adresse du client pour les notifications (jamais renvoyée au client). */
   client_email?: string | null;
   /** Créateur uniquement : artiste (studio_clients) auquel le projet est rattaché. */

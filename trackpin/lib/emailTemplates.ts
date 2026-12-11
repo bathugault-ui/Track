@@ -76,6 +76,7 @@ function copyFor(ctx: ClientEmailContext): Copy {
         intro: ctx.changes?.length
           ? `${s} a ajouté ${ctx.versionLabel ? `« ${ctx.versionLabel} »` : "une nouvelle version"} à ${t}. Voici ce qui a changé, à écouter avant / après au même endroit du morceau :`
           : `${s} a ajouté ${ctx.versionLabel ? `« ${ctx.versionLabel} »` : "une nouvelle version"} à ${t}. Vous pouvez la comparer aux précédentes au même endroit du morceau.`,
+        quote: ctx.replyExcerpt ? { label: `Le mot de ${s}`, text: ctx.replyExcerpt } : null,
         button: "Écouter la nouvelle version",
       };
     case "reply":
