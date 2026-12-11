@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
+import InstallApp from "@/components/InstallApp";
+import { isStandalone } from "@/lib/pushClient";
 import { CheckCircle2, Headphones, Link2, MessageCircle, Mail, Smartphone, Sparkles } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -29,6 +31,7 @@ const TO_TEST = [
 export default function BetaInvitePage() {
   const params = useParams<{ code: string }>();
   const code = String(params?.code || "");
+  const router = useRouter();
   const [state, setState] = useState<"checking" | "ok" | "invalid">("checking");
   // Déjà connecté sur cet appareil : l'inscription renverrait vers ce studio-là
   const [signedIn, setSignedIn] = useState<string | null>(null);
@@ -37,9 +40,12 @@ export default function BetaInvitePage() {
     if (!isSupabaseConfigured || !supabase) return;
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session?.user;
-      if (u) setSignedIn(u.email || "votre studio");
+      if (!u) return;
+      // App installée depuis l'invitation et déjà inscrit : on va droit au studio.
+      if (isStandalone()) return router.replace(ROUTES.dashboard);
+      setSignedIn(u.email || "votre studio");
     });
-  }, []);
+  }, [router]);
   const signOut = async () => {
     setSigningOut(true);
     await supabase?.auth.signOut();
@@ -104,6 +110,7 @@ export default function BetaInvitePage() {
               <p className="mt-3 font-serif text-xl text-muted">
                 L’outil des ingés son et beatmakers pour faire valider leurs mixs et être payés avant de livrer.
               </p>
+              {!signedIn && <InstallApp variant="beta" autoGuide className="mt-6" />}
               {signedIn ? (
                 <div role="status" className="mt-6 p-4 rounded-2xl bg-surface border border-stone">
                   <p className="text-base font-semibold text-ink">Vous êtes déjà connecté sur cet appareil</p>
@@ -175,7 +182,7 @@ export default function BetaInvitePage() {
               </ul>
               <p className="mt-4 flex gap-2 text-sm text-muted">
                 <Smartphone className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-                Astuce : installez .wave sur votre téléphone depuis le tableau de bord pour recevoir les notifications.
+                Astuce : installée sur votre téléphone, .wave vous prévient dès qu’un client laisse une note.
               </p>
             </section>
 

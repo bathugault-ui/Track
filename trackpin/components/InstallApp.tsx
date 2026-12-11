@@ -30,17 +30,22 @@ export default function InstallApp({
   demo: forceDemo,
   className = "",
   compact = false,
+  autoGuide = false,
 }: {
   className?: string;
   /** Une seule ligne discrète (page client, sous le lecteur). */
   compact?: boolean;
   /** « client » : sur la page d'écoute, l'écoute s'ajoute à l'écran d'accueil (téléphones seulement). */
-  variant?: "studio" | "client";
+  /** « beta » : lien testeur, l'installation est l'étape 1 avant l'inscription. */
+  variant?: "studio" | "client" | "beta";
+  /** Sur iPhone, ouvre tout de suite les 2 gestes d'installation (Apple n'a pas de bouton). */
+  autoGuide?: boolean;
   appLabel?: string;
   demo?: boolean;
 } = {}) {
   const demo = forceDemo || !isSupabaseConfigured;
   const client = variant === "client";
+  const beta = variant === "beta";
   const dismissKey = client ? `${DISMISS_KEY}-client` : DISMISS_KEY;
   const [visible, setVisible] = useState(false);
   const [device, setDevice] = useState<Device>("desktop");
@@ -52,19 +57,21 @@ export default function InstallApp({
     setDevice(d);
     let dismissed = false;
     try {
-      dismissed = localStorage.getItem(dismissKey) === "1";
+      dismissed = !beta && localStorage.getItem(dismissKey) === "1";
     } catch {}
-    setVisible(!isStandalone() && !dismissed && !(client && d === "desktop"));
+    const show = !isStandalone() && !dismissed && !(client && d === "desktop");
+    setVisible(show);
+    if (show && autoGuide && d === "ios") setGuide(true);
     const onInstalled = () => {
       if (!window.__waveInstall) setDone(true);
     };
     window.addEventListener("wave-install-ready", onInstalled);
     return () => window.removeEventListener("wave-install-ready", onInstalled);
-  }, [client, dismissKey]);
+  }, [client, beta, autoGuide, dismissKey]);
 
   const later = () => {
     try {
-      localStorage.setItem(dismissKey, "1");
+      if (!beta) localStorage.setItem(dismissKey, "1");
     } catch {}
     setVisible(false);
   };
@@ -97,7 +104,13 @@ export default function InstallApp({
         {device === "ios" ? (
           <IosInstallGuide
             appName={appLabel}
-            after={client ? "Ouvrez l’écoute depuis la nouvelle icône, puis touchez la cloche." : "Ouvrez .wave depuis la nouvelle icône."}
+            after={
+              client
+                ? "Ouvrez l’écoute depuis la nouvelle icône, puis touchez la cloche."
+                : beta
+                ? "Ouvrez .wave depuis la nouvelle icône : votre invitation vous y attend, créez votre compte."
+                : "Ouvrez .wave depuis la nouvelle icône."
+            }
           />
         ) : (
         <ol className="space-y-3">
@@ -105,7 +118,7 @@ export default function InstallApp({
             ? [
                 { icon: <EllipsisVertical className="w-5 h-5" aria-hidden="true" />, text: <>Touchez le menu <b>⋮</b> en haut à droite de Chrome.</> },
                 { icon: <Download className="w-5 h-5" aria-hidden="true" />, text: <>Choisissez <b>Installer l’application</b> (ou « Ajouter à l’écran d’accueil »).</> },
-                { icon: <BrandMark size={22} />, text: <>Ouvrez {client ? "l’écoute" : ".wave"} depuis la nouvelle icône.</> },
+                { icon: <BrandMark size={22} />, text: <>Ouvrez {client ? "l’écoute" : ".wave"} depuis la nouvelle icône{beta ? ", puis créez votre compte" : ""}.</> },
               ]
             : [
                 { icon: <Download className="w-5 h-5" aria-hidden="true" />, text: <>Cliquez sur l’icône d’installation à droite de la barre d’adresse.</> },
@@ -182,17 +195,21 @@ export default function InstallApp({
               <p className="text-sm text-jet/75">
                 {client
                   ? "Ouvrez l’écoute depuis son icône, puis touchez la cloche pour être prévenu."
+                  : beta
+                  ? "Ouvrez-la depuis son icône : votre invitation vous y attend, créez votre compte."
                   : "Ouvrez-la depuis son icône, puis activez les notifications dans « Alertes »."}
               </p>
             </>
           ) : (
             <>
               <p className="text-sm font-bold">
-                {client ? "Ajoutez cette écoute à votre écran d’accueil" : `Installez .wave sur ${where}`}
+                {beta ? `Étape 1 · Installez .wave sur ${where}` : client ? "Ajoutez cette écoute à votre écran d’accueil" : `Installez .wave sur ${where}`}
               </p>
               <p className="text-sm text-jet/75">
                 {client
                   ? "Revenez à votre mix en un geste et soyez prévenu à chaque nouvelle version."
+                  : beta
+                  ? "Puis ouvrez-la et créez votre compte : votre invitation suit. Vous serez prévenu à chaque note d’un client."
                   : "Une icône sur l’écran d’accueil, plein écran, et les notifications des clients."}
               </p>
             </>

@@ -13,7 +13,11 @@ const ICONS = [
 ];
 
 export async function GET(req: Request) {
-  const share = new URL(req.url).searchParams.get("share") || "";
+  const params = new URL(req.url).searchParams;
+  const share = params.get("share") || "";
+  // ?beta=<code> : même app studio, mais la 1re ouverture arrive sur l'invitation
+  // (sur iPhone, l'app installée ne voit pas ce que Safari a gardé : le code doit suivre).
+  const beta = params.get("beta") || "";
   const base = {
     lang: "fr",
     display: "standalone",
@@ -30,6 +34,7 @@ export async function GET(req: Request) {
     start_url: "/dashboard",
     scope: "/",
   };
+  if (/^[A-Za-z0-9-]{6,64}$/.test(beta)) manifest.start_url = `/beta/${beta}`;
   if (/^[A-Za-z0-9_-]{4,200}$/.test(share)) {
     let title = "Mon écoute";
     if (supabaseAdmin && share !== "demo") {
