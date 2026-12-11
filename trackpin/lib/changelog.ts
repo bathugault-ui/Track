@@ -15,7 +15,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-11",
     title: "Lecteur plein écran et épingles à la volée",
     items: [
-      "Bouton « Plein écran » à côté du temps (ou touchez le mini-lecteur) : grande forme d’onde, ±10 s, version précédente ou suivante. Glissez vers le bas pour le réduire.",
+      "Bouton « Plein écran » à côté du temps (ou touchez le mini-lecteur) : grande forme d’onde, barre de lecture à faire glisser, ±10 s, version précédente ou suivante. Glissez vers le bas pour le réduire.",
       "« Épingler une note » fige l’instant sans couper la musique ; « Fin du passage ici » transforme la note en passage. Suggestions en un toucher, ou dictée avec le micro du clavier.",
       "Votre client a le même lecteur sur sa page d’écoute.",
       "Sur l’écran verrouillé du téléphone : titre, version, lecture/pause et ±10 s.",

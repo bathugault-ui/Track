@@ -77,6 +77,20 @@ export default function FullPlayer(props: FullPlayerProps) {
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Barre de lecture : pendant le glissement, on montre la position visée ; on s'y rend au lâcher
+  const [seekDrag, setSeekDragState] = useState<number | null>(null);
+  const seekDragRef = useRef<number | null>(null);
+  const setSeekDrag = (t: number | null) => {
+    seekDragRef.current = t;
+    setSeekDragState(t);
+  };
+  const commitSeek = () => {
+    const t = seekDragRef.current;
+    setSeekDrag(null);
+    if (t === null) return;
+    onSeek(t);
+    setSelectedId(null);
+  };
 
   // Ouverture : focus sur « Réduire », page figée derrière ; fermeture : retour au bouton d'origine
   useEffect(() => {
@@ -163,7 +177,8 @@ export default function FullPlayer(props: FullPlayerProps) {
   const probe = <span ref={probeRef} hidden aria-hidden="true" />;
   if (!open) return probe;
 
-  const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0;
+  const seekShown = seekDrag ?? currentTime;
+  const progress = duration > 0 ? Math.min(1, seekShown / duration) : 0;
   const section = sectionAt(sections, currentTime);
   const selected = notes.find((n) => n.id === selectedId) || null;
   // La note qu'on entend en ce moment (sinon la note touchée sur l'onde)
@@ -190,7 +205,7 @@ export default function FullPlayer(props: FullPlayerProps) {
     if (draft) setDraft({ ...draft, at: Number(t.toFixed(1)), end: draft.end != null && draft.end > t + 0.5 ? draft.end : null });
   };
 
-  const onWaveKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+  const onWaveKey = (e: React.KeyboardEvent<HTMLElement>) => {
     const steps: Record<string, number> = { ArrowLeft: -5, ArrowRight: 5, ArrowDown: -5, ArrowUp: 5, PageDown: -15, PageUp: 15 };
     if (e.key in steps) {
       e.preventDefault();
@@ -360,14 +375,7 @@ export default function FullPlayer(props: FullPlayerProps) {
               )}
             </div>
             <div
-              role="slider"
-              tabIndex={0}
-              aria-label="Position de lecture"
-              aria-valuemin={0}
-              aria-valuemax={Math.round(duration)}
-              aria-valuenow={Math.round(currentTime)}
-              aria-valuetext={`${short(currentTime)} sur ${short(duration)}`}
-              onKeyDown={onWaveKey}
+              aria-hidden="true"
               onPointerDown={seekFromPointer}
               className="relative h-36 sm:h-44 rounded-2xl bg-surface ring-1 ring-stone cursor-pointer touch-manipulation select-none overflow-hidden"
             >
@@ -410,12 +418,44 @@ export default function FullPlayer(props: FullPlayerProps) {
             )}
           </div>
 
-          {/* Temps */}
-          <p className="flex items-baseline justify-between font-mono tabular-nums">
-            <span className="text-2xl font-semibold text-ink">{short(currentTime)}</span>
-            {section && <span className="font-sans text-sm font-semibold text-ink px-2 py-0.5 rounded-md bg-alabaster">{section.label}</span>}
-            <span className="text-base text-muted">{short(duration)}</span>
-          </p>
+          {/* Barre de lecture (comme Spotify) : elle avance, et on fait glisser la pastille */}
+          <div className="-mt-1">
+            <label htmlFor="full-seek" className="sr-only">
+              Position de lecture
+            </label>
+            <input
+              id="full-seek"
+              type="range"
+              min={0}
+              max={Math.max(0.1, duration)}
+              step={0.1}
+              value={Math.min(seekShown, Math.max(0.1, duration))}
+              disabled={duration <= 0}
+              aria-valuetext={`${short(seekShown)} sur ${short(duration)}${sectionAt(sections, seekShown) ? `, ${sectionAt(sections, seekShown)!.label}` : ""}`}
+              onPointerDown={() => setSeekDrag(currentTime)}
+              onChange={(e) => {
+                const t = Number(e.target.value);
+                if (seekDragRef.current !== null) setSeekDrag(t);
+                else onSeek(t); // clavier : déplacement immédiat
+              }}
+              onPointerUp={commitSeek}
+              onPointerCancel={commitSeek}
+              onTouchEnd={commitSeek}
+              onBlur={commitSeek}
+              onKeyDown={onWaveKey}
+              data-seek-bar=""
+              data-dragging={seekDrag !== null ? "" : undefined}
+              className="wv-seek w-full"
+              style={{ "--p": `${(duration > 0 ? Math.min(1, seekShown / duration) : 0) * 100}%` } as React.CSSProperties}
+            />
+            <p className="mt-0.5 flex items-center justify-between gap-2 font-mono text-xs tabular-nums text-muted">
+              <span className={seekDrag !== null ? "text-ink font-semibold" : ""}>{short(seekShown)}</span>
+              {sectionAt(sections, seekShown) && (
+                <span className="font-sans font-semibold text-ink truncate">{sectionAt(sections, seekShown)!.label}</span>
+              )}
+              <span>-{short(Math.max(0, duration - seekShown))}</span>
+            </p>
+          </div>
 
           {/* Transport */}
           <div className="flex items-center justify-between">

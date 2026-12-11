@@ -268,3 +268,21 @@ input[type="checkbox"]:checked { animation: tp-pop 0.28s cubic-bezier(0.34, 1.56
 @media (prefers-reduced-motion: reduce) {
   .wv-sheet-up, .wv-sheet-down { animation: none; }
 }
+
+/* Barre de lecture du lecteur plein écran : fine, la pastille grossit quand on la fait glisser */
+.wv-seek { -webkit-appearance: none; appearance: none; height: 28px; background: transparent; cursor: pointer; touch-action: none; display: block; }
+.wv-seek:disabled { opacity: 0.4; cursor: default; }
+.wv-seek::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 999px;
+  background: linear-gradient(to right, rgb(var(--c-ink)) var(--p, 0%), rgb(var(--c-line-strong) / 0.35) var(--p, 0%));
+}
+.wv-seek::-moz-range-track { height: 4px; border-radius: 999px; background: rgb(var(--c-line-strong) / 0.35); }
+.wv-seek::-moz-range-progress { height: 4px; border-radius: 999px; background: rgb(var(--c-ink)); }
+.wv-seek::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 999px;
+  background: rgb(var(--c-ink)); box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); transition: transform 0.15s ease;
+}
+.wv-seek::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 999px; background: rgb(var(--c-ink)); box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); transition: transform 0.15s ease; }
+.wv-seek[data-dragging]::-webkit-slider-thumb, .wv-seek:active::-webkit-slider-thumb { transform: scale(1.45); }
+.wv-seek[data-dragging]::-moz-range-thumb, .wv-seek:active::-moz-range-thumb { transform: scale(1.45); }
+.wv-seek:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
