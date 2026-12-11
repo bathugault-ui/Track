@@ -95,9 +95,9 @@ interface StudioPlayerProps {
   /** Copie d'écoute du client : bip activé ou non, et intervalle du bip. */
   onRegeneratePreview?: (intervalSec: number, beep: boolean) => Promise<void>;
   /** Créateur : ajoute une version (V2, V3…) à partir d'un fichier WAV ou MP3. */
-  onAddVersion?: (label: string, file: File) => Promise<void>;
+  onAddVersion?: (label: string, file: File, onProgress?: (message: string) => void) => Promise<string | void>;
   /** Créateur : dépose (ou remplace) le master de livraison. */
-  onUploadMaster?: (file: File) => Promise<void>;
+  onUploadMaster?: (file: File, onProgress?: (message: string) => void) => Promise<string | void>;
   /** Créateur : change le prix du master (en centimes ; 0 = gratuit). Impossible une fois payé. */
   onUpdatePrice?: (priceCents: number) => Promise<void>;
   /** Créateur : bloc affiché en tête de la colonne latérale (ex : carte « Client »). */
@@ -239,6 +239,9 @@ export default function StudioPlayer({
   const [versionLabel, setVersionLabel] = useState("");
   const [versionFile, setVersionFile] = useState<File | null>(null);
   const [addingVersion, setAddingVersion] = useState(false);
+  // Avancement (ex : compression sans perte) et confirmation visible après l'envoi
+  const [uploadStep, setUploadStep] = useState("");
+  const [uploadNotice, setUploadNotice] = useState("");
   const [versionError, setVersionError] = useState("");
   const openVersionDialog = () => {
     setVersionLabel(`V${versionCount + 1} · `);
@@ -257,13 +260,15 @@ export default function StudioPlayer({
     setAddingVersion(true);
     setVersionError("");
     try {
-      await onAddVersion(label, versionFile);
+      const note = await onAddVersion(label, versionFile, setUploadStep);
       setVersionDialogOpen(false);
       setAnnounce(`Version ${label} ajoutée.`);
+      if (note) setUploadNotice(`Version ${label} ajoutée.${note}`);
     } catch (err) {
       setVersionError(err instanceof Error ? err.message : "L'ajout de la version a échoué.");
     } finally {
       setAddingVersion(false);
+      setUploadStep("");
     }
   };
 
@@ -276,12 +281,14 @@ export default function StudioPlayer({
     setUploadingMaster(true);
     setMasterError("");
     try {
-      await onUploadMaster(file);
+      const note = await onUploadMaster(file, setUploadStep);
       setAnnounce("Master déposé.");
+      if (note) setUploadNotice(`Master déposé.${note}`);
     } catch (err) {
       setMasterError(err instanceof Error ? err.message : "L'envoi du master a échoué.");
     } finally {
       setUploadingMaster(false);
+      setUploadStep("");
     }
   };
 
@@ -1712,6 +1719,20 @@ export default function StudioPlayer({
           </div>
         )}
 
+        {uploadNotice && (
+          <div role="status" className="mt-3 flex items-start gap-2 pl-3 pr-1 py-1 rounded-xl bg-alabaster text-sm text-ink">
+            <CheckCircle2 className="w-4 h-4 mt-2.5 shrink-0 text-emeraldDeep" aria-hidden="true" />
+            <p className="flex-1 py-2">{uploadNotice}</p>
+            <button
+              type="button"
+              onClick={() => setUploadNotice("")}
+              aria-label="Fermer"
+              className="shrink-0 grid place-items-center w-10 h-10 rounded-full text-muted hover:text-ink"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         {/* Transport */}
         <div className="mt-5 flex items-center gap-4">
@@ -3166,7 +3187,7 @@ export default function StudioPlayer({
                 } ${uploadingMaster ? "opacity-50 pointer-events-none" : ""}`}
               >
                 <Upload className="w-4 h-4" aria-hidden="true" />
-                {uploadingMaster ? "Envoi du master…" : hasMaster ? "Remplacer le master" : "Déposer le master"}
+                {uploadingMaster ? uploadStep || "Envoi du master…" : hasMaster ? "Remplacer le master" : "Déposer le master"}
                 <input
                   type="file"
                   accept=".wav,.aif,.aiff,.flac,audio/wav,audio/aiff,audio/flac"
@@ -3178,7 +3199,7 @@ export default function StudioPlayer({
                   }}
                 />
               </label>
-              <p className="mt-1.5 text-xs text-muted">WAV, AIFF ou FLAC</p>
+              <p className="mt-1.5 text-xs text-muted">WAV, AIFF ou FLAC · un WAV de plus de 50 Mo est compressé sans perte en FLAC</p>
               {masterError && (
                 <p role="alert" className="mt-2 text-sm text-vermilionInk">
                   {masterError}
@@ -3349,7 +3370,7 @@ export default function StudioPlayer({
                 disabled={addingVersion}
                 className="min-h-[48px] px-6 rounded-full bg-brandStrong text-white text-sm font-bold hover:bg-brandStrong/90 disabled:opacity-60"
               >
-                {addingVersion ? "Ajout en cours…" : "Ajouter la version"}
+                {addingVersion ? uploadStep || "Ajout en cours…" : "Ajouter la version"}
               </button>
             </div>
           </form>

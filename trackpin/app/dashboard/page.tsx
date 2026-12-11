@@ -63,6 +63,7 @@ import {
   extractPeaksFromFile,
   generateDeterministicPeaks,
 } from "@/lib/audioUtils";
+import { fitForUpload, fitMessage } from "@/lib/audioCompress";
 
 /** Nom de fichier sûr pour Supabase Storage. */
 const safeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -1002,6 +1003,9 @@ export default function DashboardPage() {
       let duration = 12;
       let localUrl: string | undefined = undefined;
       let decoded: BrowserAudio | null = null;
+      // Fichier envoyé : le mix, compressé sans perte en FLAC s'il dépasse la limite du stockage
+      let uploadFile: File | null = newFile;
+      let fitNote = "";
 
       if (newFile) {
         if (!/\.(wav|mp3)$/i.test(newFile.name)) {
@@ -1012,7 +1016,15 @@ export default function DashboardPage() {
         peaks = extracted.peaks;
         duration = extracted.duration;
         decoded = extracted.audio;
-        localUrl = URL.createObjectURL(newFile);
+        try {
+          const fit = await fitForUpload(newFile, (pct) => setCreateStep(`Compression sans perte… ${pct} %`));
+          uploadFile = fit.file;
+          fitNote = fitMessage(fit);
+        } catch (err) {
+          setCreateError(err instanceof Error ? err.message : "Fichier trop lourd.");
+          return;
+        }
+        localUrl = URL.createObjectURL(uploadFile);
       }
 
       if (isSupabaseConfigured && supabase && userEmail) {
@@ -1055,14 +1067,14 @@ export default function DashboardPage() {
 
           if (!error && created) {
             let previewFailed = false;
-            if (newFile) {
+            if (uploadFile) {
             // 1. L'original part dans le bucket PRIVÉ (jamais accessible directement au client)
-            const safeName = safeFileName(newFile.name);
+            const safeName = safeFileName(uploadFile.name);
             const filePath = `${userId}/${created.id}/${Date.now()}_${safeName}`;
             setCreateStep("Envoi du fichier original…");
             const { error: uploadError } = await supabase.storage
               .from("audio-originals")
-              .upload(filePath, newFile, { contentType: newFile.type || undefined });
+              .upload(filePath, uploadFile, { contentType: uploadFile.type || undefined });
             if (uploadError) {
               setCreateError(`Échec de l'envoi : ${uploadError.message}`);
               await supabase.from("projects").delete().eq("id", created.id);
@@ -1106,6 +1118,7 @@ export default function DashboardPage() {
             }
             setShowNewModal(false);
             setShare({ open: true, justCreated: true });
+            if (fitNote) setStatusMessage(fitNote.trim());
             resetNewForm();
             return;
           }
@@ -1133,7 +1146,7 @@ export default function DashboardPage() {
             id: `v-${Date.now()}`,
             project_id: `local-${Date.now()}`,
             label: "V1 · Mix",
-            file_path: newFile?.name || "mix.wav",
+            file_path: uploadFile?.name || "mix.wav",
             audio_url: localUrl,
             preview_url:
               decoded && newPriceEur > 0
@@ -1154,6 +1167,7 @@ export default function DashboardPage() {
       setView("project");
       setShowNewModal(false);
       setShare({ open: true, justCreated: true });
+      if (fitNote) setStatusMessage(fitNote.trim());
       resetNewForm();
       if (clientEmail && newInvite && newFile) void notifyClient(createdLocal, "invite");
     } finally {
@@ -1583,12 +1597,17 @@ export default function DashboardPage() {
   };
 
   // Nouvelle version (V2, V3…) : original privé + écoute protégée générée par le serveur
-  const handleAddVersion = async (label: string, file: File) => {
+  const handleAddVersion = async (label: string, original: File, onProgress?: (message: string) => void): Promise<string> => {
+    let file = original;
     const project = activeProject;
     if (!/\.(wav|mp3)$/i.test(file.name)) {
       throw new Error("Format non pris en charge : importez un fichier WAV ou MP3.");
     }
     const extracted = await extractPeaksFromFile(file);
+    // Trop lourd pour le stockage : compression sans perte en FLAC (le son reste identique)
+    const fit = await fitForUpload(original, (pct) => onProgress?.(`Compression sans perte… ${pct} %`));
+    file = fit.file;
+    if (fit.converted) onProgress?.("Envoi du fichier…");
     // Projet payant : copie d'écoute pour le client (bip incrusté seulement si activé)
     const watermark = project.price_cents > 0;
 
@@ -1612,9 +1631,9 @@ export default function DashboardPage() {
       };
       setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, versions: [...p.versions, version] } : p)));
       const fixed = await applyReadyFixes(project, label);
-      setStatusMessage(`Version « ${label} » ajoutée.${fixesNote(fixed)}`);
+      setStatusMessage(`Version « ${label} » ajoutée.${fixesNote(fixed)}${fitMessage(fit)}`);
       void notifyClient(project, project.versions.length === 0 ? "invite" : "new_version", version.id);
-      return;
+      return fitMessage(fit);
     }
 
     const userId = await currentUserId();
@@ -1644,22 +1663,26 @@ export default function DashboardPage() {
     const previewError = watermark ? await requestPreview(version.id) : null;
     const fixed = await applyReadyFixes(project, label);
     await loadUserProjects(userId);
-    setStatusMessage(`Version « ${label} » ajoutée.${fixesNote(fixed)}`);
+    setStatusMessage(`Version « ${label} » ajoutée.${fixesNote(fixed)}${fitMessage(fit)}`);
     // Le client n'est prévenu que si son écoute est prête
     if (!previewError) void notifyClient(project, project.versions.length === 0 ? "invite" : "new_version", version.id);
     if (previewError) {
       throw new Error(
         `Version ajoutée, mais l'écoute du client a échoué : ${previewError}. Utilisez « Régénérer l'écoute du client ».`
       );
-    }
+    }    return fitMessage(fit);
   };
 
   // Master de livraison : un seul fichier par projet, remplacé si on en dépose un nouveau
-  const handleUploadMaster = async (file: File) => {
+  const handleUploadMaster = async (original: File, onProgress?: (message: string) => void): Promise<string> => {
     const project = activeProject;
-    if (!/\.(wav|aif|aiff|flac)$/i.test(file.name)) {
+    if (!/\.(wav|aif|aiff|flac)$/i.test(original.name)) {
       throw new Error("Le master doit être un fichier WAV, AIFF ou FLAC.");
     }
+    // Trop lourd : compression sans perte en FLAC (le client télécharge un fichier de même qualité)
+    const fit = await fitForUpload(original, (pct) => onProgress?.(`Compression sans perte… ${pct} %`));
+    const file = fit.file;
+    if (fit.converted) onProgress?.("Envoi du master…");
 
     if (!isRealProject(project)) {
       setProjects((prev) =>
@@ -1667,9 +1690,9 @@ export default function DashboardPage() {
           p.id === project.id ? { ...p, has_master: true, master_file_name: file.name, master_size_bytes: file.size } : p
         )
       );
-      setStatusMessage("Master déposé.");
+      setStatusMessage(`Master déposé.${fitMessage(fit)}`);
       if (!project.is_paid) void notifyClient(project, "master_ready");
-      return;
+      return fitMessage(fit);
     }
 
     const userId = await currentUserId();
@@ -1700,8 +1723,9 @@ export default function DashboardPage() {
     }
 
     await loadUserProjects(userId);
-    setStatusMessage("Master déposé.");
+    setStatusMessage(`Master déposé.${fitMessage(fit)}`);
     if (!project.is_paid) void notifyClient(project, "master_ready");
+    return fitMessage(fit);
   };
 
   // Copie d'écoute du client : bip activé ou non, intervalle, puis nouvelle copie pour chaque version

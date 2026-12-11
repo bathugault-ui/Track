@@ -1,10 +1,11 @@
 import "server-only";
 import { MPEGDecoder } from "mpg123-decoder";
 import { createMp3Encoder } from "wasm-media-encoders";
+import { decodeFlac, isFlac } from "@/lib/flac";
 
 /**
  * Décodage / encodage audio côté serveur, sans ffmpeg (WebAssembly pur, compatible Vercel).
- * Entrées acceptées : WAV (PCM 16/24/32 bits, float 32/64) et MP3.
+ * Entrées acceptées : WAV (PCM 16/24/32 bits, float 32/64), FLAC et MP3.
  * Sortie : MP3 stéréo, léger pour le streaming sur mobile.
  */
 
@@ -18,7 +19,8 @@ export class UnsupportedAudioError extends Error {}
 const ascii = (b: Uint8Array, at: number, len: number) =>
   String.fromCharCode(...Array.from(b.subarray(at, at + len)));
 
-export function detectFormat(bytes: Uint8Array): "wav" | "mp3" | null {
+export function detectFormat(bytes: Uint8Array): "wav" | "mp3" | "flac" | null {
+  if (isFlac(bytes)) return "flac";
   if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE") return "wav";
   if (bytes.length >= 3 && ascii(bytes, 0, 3) === "ID3") return "mp3";
   if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return "mp3";
@@ -92,6 +94,15 @@ export async function decodeAudio(bytes: Uint8Array): Promise<DecodedAudio> {
   const format = detectFormat(bytes);
   if (format === "wav") return decodeWav(bytes);
   if (format === "mp3") return decodeMp3(bytes);
+  // FLAC : produit par l'application quand un WAV dépasse la limite du stockage
+  if (format === "flac") {
+    try {
+      const { channels, sampleRate } = decodeFlac(bytes);
+      return { channels, sampleRate };
+    } catch (err) {
+      throw new UnsupportedAudioError(err instanceof Error ? err.message : "FLAC illisible");
+    }
+  }
   throw new UnsupportedAudioError("Format non pris en charge : importez un fichier WAV ou MP3.");
 }
 

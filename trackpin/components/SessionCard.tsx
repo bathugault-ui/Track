@@ -226,7 +226,7 @@ function FolderPanel({
 }: {
   folder: FolderState;
   versionCount: number;
-  onSendVersion: (label: string, file: File) => Promise<void>;
+  onSendVersion: (label: string, file: File, onProgress?: (message: string) => void) => Promise<unknown>;
 }) {
   const [showAll, setShowAll] = useState(false);
   const [picked, setPicked] = useState<FolderAudio | null>(null);
@@ -255,8 +255,8 @@ function FolderPanel({
     try {
       const file = await picked.getFile();
       const clean = label.trim().replace(/·\s*$/, "").trim() || next;
-      await onSendVersion(clean, file);
-      setMsg({ ok: true, text: `« ${clean} » ajoutée au projet.` });
+      const note = await onSendVersion(clean, file, (m) => setMsg({ ok: true, text: m }));
+      setMsg({ ok: true, text: `« ${clean} » ajoutée au projet.${typeof note === "string" ? note : ""}` });
       setPicked(null);
     } catch (err) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : "Envoi impossible. Réessayez." });
@@ -395,7 +395,7 @@ interface CardProps {
   project: TrackProject;
   onSave: (changes: SessionPayload) => Promise<void>;
   /** Ajoute un bounce du dossier lié comme nouvelle version. */
-  onSendVersion: (label: string, file: File) => Promise<void>;
+  onSendVersion: (label: string, file: File, onProgress?: (message: string) => void) => Promise<unknown>;
   /** Aperçu sans compte : dossier simulé. */
   demo?: boolean;
 }

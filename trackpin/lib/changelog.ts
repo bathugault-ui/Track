@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-flac",
+    date: "2026-12-11",
+    title: "Fichiers lourds : compression automatique sans perte",
+    items: [
+      "Un WAV de plus de 50 Mo (mix, version, master ou stem) est compressé en FLAC dans votre navigateur avant l’envoi : le son reste identique, le fichier pèse environ moitié moins.",
+      "Un morceau de 5 à 6 minutes en 24 bits passe désormais, et l’envoi est plus rapide sur téléphone.",
+    ],
+  },
+  {
     id: "2026-12-11-corrections",
     date: "2026-12-11",
     title: "Tableau des corrections et « ce qui a changé »",

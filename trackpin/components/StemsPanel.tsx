@@ -3,6 +3,7 @@
 import React, { useRef, useState } from "react";
 import { Download, FileAudio, Layers, Lock, Plus, X } from "lucide-react";
 import { showUndo } from "@/components/Undo";
+import { fitForUpload } from "@/lib/audioCompress";
 import { formatBytes, MAX_STEM_BYTES, STEM_EXT, type ProjectFile, type ProjectFilesStore } from "@/lib/projectFiles";
 
 /** Nom lisible tiré du fichier : « Nuit_Blanche_ACAPELLA.wav » → « Nuit Blanche ACAPELLA ». */
@@ -37,14 +38,19 @@ export default function StemsPanel({ mode, store, locked, shareToken }: Props) {
     const refused: string[] = [];
     const ok = list.filter((f) => {
       if (!STEM_EXT.test(f.name)) refused.push(`${f.name} (format)`);
-      else if (f.size > MAX_STEM_BYTES) refused.push(`${f.name} (plus de 50 Mo)`);
+      // Un WAV trop lourd est compressé sans perte en FLAC juste avant l'envoi
+      else if (f.size > MAX_STEM_BYTES && !/\.wav$/i.test(f.name)) refused.push(`${f.name} (plus de 50 Mo)`);
       else return true;
       return false;
     });
     for (let i = 0; i < ok.length; i++) {
-      const f = ok[i];
+      let f = ok[i];
       const prefix = ok.length > 1 ? `${i + 1}/${ok.length} · ` : "";
       try {
+        if (f.size > MAX_STEM_BYTES) {
+          const name = f.name;
+          f = (await fitForUpload(f, (pct) => setProgress(`${prefix}${name} : compression sans perte… ${pct} %`), MAX_STEM_BYTES)).file;
+        }
         setProgress(`${prefix}${f.name}…`);
         await store.addFile("stem", f, labelFromName(f.name), (m) => setProgress(`${prefix}${f.name} : ${m.toLowerCase()}`));
       } catch (err) {
@@ -158,7 +164,7 @@ export default function StemsPanel({ mode, store, locked, shareToken }: Props) {
             aria-hidden="true"
             onChange={(e) => void onPick(e)}
           />
-          <p className="mt-1.5 text-xs text-muted">WAV, AIFF, FLAC, MP3 ou ZIP · 50 Mo max par fichier · plusieurs à la fois</p>
+          <p className="mt-1.5 text-xs text-muted">WAV, AIFF, FLAC, MP3 ou ZIP · 50 Mo max par fichier (WAV plus lourd compressé sans perte) · plusieurs à la fois</p>
         </>
       )}
       <p aria-live="polite" className="sr-only">

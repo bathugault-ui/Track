@@ -6,7 +6,7 @@ import { Hourglass, Share2, Upload } from "lucide-react";
 interface Props {
   mode: "creator" | "client";
   /** Créateur : dépose le premier mix (V1). */
-  onAddVersion?: (label: string, file: File) => Promise<void>;
+  onAddVersion?: (label: string, file: File, onProgress?: (message: string) => void) => Promise<unknown>;
   onShare?: () => void;
   artistName?: string;
   studioName?: string;
@@ -56,7 +56,7 @@ export default function FirstMixCard({ mode, onAddVersion, onShare, artistName, 
     if (!/\.(wav|mp3)$/i.test(file.name)) return setError("Format non pris en charge : choisissez un fichier WAV ou MP3.");
     setBusy(`Envoi de ${file.name}…`);
     try {
-      await onAddVersion("V1 · Mix", file);
+      await onAddVersion("V1 · Mix", file, setBusy);
     } catch (e) {
       setError(e instanceof Error ? e.message : "L’envoi a échoué. Réessayez.");
     } finally {
