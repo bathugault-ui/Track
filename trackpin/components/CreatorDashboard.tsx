@@ -2,6 +2,8 @@
 
 import InstallApp from "@/components/InstallApp";
 import GuideSlideshow from "@/components/GuideSlideshow";
+import WhatsNew from "@/components/WhatsNew";
+import { isSupabaseConfigured } from "@/lib/supabase";
 import React, { useMemo, useState } from "react";
 import {
   BookOpen,
@@ -258,6 +260,8 @@ export default function CreatorDashboard({
         )}
         </div>
       </div>
+
+      <WhatsNew always={!isSupabaseConfigured} />
 
       {payoutBanner && (
         <section
