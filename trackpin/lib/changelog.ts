@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-espace-artiste",
+    date: "2026-12-11",
+    title: "Espace artiste",
+    items: [
+      "Chaque artiste a son espace : un seul lien où il retrouve tous ses projets avec vous, ce qui est à écouter et à régler.",
+      "Les projets sont regroupés tout seuls d’après l’e-mail du client. Retrouvez vos artistes dans l’onglet « Artistes ».",
+    ],
+  },
+  {
     id: "2026-12-11-references-stems",
     date: "2026-12-11",
     title: "Références et stems",

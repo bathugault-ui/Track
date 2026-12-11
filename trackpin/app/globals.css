@@ -145,6 +145,8 @@ button:hover > .tp-arrow { translate: 3px 0; }
 :root[data-theme="dark"] .hover\:bg-emerald-100:hover { background-color: rgb(16 185 129 / 0.22); }
 :root[data-theme="dark"] .bg-orange-50 { background-color: rgb(255 77 28 / 0.12); }
 :root[data-theme="dark"] .bg-amber-50 { background-color: rgb(245 158 11 / 0.12); }
+:root[data-theme="dark"] .bg-amber-100 { background-color: rgb(245 158 11 / 0.18); }
+:root[data-theme="dark"] .bg-emerald-100 { background-color: rgb(16 185 129 / 0.18); }
 :root[data-theme="dark"] .bg-sky-50 { background-color: rgb(14 165 233 / 0.12); }
 :root[data-theme="dark"] .bg-pink-50 { background-color: rgb(236 72 153 / 0.12); }
 :root[data-theme="dark"] .bg-blue-50 { background-color: rgb(59 130 246 / 0.12); }

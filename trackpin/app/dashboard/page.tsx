@@ -51,6 +51,8 @@ import OnboardingChecklist, { type OnboardingStep } from "@/components/Onboardin
 import { isOwnerAccount } from "@/lib/owner";
 import { useStudioTasks } from "@/lib/studioTasks";
 import { CARD_PAYMENTS } from "@/lib/paymentMode";
+import { DEMO_ARTISTS, DEMO_PROJECT_ARTIST, type StudioClient } from "@/lib/artists";
+import ArtistsPanel from "@/components/ArtistsPanel";
 import {
   BrowserAudio,
   createWatermarkedWavBlob,
@@ -305,7 +307,8 @@ const DEMO_ACTIVITY: Record<string, ClientActivity[]> = {
     ev("open", "2026-11-03T08:28:00Z"),
   ],
 };
-const withDemoActivity = (list: TrackProject[]) => list.map((p) => ({ ...p, activity: DEMO_ACTIVITY[p.id] || [] }));
+const withDemoActivity = (list: TrackProject[]) =>
+  list.map((p) => ({ ...p, activity: DEMO_ACTIVITY[p.id] || [], client_id: p.client_id ?? DEMO_PROJECT_ARTIST[p.id] ?? null }));
 
 export default function DashboardPage() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -321,6 +324,7 @@ export default function DashboardPage() {
   const [projects, setProjects] = useState<TrackProject[]>(
     isSupabaseConfigured || isFreshDemo() ? [] : withDemoActivity([INITIAL_DEMO_PROJECT, ...OTHER_DEMO_PROJECTS])
   );
+  const [artists, setArtists] = useState<StudioClient[]>(isSupabaseConfigured || isFreshDemo() ? [] : DEMO_ARTISTS);
   const [view, setView] = useState<"dashboard" | "project">("dashboard");
   const [studio, setStudio] = useState<StudioBrand>({
     name: "Studio Lumen",
@@ -727,6 +731,7 @@ export default function DashboardPage() {
         approved_by: r.approved_by,
         approved_version: r.approved_version,
         client_email: r.client_email,
+        client_id: r.client_id ?? null,
         client_notify: r.client_notify,
         client_unsubscribed_at: r.client_unsubscribed_at,
         session_daw: r.session_daw ?? null,
@@ -740,12 +745,23 @@ export default function DashboardPage() {
       })));
       setProjects(mapped);
       void loadActivity();
+      void loadArtists(userId);
       // On garde le projet affiché s'il existe toujours
       setSelectedProjectId((prev) => (mapped.some((p) => p.id === prev) ? prev : mapped[0].id));
     } else {
       setProjects([]);
       setView("dashboard");
     }
+  };
+
+  const loadArtists = async (userId: string) => {
+    if (!supabase) return;
+    const { data, error } = await supabase
+      .from("studio_clients")
+      .select("id, name, email, token, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: true });
+    if (!error && data) setArtists(data as StudioClient[]);
   };
 
   const loadStudio = async (userId: string, email?: string | null) => {
@@ -1038,6 +1054,7 @@ export default function DashboardPage() {
         has_master: false,
         revision_rounds: newRounds,
         client_email: clientEmail,
+        client_id: linkDemoArtist(clientEmail || null),
         client_notify: true,
         versions: [
           {
@@ -1743,6 +1760,43 @@ export default function DashboardPage() {
     if (userData.user) await loadUserProjects(userData.user.id);
   };
 
+  /** Démo : même regroupement que la base (même e-mail = même artiste). */
+  const linkDemoArtist = (email: string | null) => {
+    if (!email) return null;
+    const found = artists.find((a) => a.email?.toLowerCase() === email.toLowerCase());
+    if (found) return found.id;
+    const local = email.split("@")[0].replace(/[._+-]+/g, " ").trim();
+    const name = local ? local.replace(/\b\p{L}/gu, (c) => c.toUpperCase()).slice(0, 80) : "Artiste";
+    const created: StudioClient = { id: `artist-${Date.now()}`, name, email: email.toLowerCase(), token: `demo-${Date.now()}`, created_at: new Date().toISOString() };
+    setArtists((prev) => [...prev, created]);
+    return created.id;
+  };
+
+  // Espaces artiste : renommer, nouveau lien, supprimer (les projets restent)
+  const renameArtist = async (id: string, name: string) => {
+    if (supabase) {
+      const { error } = await supabase.from("studio_clients").update({ name }).eq("id", id);
+      if (error) throw new Error("Le nom n’a pas pu être enregistré.");
+    }
+    setArtists((prev) => prev.map((a) => (a.id === id ? { ...a, name } : a)));
+  };
+  const newArtistLink = async (id: string) => {
+    const token = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "").slice(0, 24);
+    if (supabase) {
+      const { error } = await supabase.from("studio_clients").update({ token }).eq("id", id);
+      if (error) throw new Error("Le nouveau lien n’a pas pu être créé.");
+    }
+    setArtists((prev) => prev.map((a) => (a.id === id ? { ...a, token } : a)));
+  };
+  const removeArtist = async (id: string) => {
+    if (supabase) {
+      const { error } = await supabase.from("studio_clients").delete().eq("id", id);
+      if (error) throw new Error("L’espace n’a pas pu être supprimé.");
+    }
+    setArtists((prev) => prev.filter((a) => a.id !== id));
+    setProjects((prev) => prev.map((p) => (p.client_id === id ? { ...p, client_id: null } : p)));
+  };
+
   const copyShareUrl = async (project: TrackProject | undefined = activeProject) => {
     if (!project) return;
     const url = `${window.location.origin}/share/${project.share_token}`;
@@ -1766,8 +1820,15 @@ export default function DashboardPage() {
       if (changes.client_email) patch.client_notify = true;
     }
     if (isRealProject(project)) {
-      const { error } = await supabase!.from("projects").update(patch).eq("id", project.id);
+      const { data: saved, error } = await supabase!.from("projects").update(patch).eq("id", project.id).select("client_id").single();
       if (error) throw new Error("Enregistrement impossible. Réessayez.");
+      if (emailChanged) {
+        // La base regroupe le projet sous l'artiste de ce nouvel e-mail (créé au besoin)
+        patch.client_id = saved?.client_id ?? null;
+        if (userId) void loadArtists(userId);
+      }
+    } else if (emailChanged) {
+      patch.client_id = linkDemoArtist(changes.client_email || null);
     }
     setProjects((prev) =>
       prev.map((p) =>
@@ -1950,6 +2011,19 @@ export default function DashboardPage() {
             payoutState={!CARD_PAYMENTS || payout.configured === false ? undefined : payout.state}
             onEditProject={setEditProject}
             taskStore={taskStore}
+            artistsCount={artists.length}
+            artistsPanel={
+              projects.length > 0 || artists.length > 0 ? (
+                <ArtistsPanel
+                  artists={artists}
+                  projects={projects}
+                  onOpenProject={(id) => openProject(id)}
+                  onRename={renameArtist}
+                  onNewLink={newArtistLink}
+                  onRemove={removeArtist}
+                />
+              ) : undefined
+            }
           />
           </>
         ) : (
@@ -2171,6 +2245,7 @@ export default function DashboardPage() {
       <ProjectEditDialog project={editProject} onClose={closeEditProject} onSave={handleSaveProject} onDelete={handleDeleteProject} />
       <ShareDialog
         project={activeProject}
+        artist={artists.find((a) => a.id === activeProject?.client_id)}
         open={share.open}
         justCreated={share.justCreated}
         onClose={() => setShare({ open: false, justCreated: false })}

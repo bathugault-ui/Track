@@ -56,6 +56,9 @@ interface CreatorDashboardProps {
   emptyState?: React.ReactNode;
   /** Tâches perso du studio + tâches automatiques masquées. */
   taskStore?: TaskStore;
+  /** « Artistes » : un espace par client qui regroupe ses projets. */
+  artistsPanel?: React.ReactNode;
+  artistsCount?: number;
 }
 
 export interface TaskStore {
@@ -114,12 +117,14 @@ export default function CreatorDashboard({
   onEditProject,
   emptyState,
   taskStore,
+  artistsPanel,
+  artistsCount = 0,
 }: CreatorDashboardProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [guideOpen, setGuideOpen] = useState(false);
   const [showAllTasks, setShowAllTasks] = useState(false);
   // Sur téléphone : « À faire » et « Projets » en onglets (côte à côte sur grand écran)
-  const [section, setSection] = useState<"todo" | "projects" | null>(null);
+  const [section, setSection] = useState<"todo" | "projects" | "artists" | null>(null);
   const summaries = useMemo(
     () => projects.map(summarize).sort((a, b) => b.lastActivity.localeCompare(a.lastActivity)),
     [projects]
@@ -310,7 +315,9 @@ export default function CreatorDashboard({
         className="lg:hidden flex w-full gap-1 p-1 rounded-full bg-surface border border-stone"
         onKeyDown={(e) => {
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-          const next = activeSection === "todo" ? "projects" : "todo";
+          const order = artistsPanel ? (["todo", "projects", "artists"] as const) : (["todo", "projects"] as const);
+          const i = order.indexOf(activeSection as never);
+          const next = order[(i + (e.key === "ArrowRight" ? 1 : order.length - 1)) % order.length];
           setSection(next);
           document.getElementById(`dash-tab-${next}`)?.focus();
         }}
@@ -319,6 +326,7 @@ export default function CreatorDashboard({
           [
             ["todo", "À faire", tasks.length],
             ["projects", "Projets", summaries.length],
+            ...(artistsPanel ? ([["artists", "Artistes", artistsCount]] as const) : []),
           ] as const
         ).map(([id, label, n]) => (
           <button
@@ -330,7 +338,7 @@ export default function CreatorDashboard({
             aria-controls={`dash-panel-${id}`}
             tabIndex={activeSection === id ? 0 : -1}
             onClick={() => setSection(id)}
-            className={`flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-full text-sm font-semibold whitespace-nowrap transition ${
+            className={`flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] ${artistsPanel ? "px-2" : "px-4"} rounded-full text-sm font-semibold whitespace-nowrap transition ${
               activeSection === id ? "bg-ink text-onInk" : "text-muted hover:text-ink"
             }`}
           >
@@ -647,6 +655,16 @@ export default function CreatorDashboard({
             </ul>
           )}
         </section>
+
+        {artistsPanel && (
+          <section
+            id="dash-panel-artists"
+            aria-labelledby="artists-title"
+            className={`min-w-0 lg:col-span-5 ${activeSection === "artists" ? "" : "hidden lg:block"}`}
+          >
+            {artistsPanel}
+          </section>
+        )}
       </div>
     </div>
   );

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Check, Copy, Mail, MessageCircle, MessageSquare, Share2 } from "lucide-react";
 import Dialog from "@/components/Dialog";
 import type { TrackProject } from "@/lib/types";
+import type { StudioClient } from "@/lib/artists";
+import { artistUrl } from "@/components/ArtistsPanel";
 
 /** Message prérempli envoyé avec le lien d'écoute. */
 export function shareMessage(title: string, url: string) {
@@ -20,8 +22,11 @@ export default function ShareDialog({
   justCreated = false,
   onClose,
   onShared,
+  artist,
 }: {
   project: TrackProject | undefined;
+  /** Artiste du projet : son espace regroupe tous ses projets. */
+  artist?: StudioClient;
   open: boolean;
   justCreated?: boolean;
   onClose: () => void;
@@ -29,6 +34,7 @@ export default function ShareDialog({
   onShared?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [spaceCopied, setSpaceCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const [status, setStatus] = useState("");
 
@@ -38,6 +44,7 @@ export default function ShareDialog({
   useEffect(() => {
     if (open) {
       setCopied(false);
+      setSpaceCopied(false);
       setStatus("");
     }
   }, [open]);
@@ -71,6 +78,19 @@ export default function ShareDialog({
       setTimeout(() => setCopied(false), 2500);
     } catch {
       setStatus(`Copiez ce lien : ${url}`);
+    }
+  };
+
+  const spaceUrl = artist ? artistUrl(artist.token) : "";
+  const copySpace = async () => {
+    try {
+      await navigator.clipboard.writeText(spaceUrl);
+      onShared?.();
+      setSpaceCopied(true);
+      setStatus(`Lien de l’espace de ${artist?.name} copié.`);
+      setTimeout(() => setSpaceCopied(false), 2500);
+    } catch {
+      setStatus(`Copiez ce lien : ${spaceUrl}`);
     }
   };
 
@@ -125,6 +145,21 @@ export default function ShareDialog({
         </div>
 
         <p className="text-xs text-muted break-all font-mono">{url}</p>
+
+        {artist && (
+          <div className="rounded-2xl border border-stone p-4">
+            <p className="text-sm font-semibold text-ink">Espace de {artist.name}</p>
+            <p className="mt-0.5 text-sm text-muted">Tous ses projets avec vous, sur un seul lien à garder.</p>
+            <button
+              type="button"
+              onClick={copySpace}
+              className="mt-3 w-full inline-flex items-center justify-center gap-2 min-h-[44px] rounded-full border border-stone text-sm font-semibold text-ink hover:border-stoneStrong"
+            >
+              {spaceCopied ? <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+              {spaceCopied ? "Lien de l’espace copié" : "Copier le lien de son espace"}
+            </button>
+          </div>
+        )}
         {isPreview && (
           <p className="text-sm text-muted">
             Aperçu de démonstration : ce lien ouvre la page client d’exemple. Sur votre studio en ligne, il ouvre votre vrai projet.

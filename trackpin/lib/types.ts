@@ -75,6 +75,8 @@ export interface TrackProject {
   feedback_sent_at?: string | null;
   /** Créateur uniquement : adresse du client pour les notifications (jamais renvoyée au client). */
   client_email?: string | null;
+  /** Créateur uniquement : artiste (studio_clients) auquel le projet est rattaché. */
+  client_id?: string | null;
   /** Le client accepte les e-mails (false s'il s'est désabonné). */
   client_notify?: boolean;
   /** Créateur uniquement : date du désabonnement du client (lui seul peut réactiver). */
