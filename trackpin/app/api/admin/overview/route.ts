@@ -1,12 +1,20 @@
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { isAdminUser, userFromRequest } from "@/lib/server/admin";
-import type { AdminOverview, AdminTester } from "@/lib/adminTypes";
+import type { AdminOverview, AdminStorage, AdminTester, StorageKind } from "@/lib/adminTypes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const DAY = 86_400_000;
+/** Offre gratuite Supabase : 1 Go de fichiers. À ajuster avec STORAGE_LIMIT_MB après un changement d'offre. */
+const STORAGE_LIMIT_BYTES = (Number(process.env.STORAGE_LIMIT_MB) || 1024) * 1024 * 1024;
+const KIND_OF_BUCKET: Record<string, StorageKind> = {
+  "audio-originals": "mixes",
+  "audio-previews": "ecoutes",
+  "locked-masters": "masters",
+  "voice-notes": "vocal",
+};
 
 /** Suivi de la bêta (propriétaire uniquement) : testeurs, étape atteinte, activité, avis. */
 export async function GET(req: Request) {
@@ -18,7 +26,7 @@ export async function GET(req: Request) {
   if (!me) return NextResponse.json({ error: "Connexion requise" }, { status: 401 });
   if (!isAdminUser(me)) return NextResponse.json({ error: "Accès réservé" }, { status: 403 });
 
-  const [usersRes, projectsRes, versionsRes, activityRes, commentsRes, messagesRes, profilesRes, feedbackRes] = await Promise.all([
+  const [usersRes, projectsRes, versionsRes, activityRes, commentsRes, messagesRes, profilesRes, feedbackRes, storageRes] = await Promise.all([
     admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
     admin.from("projects").select("id, user_id, created_at, is_paid, price_cents, approved_at"),
     admin.from("project_versions").select("project_id, created_at"),
@@ -27,6 +35,7 @@ export async function GET(req: Request) {
     admin.from("project_messages").select("project_id, author_role, created_at"),
     admin.from("profiles").select("id, studio_name"),
     admin.from("beta_feedback").select("id, user_id, email, kind, message, page, context, screenshot_path, status, created_at").order("created_at", { ascending: false }).limit(300),
+    admin.rpc("admin_storage_usage"),
   ]);
   if (usersRes.error) return NextResponse.json({ error: "Lecture des comptes impossible" }, { status: 500 });
 
@@ -125,8 +134,34 @@ export async function GET(req: Request) {
     for (const s of data || []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
   }
 
+  // Jauge de stockage (absente tant que la migration n'est pas appliquée)
+  let storage: AdminStorage | null = null;
+  if (!storageRes.error && Array.isArray(storageRes.data)) {
+    const kinds = new Map<StorageKind, { bytes: number; files: number }>();
+    const users = new Map<string, { bytes: number; files: number }>();
+    let used = 0;
+    for (const row of storageRes.data as { user_id: string | null; bucket: string; files: number; bytes: number }[]) {
+      const bytes = Number(row.bytes) || 0;
+      const files = Number(row.files) || 0;
+      used += bytes;
+      const kind = KIND_OF_BUCKET[row.bucket] || "autres";
+      const k = kinds.get(kind) || { bytes: 0, files: 0 };
+      kinds.set(kind, { bytes: k.bytes + bytes, files: k.files + files });
+      const key = row.user_id || "";
+      const u = users.get(key) || { bytes: 0, files: 0 };
+      users.set(key, { bytes: u.bytes + bytes, files: u.files + files });
+    }
+    storage = {
+      limit_bytes: STORAGE_LIMIT_BYTES,
+      used_bytes: used,
+      by_kind: [...kinds].map(([kind, v]) => ({ kind, ...v })).sort((a, b) => b.bytes - a.bytes),
+      by_user: [...users].map(([id, v]) => ({ user_id: id || null, ...v })).sort((a, b) => b.bytes - a.bytes),
+    };
+  }
+
   const body: AdminOverview = {
     generated_at: new Date().toISOString(),
+    storage,
     testers,
     feedback: fb.map((f) => ({
       id: f.id as string,

@@ -1640,6 +1640,30 @@ export default function DashboardPage() {
   };
 
   // Nouvelle version (V2, V3…) : original privé + écoute protégée générée par le serveur
+  // Suppression d'une version (libère de la place) : jamais la dernière ni celle validée par le client
+  const handleDeleteVersion = async (versionId: string) => {
+    const project = activeProject;
+    const version = project.versions.find((v) => v.id === versionId);
+    if (!version) return;
+    if (project.versions.length <= 1) throw new Error("Un projet garde au moins une version. Supprimez plutôt le projet.");
+    if (project.approved_version === version.label) throw new Error("C’est la version validée par votre client : elle est conservée comme preuve.");
+    if (isRealProject(project)) {
+      const { data } = await supabase!.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error("Session expirée : reconnectez-vous.");
+      const res = await fetch("/api/versions", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ versionId }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || "Suppression impossible. Réessayez.");
+      }
+    }
+    setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, versions: p.versions.filter((v) => v.id !== versionId) } : p)));
+  };
+
   const handleAddVersion = async (label: string, original: File, onProgress?: (message: string) => void): Promise<string> => {
     let file = original;
     const project = activeProject;
@@ -2416,6 +2440,7 @@ export default function DashboardPage() {
           onEditPaymentInfo={() => setStudioSettingsOpen(true)}
           onRegeneratePreview={handleRegeneratePreview}
           onAddVersion={handleAddVersion}
+          onDeleteVersion={handleDeleteVersion}
           onUploadMaster={handleUploadMaster}
           onUpdatePrice={handleUpdatePrice}
           onUpdateSections={handleUpdateSections}

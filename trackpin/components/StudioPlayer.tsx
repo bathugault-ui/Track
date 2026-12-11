@@ -34,6 +34,7 @@ import {
   ClipboardCheck,
   Flame,
   ArrowLeftRight,
+  Trash2,
 } from "lucide-react";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { roundBadge, roundInfo } from "@/lib/rounds";
@@ -100,6 +101,8 @@ interface StudioPlayerProps {
   onRegeneratePreview?: (intervalSec: number, beep: boolean) => Promise<void>;
   /** Créateur : ajoute une version (V2, V3…) à partir d'un fichier WAV ou MP3. */
   onAddVersion?: (label: string, file: File, onProgress?: (message: string) => void) => Promise<string | void>;
+  /** Supprime une version et ses fichiers (libère de la place). Refusé pour la dernière ou la version validée. */
+  onDeleteVersion?: (versionId: string) => Promise<void>;
   /** Créateur : dépose (ou remplace) le master de livraison. */
   onUploadMaster?: (file: File, onProgress?: (message: string) => void) => Promise<string | void>;
   /** Créateur : change le prix du master (en centimes ; 0 = gratuit). Impossible une fois payé. */
@@ -208,6 +211,7 @@ export default function StudioPlayer({
   cardPayments = CARD_PAYMENTS,
   onRegeneratePreview,
   onAddVersion,
+  onDeleteVersion,
   onUploadMaster,
   onUpdatePrice,
   onCheckPayment,
@@ -280,6 +284,11 @@ export default function StudioPlayer({
 
   // Ajout de version (créateur)
   const [versionDialogOpen, setVersionDialogOpen] = useState(false);
+  // Suppression de la version affichée (studio)
+  const [deleteVersionOpen, setDeleteVersionOpen] = useState(false);
+  const [deletingVersion, setDeletingVersion] = useState(false);
+  const [deleteVersionError, setDeleteVersionError] = useState("");
+  const closeDeleteVersion = useCallback(() => setDeleteVersionOpen(false), []);
   const [versionLabel, setVersionLabel] = useState("");
   const [versionFile, setVersionFile] = useState<File | null>(null);
   const [addingVersion, setAddingVersion] = useState(false);
@@ -1886,6 +1895,20 @@ export default function StudioPlayer({
                 className="shrink-0 inline-flex items-center justify-center min-h-[40px] min-w-[44px] px-3 rounded-full border border-dashed border-stoneStrong text-ink hover:bg-alabaster transition"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
+            {mode === "creator" && onDeleteVersion && project.versions.length > 1 && currentVersion && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteVersionError("");
+                  setDeleteVersionOpen(true);
+                }}
+                aria-label={`Supprimer la version ${currentVersion.label}`}
+                title={`Supprimer ${currentVersion.label}`}
+                className="shrink-0 inline-flex items-center justify-center min-h-[40px] min-w-[44px] px-3 rounded-full border border-stone text-muted hover:text-vermilionInk hover:border-vermilionDeep transition"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -3575,6 +3598,71 @@ export default function StudioPlayer({
         </div>
         </div>
       </div>
+
+      {mode === "creator" && onDeleteVersion && currentVersion && (
+        <Dialog
+          open={deleteVersionOpen}
+          onClose={closeDeleteVersion}
+          title={`Supprimer « ${currentVersion.label} » ?`}
+          description="Libère de la place de stockage. Les autres versions ne bougent pas."
+        >
+          {project.approved_version === currentVersion.label ? (
+            <div className="space-y-4">
+              <p className="px-3.5 py-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+                C’est la version validée par votre client : elle est conservée comme preuve de sa validation.
+              </p>
+              <div className="flex justify-end">
+                <button type="button" onClick={closeDeleteVersion} className="min-h-[44px] px-5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90">
+                  Compris
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <ul className="space-y-1.5 text-sm text-ink list-disc pl-5">
+                <li>Le fichier audio et la copie d’écoute de {currentVersion.label} sont effacés définitivement.</li>
+                <li>Les notes écrites sur cette version restent dans le projet.</li>
+                <li>Votre client ne la verra plus dans son lien.</li>
+              </ul>
+              {deleteVersionError && (
+                <p role="alert" className="text-sm font-semibold text-vermilionInk">{deleteVersionError}</p>
+              )}
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+                <button type="button" onClick={closeDeleteVersion} className="min-h-[44px] px-5 rounded-full text-sm font-semibold text-ink hover:bg-alabaster">
+                  Annuler
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingVersion}
+                  onClick={async () => {
+                    const idx = activeVersionIndex;
+                    const label = currentVersion.label;
+                    setDeletingVersion(true);
+                    setDeleteVersionError("");
+                    try {
+                      await onDeleteVersion(currentVersion.id);
+                      stopAB();
+                      setAbPair(null);
+                      setActiveVersionIndex(Math.max(0, Math.min(idx, project.versions.length - 2)));
+                      setDeleteVersionOpen(false);
+                      setAnnounce(`Version ${label} supprimée.`);
+                      setUploadNotice(`Version ${label} supprimée : la place est libérée.`);
+                    } catch (err) {
+                      setDeleteVersionError(err instanceof Error ? err.message : "Suppression impossible. Réessayez.");
+                    } finally {
+                      setDeletingVersion(false);
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-full bg-vermilionInk text-white text-sm font-bold hover:bg-vermilionDeep disabled:opacity-60"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  {deletingVersion ? "Suppression…" : `Supprimer ${currentVersion.label}`}
+                </button>
+              </div>
+            </div>
+          )}
+        </Dialog>
+      )}
 
       {mode === "creator" && onAddVersion && (
         <Dialog

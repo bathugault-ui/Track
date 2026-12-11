@@ -8,7 +8,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { ROUTES, loginUrl } from "@/lib/routes";
 import { FEEDBACK_KINDS } from "@/lib/feedback";
-import { NUDGES, STAGES, type AdminFeedback, type AdminOverview, type AdminTester } from "@/lib/adminTypes";
+import { NUDGES, STAGES, STORAGE_KINDS, storageLevel, type AdminFeedback, type AdminOverview, type AdminStorage, type AdminTester } from "@/lib/adminTypes";
 
 const H = 3600_000;
 
@@ -50,6 +50,21 @@ function demoOverview(): AdminOverview {
   return {
     generated_at: new Date().toISOString(),
     feedback_ready: true,
+    storage: {
+      limit_bytes: 1024 ** 3,
+      used_bytes: 391 * 1024 ** 2,
+      by_kind: [
+        { kind: "mixes", bytes: 232 * 1024 ** 2, files: 9 },
+        { kind: "masters", bytes: 111 * 1024 ** 2, files: 5 },
+        { kind: "ecoutes", bytes: 47 * 1024 ** 2, files: 9 },
+        { kind: "vocal", bytes: 1024 ** 2, files: 5 },
+      ],
+      by_user: [
+        { user_id: "0", bytes: 268 * 1024 ** 2, files: 17 },
+        { user_id: "1", bytes: 98 * 1024 ** 2, files: 8 },
+        { user_id: "2", bytes: 25 * 1024 ** 2, files: 3 },
+      ],
+    },
     testers: [
       t({ id: "1", email: "lea.mix@exemple.fr", studio_name: "Studio Lumen", stage: "valide", projects: 3, versions: 7, client_opens: 14, client_notes: 9, client_messages: 4, studio_replies: 11, approved: 2, paid: 1, last_activity: at(1), created_at: at(120) }),
       t({ id: "2", email: "karim.beats@exemple.fr", studio_name: "KB Prod", stage: "retours", projects: 2, versions: 3, client_opens: 5, client_notes: 6, studio_replies: 3, last_activity: at(6), created_at: at(96) }),
@@ -77,6 +92,92 @@ function demoOverview(): AdminOverview {
       },
     ],
   };
+}
+
+/* ---------- Jauge de stockage ---------- */
+
+const mo = (bytes: number) =>
+  bytes >= 1024 ** 3
+    ? `${(bytes / 1024 ** 3).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Go`
+    : `${(bytes / 1024 ** 2).toLocaleString("fr-FR", { maximumFractionDigits: bytes < 10 * 1024 ** 2 ? 1 : 0 })} Mo`;
+
+function StorageGauge({ storage, testers }: { storage: AdminStorage; testers: AdminTester[] }) {
+  const pct = storage.limit_bytes ? Math.min(100, (storage.used_bytes / storage.limit_bytes) * 100) : 0;
+  const level = storageLevel(storage.used_bytes, storage.limit_bytes);
+  const left = Math.max(0, storage.limit_bytes - storage.used_bytes);
+  const bar = level === "full" ? "bg-vermilionDeep" : level === "warn" ? "bg-amber-500" : "bg-emerald-600";
+  const who = (id: string | null) => {
+    const t = testers.find((x) => x.id === id);
+    if (!t) return "Fichiers sans studio";
+    return `${t.studio_name || t.email}${t.is_admin ? " (vous)" : ""}`;
+  };
+  return (
+    <section aria-labelledby="storage-title" className="mt-8">
+      <h2 id="storage-title" className="text-sm font-bold uppercase tracking-wide text-muted">
+        Stockage des fichiers
+      </h2>
+      <div className="mt-3 rounded-2xl border border-stone bg-surface p-4">
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-display text-3xl leading-none">{mo(storage.used_bytes)}</span>
+          <span className="text-sm text-muted">sur {mo(storage.limit_bytes)} · {Math.round(pct)} % · reste {mo(left)}</span>
+        </p>
+        <div
+          role="meter"
+          aria-label="Stockage utilisé"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(pct)}
+          aria-valuetext={`${mo(storage.used_bytes)} sur ${mo(storage.limit_bytes)}`}
+          className="mt-3 h-3 rounded-full bg-stone overflow-hidden"
+        >
+          <div data-storage-bar="" className={`h-full rounded-full ${bar}`} style={{ width: `${Math.max(pct, 1)}%` }} />
+        </div>
+        {level !== "ok" && (
+          <p role="status" className={`mt-3 px-3 py-2 rounded-xl text-sm font-semibold ${level === "full" ? "bg-orange-50 text-vermilionInk border border-orange-200" : "bg-amber-50 text-amber-900 border border-amber-200"}`}>
+            {level === "full"
+              ? "Presque plein : les prochains dépôts vont échouer. Supprimez des projets ou d’anciennes versions, ou passez à Supabase Pro (100 Go)."
+              : "Plus de 70 % utilisés : pensez à faire le ménage ou à prévoir Supabase Pro (100 Go)."}
+          </p>
+        )}
+        <p className="mt-3 text-sm text-muted">Partagé par tous les studios. Un projet supprimé ou une version supprimée libère sa place aussitôt.</p>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <h3 className="text-sm font-semibold">Par type de fichier</h3>
+            <ul className="mt-2 space-y-1.5 text-sm">
+              {storage.by_kind.map((k) => (
+                <li key={k.kind} className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 truncate">{STORAGE_KINDS[k.kind]}</span>
+                  <span className="shrink-0 font-mono tabular-nums">{mo(k.bytes)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold">Par studio</h3>
+            <ul className="mt-2 space-y-2 text-sm">
+              {storage.by_user.map((u) => {
+                const share = storage.used_bytes ? (u.bytes / storage.used_bytes) * 100 : 0;
+                return (
+                  <li key={u.user_id || "none"}>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate">{who(u.user_id)}</span>
+                      <span className="shrink-0 font-mono tabular-nums">
+                        {mo(u.bytes)} <span className="text-muted">· {u.files} fichier{u.files > 1 ? "s" : ""}</span>
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 rounded-full bg-stone overflow-hidden" aria-hidden="true">
+                      <div className="h-full rounded-full bg-ink" style={{ width: `${Math.max(share, 1)}%` }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 /* ---------- Page ---------- */
@@ -263,6 +364,8 @@ function Overview({
           {active7} actif{active7 > 1 ? "s" : ""} ces 7 derniers jours · {toNudge} à relancer · votre compte n’est pas compté
         </p>
       </section>
+
+      {data.storage && <StorageGauge storage={data.storage} testers={data.testers} />}
 
       <div role="tablist" aria-label="Sections" className="mt-8 flex gap-1 rounded-full border border-stone bg-surface p-1 w-full sm:w-auto sm:inline-flex">
         {(

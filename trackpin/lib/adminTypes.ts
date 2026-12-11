@@ -40,8 +40,32 @@ export interface AdminFeedback {
   created_at: string;
 }
 
+/** Place occupée par les fichiers (offre gratuite Supabase : 1 Go partagé par tout .wave). */
+export interface AdminStorage {
+  limit_bytes: number;
+  used_bytes: number;
+  by_kind: { kind: StorageKind; bytes: number; files: number }[];
+  by_user: { user_id: string | null; bytes: number; files: number }[];
+}
+
+export type StorageKind = "mixes" | "ecoutes" | "masters" | "vocal" | "autres";
+
+export const STORAGE_KINDS: Record<StorageKind, string> = {
+  mixes: "Mixs et versions",
+  ecoutes: "Copies d’écoute",
+  masters: "Masters et stems",
+  vocal: "Notes vocales",
+  autres: "Autres (logos, captures, références)",
+};
+
+/** Seuils de la jauge : orange à 70 %, rouge à 90 %. */
+export const storageLevel = (used: number, limit: number): "ok" | "warn" | "full" =>
+  limit > 0 && used / limit >= 0.9 ? "full" : limit > 0 && used / limit >= 0.7 ? "warn" : "ok";
+
 export interface AdminOverview {
   generated_at: string;
+  /** Null tant que la migration de la jauge n'est pas appliquée. */
+  storage?: AdminStorage | null;
   testers: AdminTester[];
   feedback: AdminFeedback[];
   /** La table des avis existe (migration appliquée). */
