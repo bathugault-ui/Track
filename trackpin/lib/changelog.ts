@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-epure",
+    date: "2026-12-11",
+    title: "Un tableau de bord plus épuré",
+    items: [
+      "Page client, alertes, paiements et mode d’emploi sont réunis dans « Réglages » (⚙).",
+      "Vos chiffres tiennent sur une ligne, et chaque carte projet n’affiche plus que l’info la plus urgente.",
+      "Côté client, « Ajouter à l’écran d’accueil » n’apparaît qu’après la première écoute, sous le lecteur.",
+    ],
+  },
+  {
     id: "2026-12-11-annuler",
     date: "2026-12-11",
     title: "« Annuler » partout",

@@ -122,6 +122,13 @@ export default function ShareClientPage() {
   const [messages, setMessages] = useState<ProjectMessage[]>([]);
   const [messagesOpen, setMessagesOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  // « Ajouter à l'écran d'accueil » : proposé seulement après une première écoute
+  const [hasListened, setHasListened] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(`wave-listened:${token}`) === "1") setHasListened(true);
+    } catch {}
+  }, [token]);
   const projectRef = useRef<TrackProject | null>(null);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState("");
@@ -437,6 +444,10 @@ export default function ShareClientPage() {
   }, [isLive, token]);
 
   const handleListened = (versionLabel: string) => {
+    setHasListened(true);
+    try {
+      localStorage.setItem(`wave-listened:${token}`, "1");
+    } catch {}
     if (!isLiveRef.current) return;
     supabase!
       .rpc("track_shared_activity", { p_token: token, p_kind: "listen", p_version_label: versionLabel })
@@ -609,7 +620,6 @@ export default function ShareClientPage() {
       />
 
       <main id="contenu" className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-24">
-        <InstallApp variant="client" appLabel={project.title} demo={!isLive} className="mb-5" />
         {emailPrefOpen && (
           <EmailPreferenceBanner
             projectTitle={project.title}
@@ -666,6 +676,7 @@ export default function ShareClientPage() {
           deliveryExtra={<StemsPanel mode="client" store={files} locked={project.price_cents > 0 && !project.is_paid} shareToken={token} />}
         />
         )}
+        {hasListened && <InstallApp variant="client" compact appLabel={project.title} demo={!isLive} className="mt-5" />}
       </main>
       <StudioFooter studio={studio} />
       <UndoHost />

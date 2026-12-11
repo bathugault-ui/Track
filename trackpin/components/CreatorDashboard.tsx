@@ -5,9 +5,10 @@ import { showUndo } from "@/components/Undo";
 import GuideSlideshow from "@/components/GuideSlideshow";
 import WhatsNew from "@/components/WhatsNew";
 import { isSupabaseConfigured } from "@/lib/supabase";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
+  Settings,
   AlertTriangle,
   BadgeCheck,
   Bell,
@@ -202,10 +203,6 @@ export default function CreatorDashboard({
     );
   }
 
-  const kpis = [
-    { label: "Encaissé", value: euros(t.paidCents), bg: "bg-lime" },
-    { label: "À encaisser", value: euros(t.pendingCents), bg: "bg-sun" },
-  ];
   const shownTasks = showAllTasks ? tasks : tasks.slice(0, 3);
   const activeSection = section ?? (tasks.length > 0 ? "todo" : "projects");
   // Bandeau « paiements » : seulement s'il y a quelque chose à encaisser ou une inscription en cours
@@ -225,61 +222,28 @@ export default function CreatorDashboard({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display uppercase text-5xl sm:text-6xl leading-[0.95] text-ink tracking-tight">Tableau de bord</h1>
+          <h1 className="font-display uppercase text-[2.5rem] sm:text-6xl leading-[0.95] text-ink tracking-tight">Tableau de bord</h1>
           <p className="mt-2 font-serif text-xl text-muted">
             {tasks.length === 0 ? "Tout est à jour." : `${tasks.length} chose${tasks.length > 1 ? "s" : ""} à faire`}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1 -ml-2.5 sm:ml-0">
-        {onEditPayouts && (
-          <button
-            type="button"
-            onClick={onEditPayouts}
-            aria-label={`Recevoir les paiements (${PAYOUT_STATE_LABELS[payoutState || "none"].toLowerCase()})`}
-            className="relative inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-full text-sm font-semibold text-ink hover:bg-surface transition"
-          >
-            <CreditCard className="w-5 h-5" aria-hidden="true" />
-            <span>Paiements</span>
-            {payoutState && payoutState !== "active" && (
-              <span aria-hidden="true" className={`absolute top-2 left-6 w-2.5 h-2.5 rounded-full ring-2 ring-[rgb(var(--c-canvas))] ${payoutState === "review" ? "bg-amber-500" : "bg-vermilion"}`} />
-            )}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setGuideOpen(true)}
-          className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-full text-sm font-semibold text-ink hover:bg-surface transition"
-        >
-          <BookOpen className="w-5 h-5" aria-hidden="true" />
-          <span>Mode d’emploi</span>
-        </button>
-        {onEditAlerts && (
-          <button
-            type="button"
-            onClick={onEditAlerts}
-            aria-label={alertsOn ? "Mes alertes (activées)" : "Mes alertes (désactivées)"}
-            className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 rounded-full text-sm font-semibold text-ink hover:bg-surface transition"
-          >
-            {alertsOn ? <Bell className="w-5 h-5" aria-hidden="true" /> : <BellOff className="w-5 h-5 text-muted" aria-hidden="true" />}
-            <span>Alertes</span>
-          </button>
-        )}
-        {studio && onEditStudio && (
-          <button
-            type="button"
-            onClick={onEditStudio}
-            style={brandStyle(studio.accent)}
-            className="shrink-0 inline-flex items-center gap-2 min-h-[44px] pl-1.5 pr-3 rounded-full text-sm font-semibold text-ink hover:bg-surface transition"
-          >
-            <StudioLogo studio={studio} size="sm" />
-            <span>Ma page client</span>
-          </button>
-        )}
-        </div>
+        <SettingsMenu
+          items={[
+            ...(studio && onEditStudio
+              ? [{ label: "Ma page client", hint: "Nom, logo, couleur", icon: <span style={brandStyle(studio.accent)}><StudioLogo studio={studio} size="sm" /></span>, onClick: onEditStudio }]
+              : []),
+            ...(onEditAlerts
+              ? [{ label: "Alertes", hint: alertsOn ? "Activées" : "Désactivées", icon: alertsOn ? <Bell className="w-5 h-5" aria-hidden="true" /> : <BellOff className="w-5 h-5 text-muted" aria-hidden="true" />, onClick: onEditAlerts }]
+              : []),
+            ...(onEditPayouts
+              ? [{ label: "Paiements", hint: PAYOUT_STATE_LABELS[payoutState || "none"], icon: <CreditCard className="w-5 h-5" aria-hidden="true" />, onClick: onEditPayouts, dot: Boolean(payoutState && payoutState !== "active") }]
+              : []),
+            { label: "Mode d’emploi", hint: "Le tour de .wave en 1 minute", icon: <BookOpen className="w-5 h-5" aria-hidden="true" />, onClick: () => setGuideOpen(true) },
+          ]}
+        />
       </div>
-
 
       {payoutBanner && (
         <section
@@ -305,17 +269,17 @@ export default function CreatorDashboard({
 
       <GuideSlideshow open={guideOpen} onClose={() => setGuideOpen(false)} audience="studio" />
 
-      {/* Chiffres clés */}
-      <section aria-label="Chiffres clés">
-        <dl className="grid grid-cols-2 gap-2 sm:gap-3 lg:max-w-2xl">
-          {kpis.map(({ label, value, bg }) => (
-            <div key={label} className={`${bg} rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4 flex flex-col justify-between min-h-[92px]`}>
-              <dt className="text-sm font-semibold text-jet/80">{label}</dt>
-              <dd className="mt-2 font-display text-4xl sm:text-5xl leading-none text-jet tabular-nums whitespace-nowrap">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      {/* Chiffres clés : une ligne */}
+      {(t.paidCents > 0 || t.pendingCents > 0) && (
+        <p aria-label="Chiffres clés" className="!mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-ink">
+          <span>
+            <span className="font-display text-2xl tabular-nums">{euros(t.paidCents)}</span> <span className="text-sm text-muted">encaissés</span>
+          </span>
+          <span>
+            <span className="font-display text-2xl tabular-nums">{euros(t.pendingCents)}</span> <span className="text-sm text-muted">à encaisser</span>
+          </span>
+        </p>
+      )}
 
       <div
         role="tablist"
@@ -620,12 +584,21 @@ export default function CreatorDashboard({
             <ul className="mt-3 grid grid-cols-1 gap-2 sm:gap-3 sm:grid-cols-2">
               {visible.map((s) => {
                 const p = s.project;
-                const flags = [
-                  (p.unread_messages || 0) > 0 ? `${p.unread_messages} message${(p.unread_messages || 0) > 1 ? "s" : ""} non lu${(p.unread_messages || 0) > 1 ? "s" : ""}` : "",
-                  s.awaitingReply > 0 ? `${s.awaitingReply} réponse${s.awaitingReply > 1 ? "s" : ""} attendue${s.awaitingReply > 1 ? "s" : ""}` : "",
-                  s.openNotes > 0 ? `${s.openNotes} note${s.openNotes > 1 ? "s" : ""} ouverte${s.openNotes > 1 ? "s" : ""}` : "",
-                  p.price_cents > 0 && p.has_master === false && p.versions.length > 0 ? "master manquant" : "",
-                ].filter(Boolean);
+                // Une seule info, la plus urgente : le détail est dans le projet
+                const unread = p.unread_messages || 0;
+                const seen = p.activity ? summarizeActivity(p) : null;
+                const flag =
+                  unread > 0
+                    ? { text: `${unread} message${unread > 1 ? "s" : ""} non lu${unread > 1 ? "s" : ""}`, urgent: true }
+                    : s.awaitingReply > 0
+                    ? { text: `${s.awaitingReply} réponse${s.awaitingReply > 1 ? "s" : ""} attendue${s.awaitingReply > 1 ? "s" : ""}`, urgent: true }
+                    : p.price_cents > 0 && p.has_master === false && p.versions.length > 0 && s.stage !== "review"
+                    ? { text: "Master à déposer", urgent: true }
+                    : s.openNotes > 0
+                    ? { text: `${s.openNotes} note${s.openNotes > 1 ? "s" : ""} à corriger`, urgent: false }
+                    : seen && !seen.lastSeen && p.versions.length > 0
+                    ? { text: "Lien jamais ouvert", urgent: false }
+                    : null;
                 return (
                   <li key={p.id} className="relative min-w-0">
                     <button
@@ -635,16 +608,17 @@ export default function CreatorDashboard({
                     >
                       <span className="min-w-0 w-full">
                         <span className="block font-display uppercase text-[1.7rem] leading-[1.05] text-ink truncate">{p.title}</span>
-                        <span className="mt-1 block text-sm text-muted">
+                        <span className="mt-1 block text-sm text-muted truncate">
                           {p.client_id && artistNames?.[p.client_id] && <span className="font-semibold text-ink">{artistNames[p.client_id]} · </span>}
                           {p.price_cents === 0 ? "Gratuit" : euros(p.price_cents)}
                           {s.lastActivity && ` · ${relativeDay(s.lastActivity)}`}
-                          {p.activity && (() => {
-                            const seen = summarizeActivity(p);
-                            return seen.lastSeen ? ` · vu ${sinceLabel(seen.lastSeen)}` : " · lien jamais ouvert";
-                          })()}
-                          {flags.length > 0 && <span className="text-vermilionInk"> · {flags.join(" · ")}</span>}
                         </span>
+                        {flag && (
+                          <span className={`mt-1.5 flex items-center gap-1.5 text-sm font-semibold ${flag.urgent ? "text-vermilionInk" : "text-muted"}`}>
+                            <span aria-hidden="true" className={`w-2 h-2 rounded-full ${flag.urgent ? "bg-vermilion" : "bg-stoneStrong"}`} />
+                            {flag.text}
+                          </span>
+                        )}
                       </span>
                       <span className={`order-first w-full flex items-center justify-between gap-3 `}>
                         <span className={`px-2.5 py-1 rounded-full text-xs font-bold text-jet ${STAGE_CHIP[s.stage]}`}>{s.stageLabel}</span>
@@ -683,6 +657,84 @@ export default function CreatorDashboard({
       {/* Nouveautés et installation : après l'essentiel (tâches, projets) */}
       <WhatsNew always={!isSupabaseConfigured} />
       <InstallApp />
+    </div>
+  );
+}
+
+interface SettingsItem {
+  label: string;
+  hint?: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  dot?: boolean;
+}
+
+/** « Réglages » : un seul bouton pour la page client, les alertes, les paiements et le mode d'emploi. */
+function SettingsMenu({ items }: { items: SettingsItem[] }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const dot = items.some((i) => i.dot);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        root.current?.querySelector<HTMLButtonElement>("button")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={root} className="relative shrink-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="settings-menu"
+        aria-label="Réglages"
+        onClick={() => setOpen(!open)}
+        className="relative inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 sm:px-3.5 rounded-full border border-stone bg-surface text-sm font-semibold text-ink hover:border-stoneStrong"
+      >
+        <Settings className="w-5 h-5" aria-hidden="true" />
+        <span className="hidden sm:inline">Réglages</span>
+        {dot && <span aria-hidden="true" className="absolute top-1.5 left-7 w-2.5 h-2.5 rounded-full bg-vermilion ring-2 ring-[rgb(var(--c-surface))]" />}
+      </button>
+      {open && (
+        <ul
+          id="settings-menu"
+          className="absolute right-0 top-full mt-2 z-30 w-72 max-w-[calc(100vw-2rem)] p-1.5 rounded-2xl border border-stone bg-surface shadow-xl"
+        >
+          {items.map((item) => (
+            <li key={item.label}>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  item.onClick();
+                }}
+                className="w-full flex items-center gap-3 min-h-[52px] px-3 rounded-xl text-left hover:bg-alabaster"
+              >
+                <span className="relative shrink-0 w-8 grid place-items-center text-ink">
+                  {item.icon}
+                  {item.dot && <span aria-hidden="true" className="absolute -top-0.5 right-0 w-2.5 h-2.5 rounded-full bg-vermilion" />}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-ink">{item.label}</span>
+                  {item.hint && <span className="block text-xs text-muted truncate">{item.hint}</span>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

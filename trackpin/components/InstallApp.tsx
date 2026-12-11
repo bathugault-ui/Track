@@ -29,8 +29,11 @@ export default function InstallApp({
   appLabel = ".wave",
   demo: forceDemo,
   className = "",
+  compact = false,
 }: {
   className?: string;
+  /** Une seule ligne discrète (page client, sous le lecteur). */
+  compact?: boolean;
   /** « client » : sur la page d'écoute, l'écoute s'ajoute à l'écran d'accueil (téléphones seulement). */
   variant?: "studio" | "client";
   appLabel?: string;
@@ -78,7 +81,91 @@ export default function InstallApp({
     setGuide(true);
   };
 
+  const guideDialog = (
+      <Dialog
+        open={guide}
+        onClose={() => setGuide(false)}
+        title={client ? "Ajouter à l’écran d’accueil" : "Installer .wave"}
+        description={
+          device === "ios"
+            ? "Sur iPhone, ça se fait depuis Safari en deux gestes. Ensuite, les notifications peuvent être activées."
+            : device === "android"
+            ? "Depuis Chrome, en deux gestes."
+            : "Depuis Chrome ou Edge, en un clic."
+        }
+      >
+        {device === "ios" ? (
+          <IosInstallGuide
+            appName={appLabel}
+            after={client ? "Ouvrez l’écoute depuis la nouvelle icône, puis touchez la cloche." : "Ouvrez .wave depuis la nouvelle icône."}
+          />
+        ) : (
+        <ol className="space-y-3">
+          {(device === "android"
+            ? [
+                { icon: <EllipsisVertical className="w-5 h-5" aria-hidden="true" />, text: <>Touchez le menu <b>⋮</b> en haut à droite de Chrome.</> },
+                { icon: <Download className="w-5 h-5" aria-hidden="true" />, text: <>Choisissez <b>Installer l’application</b> (ou « Ajouter à l’écran d’accueil »).</> },
+                { icon: <BrandMark size={22} />, text: <>Ouvrez {client ? "l’écoute" : ".wave"} depuis la nouvelle icône.</> },
+              ]
+            : [
+                { icon: <Download className="w-5 h-5" aria-hidden="true" />, text: <>Cliquez sur l’icône d’installation à droite de la barre d’adresse.</> },
+                { icon: <BrandMark size={22} />, text: <>.wave s’ouvre dans sa propre fenêtre, comme une app.</> },
+              ]
+          ).map((s, i) => (
+            <li key={i} className="flex items-center gap-3 p-3 rounded-2xl border border-stone bg-surface">
+              <span className="grid place-items-center w-8 h-8 shrink-0 rounded-full bg-ink text-onInk text-sm font-bold">{i + 1}</span>
+              <span className="flex-1 text-sm text-ink">{s.text}</span>
+              <span className="shrink-0 text-ink">{s.icon}</span>
+            </li>
+          ))}
+        </ol>
+        )}
+        {demo && (
+          <p className="mt-3 text-xs text-muted">Aperçu : l’installation se fera depuis le vrai site .wave, une fois en ligne.</p>
+        )}
+        <div className="mt-4 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setGuide(false)}
+            className="min-h-[44px] px-5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90"
+          >
+            J’ai compris
+          </button>
+        </div>
+      </Dialog>
+  );
+
   if (!visible) return null;
+  if (compact && !done) {
+    return (
+      <>
+        <section
+          aria-label="Ajouter à l’écran d’accueil"
+          className={`flex items-center gap-2 pl-3 pr-1 py-1 rounded-2xl border border-stone bg-surface ${className}`}
+        >
+          <BrandMark size={28} />
+          <p className="min-w-0 flex-1 text-sm text-ink leading-tight">Retrouvez ce mix en un geste</p>
+          <button
+            type="button"
+            onClick={install}
+            className="shrink-0 inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full bg-ink text-onInk text-sm font-semibold"
+          >
+            <Download className="w-4 h-4" aria-hidden="true" /> Ajouter
+          </button>
+          <button
+            type="button"
+            onClick={later}
+            aria-label="Plus tard"
+            title="Plus tard"
+            className="shrink-0 grid place-items-center w-11 h-11 rounded-full text-muted hover:text-ink"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </section>
+        {guideDialog}
+      </>
+    );
+  }
   const where = device === "desktop" ? "cet ordinateur" : "votre téléphone";
 
   return (
@@ -131,57 +218,7 @@ export default function InstallApp({
         </button>
       </section>
 
-      <Dialog
-        open={guide}
-        onClose={() => setGuide(false)}
-        title={client ? "Ajouter à l’écran d’accueil" : "Installer .wave"}
-        description={
-          device === "ios"
-            ? "Sur iPhone, ça se fait depuis Safari en deux gestes. Ensuite, les notifications peuvent être activées."
-            : device === "android"
-            ? "Depuis Chrome, en deux gestes."
-            : "Depuis Chrome ou Edge, en un clic."
-        }
-      >
-        {device === "ios" ? (
-          <IosInstallGuide
-            appName={appLabel}
-            after={client ? "Ouvrez l’écoute depuis la nouvelle icône, puis touchez la cloche." : "Ouvrez .wave depuis la nouvelle icône."}
-          />
-        ) : (
-        <ol className="space-y-3">
-          {(device === "android"
-            ? [
-                { icon: <EllipsisVertical className="w-5 h-5" aria-hidden="true" />, text: <>Touchez le menu <b>⋮</b> en haut à droite de Chrome.</> },
-                { icon: <Download className="w-5 h-5" aria-hidden="true" />, text: <>Choisissez <b>Installer l’application</b> (ou « Ajouter à l’écran d’accueil »).</> },
-                { icon: <BrandMark size={22} />, text: <>Ouvrez {client ? "l’écoute" : ".wave"} depuis la nouvelle icône.</> },
-              ]
-            : [
-                { icon: <Download className="w-5 h-5" aria-hidden="true" />, text: <>Cliquez sur l’icône d’installation à droite de la barre d’adresse.</> },
-                { icon: <BrandMark size={22} />, text: <>.wave s’ouvre dans sa propre fenêtre, comme une app.</> },
-              ]
-          ).map((s, i) => (
-            <li key={i} className="flex items-center gap-3 p-3 rounded-2xl border border-stone bg-surface">
-              <span className="grid place-items-center w-8 h-8 shrink-0 rounded-full bg-ink text-onInk text-sm font-bold">{i + 1}</span>
-              <span className="flex-1 text-sm text-ink">{s.text}</span>
-              <span className="shrink-0 text-ink">{s.icon}</span>
-            </li>
-          ))}
-        </ol>
-        )}
-        {demo && (
-          <p className="mt-3 text-xs text-muted">Aperçu : l’installation se fera depuis le vrai site .wave, une fois en ligne.</p>
-        )}
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            onClick={() => setGuide(false)}
-            className="min-h-[44px] px-5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90"
-          >
-            J’ai compris
-          </button>
-        </div>
-      </Dialog>
+      {guideDialog}
     </>
   );
 }
