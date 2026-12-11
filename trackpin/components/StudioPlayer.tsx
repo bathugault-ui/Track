@@ -669,7 +669,9 @@ export default function StudioPlayer({
     ? "Préparation de l'écoute en cours…"
     : "Chargement de l'écoute…";
 
-  // Initialisation Web Audio (Filtre fréquences + Gain LUFS)
+  // Initialisation Web Audio (filtre de fréquences), seulement quand on isole une zone.
+  // Sur iPhone, le son passé par Web Audio se coupe écran verrouillé : sans filtre, le son
+  // sort directement du lecteur et continue en arrière-plan.
   const ensureWebAudio = () => {
     if (!audioRef.current || audioCtxRef.current) return;
     const AudioCtx =
@@ -711,19 +713,24 @@ export default function StudioPlayer({
     }
   }, [bandFilter]);
 
-  // Application LUFS Match
+  // Application LUFS Match : gain Web Audio si le filtre est en route, sinon volume du lecteur
+  // (qui ne fait que baisser : on aligne alors toutes les versions sur la plus douce)
+  const quietestLufs = useMemo(
+    () => Math.min(-14, ...project.versions.map((v) => v.lufs_integrated || -14)),
+    [project.versions]
+  );
   useEffect(() => {
+    const el = audioRef.current;
     const gain = gainNodeRef.current;
-    if (!gain || !currentVersion) return;
-    if (!lufsMatch) {
-      gain.gain.value = 1;
-      return;
+    if (!currentVersion) return;
+    const lufs = currentVersion.lufs_integrated || -14;
+    if (gain) {
+      if (el) el.volume = 1;
+      gain.gain.value = lufsMatch ? Math.pow(10, Math.max(-9, Math.min(6, -14 - lufs)) / 20) : 1;
+    } else if (el) {
+      el.volume = lufsMatch ? Math.pow(10, Math.max(-9, Math.min(0, quietestLufs - lufs)) / 20) : 1;
     }
-    const targetLufs = -14;
-    const diffDb = targetLufs - (currentVersion.lufs_integrated || -14);
-    const clampedDb = Math.max(-9, Math.min(6, diffDb));
-    gain.gain.value = Math.pow(10, clampedDb / 20);
-  }, [lufsMatch, currentVersion]);
+  }, [lufsMatch, currentVersion, bandFilter, quietestLufs]);
 
   // Changement de version sans coupure
   const handleSwitchVersion = (idx: number, keepAB = false) => {
@@ -750,7 +757,7 @@ export default function StudioPlayer({
   const togglePlay = async () => {
     const el = audioRef.current;
     if (!el || !effectiveAudioUrl) return;
-    ensureWebAudio();
+    if (bandFilter !== "full") ensureWebAudio();
     if (audioCtxRef.current?.state === "suspended") {
       await audioCtxRef.current.resume();
     }
@@ -1641,7 +1648,7 @@ export default function StudioPlayer({
     const idx = project.versions.findIndex((v) => v.label === versionLabel);
     const el = audioRef.current;
     if (idx < 0 || !el) return;
-    ensureWebAudio();
+    if (bandFilter !== "full") ensureWebAudio();
     if (audioCtxRef.current?.state === "suspended") await audioCtxRef.current.resume().catch(() => {});
     const side = versionLabel === item.fixed_in_version ? "après" : "avant";
     if (abId === item.id) {
@@ -2584,13 +2591,20 @@ export default function StudioPlayer({
             />
             <fieldset className="sm:col-span-2">
               <legend className="text-sm font-semibold text-ink mb-1.5">Isoler une zone de fréquences</legend>
+              <p className="-mt-1 mb-2 text-xs text-muted">Sur iPhone, une fois une zone isolée, le son s’arrête quand l’écran se verrouille (rechargez la page pour retrouver l’écoute en arrière-plan).</p>
               <div className="flex flex-wrap gap-2">
                 {BANDS.map((band) => (
                   <button
                     key={band.id}
                     type="button"
                     aria-pressed={bandFilter === band.id}
-                    onClick={() => setBandFilter(band.id)}
+                    onClick={() => {
+                      if (band.id !== "full") {
+                        ensureWebAudio();
+                        void audioCtxRef.current?.resume().catch(() => {});
+                      }
+                      setBandFilter(band.id);
+                    }}
                     className={`min-h-[44px] px-4 rounded-full text-sm font-semibold border transition ${
                       bandFilter === band.id ? "bg-ink text-onInk border-ink" : "bg-surface border-stone text-ink hover:border-stoneStrong"
                     }`}
