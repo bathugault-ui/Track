@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Copy, FileAudio, FolderOpen, FolderPlus, Pencil, Plus, RefreshCw, Send, Trash2, Unlock } from "lucide-react";
 import Dialog from "@/components/Dialog";
 import type { TrackProject } from "@/lib/types";
+import { addLocators, alsTempo, copyName, markersFromComments, readAls, writeAls } from "@/lib/abletonMarkers";
 import {
   dawFromFileName,
   demoLinked,
@@ -18,6 +19,7 @@ import {
   type DirHandle,
   type FolderAudio,
   type FolderScan,
+  type SessionFile,
 } from "@/lib/sessionFolder";
 
 /** Logiciels proposés. */
@@ -500,6 +502,10 @@ export default function SessionCard({ project, onSave, onSendVersion, demo = fal
 
           {linked && <FolderPanel folder={folder} versionCount={project.versions.length} onSendVersion={onSendVersion} />}
 
+          {(daw?.id === "ableton" || (folder.scan?.alsFiles?.length ?? 0) > 0) && (
+            <AbletonNotes project={project} source={folder.scan?.alsFiles?.[0] ?? null} demo={demo} />
+          )}
+
           {(path || project.session_note) && (
             <>
               <button
@@ -822,5 +828,160 @@ function SessionDialog({
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/* ---------- Notes du client → repères Ableton ---------- */
+
+type SaveWindow = Window & {
+  showSaveFilePicker?: (o: {
+    suggestedName?: string;
+    startIn?: unknown;
+    types?: { description: string; accept: Record<string, string[]> }[];
+  }) => Promise<{ createWritable: () => Promise<{ write: (b: Blob) => Promise<void>; close: () => Promise<void> }> }>;
+};
+
+/**
+ * « Ouvrir dans Ableton avec les notes » : la session du studio, avec les notes ouvertes du client
+ * en repères (locators). L'original reste intact : on enregistre une copie à côté.
+ */
+function AbletonNotes({ project, source, demo }: { project: TrackProject; source: SessionFile | null; demo: boolean }) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ name: string; count: number; bpm: number; downloaded: boolean } | null>(null);
+  const [error, setError] = useState("");
+  const markers = markersFromComments(project.comments);
+  const count = markers.length;
+
+  useEffect(() => {
+    setDone(null);
+    setError("");
+  }, [project.id]);
+
+  const run = async (file: File, handle?: SessionFile["handle"]) => {
+    setBusy(true);
+    setError("");
+    setDone(null);
+    try {
+      if (demo) {
+        await new Promise((r) => setTimeout(r, 900));
+        setDone({ name: copyName(file.name), count, bpm: project.bpm || 120, downloaded: false });
+        return;
+      }
+      const xml = await readAls(file);
+      const bpm = alsTempo(xml) ?? (project.bpm || 120);
+      const out = addLocators(xml, markers, bpm);
+      const blob = await writeAls(out.xml);
+      const name = copyName(file.name);
+      const w = window as SaveWindow;
+      if (w.showSaveFilePicker) {
+        try {
+          const target = await w.showSaveFilePicker({
+            suggestedName: name,
+            startIn: handle,
+            types: [{ description: "Session Ableton Live", accept: { "application/octet-stream": [".als"] } }],
+          });
+          const writable = await target.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          setDone({ name, count: out.added, bpm, downloaded: false });
+          return;
+        } catch (err) {
+          if ((err as Error)?.name === "AbortError") return;
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setDone({ name, count: out.added, bpm, downloaded: true });
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "La session n’a pas pu être lue.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const start = async () => {
+    if (source && (demo || source.handle)) {
+      const file = await source.getFile().catch(() => null);
+      if (file) return run(demo ? new File([], source.name) : file, source.handle);
+    }
+    inputRef.current?.click();
+  };
+
+  return (
+    <div data-ableton-notes="" className="mt-3 rounded-xl border border-stone bg-canvas p-3">
+      <div className="flex items-start gap-3">
+        <DawBadge id="ableton" size={36} />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-bold text-ink">Les notes du client dans Ableton</h3>
+          <p className="text-sm text-muted">
+            {count === 0
+              ? "Aucune note ouverte pour l’instant."
+              : `${count} note${count > 1 ? "s" : ""} ouverte${count > 1 ? "s" : ""} → des repères (locators) en haut de l’arrangement, au bon endroit.`}
+          </p>
+        </div>
+      </div>
+      {source && (
+        <p className="mt-2 text-xs text-muted truncate" title={source.path}>
+          Session trouvée : <span className="font-semibold text-ink">{source.path}</span>
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={busy || count === 0}
+        onClick={() => void start()}
+        className="mt-3 w-full inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-ink text-onInk text-sm font-bold hover:opacity-90 disabled:opacity-40"
+      >
+        {busy ? <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Plus className="w-4 h-4" aria-hidden="true" />}
+        {busy ? "Ajout des repères…" : source ? "Ajouter les notes à ma session" : "Choisir ma session .als"}
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".als"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void run(f);
+        }}
+      />
+      <div aria-live="polite">
+        {done && (
+          <div className="mt-3 rounded-xl bg-surface border border-stone p-3 text-sm text-ink">
+            <p className="flex items-center gap-2 font-bold">
+              <Check className="w-4 h-4 text-emeraldDeep" aria-hidden="true" />
+              {done.downloaded ? "Copie téléchargée" : "Copie enregistrée"} : « {done.name} »
+            </p>
+            <ol className="mt-2 ml-5 list-decimal space-y-1 text-muted">
+              {done.downloaded && <li>Placez-la dans le dossier du projet, à côté de l’original.</li>}
+              <li>Ouvrez-la dans Ableton : vos pistes et réglages sont intacts.</li>
+              <li>
+                Les {done.count} notes sont dans la barre des repères, au-dessus de l’arrangement (tempo du set : {Math.round(done.bpm)} BPM).
+              </li>
+            </ol>
+            {demo && <p className="mt-2 text-xs text-muted">Aperçu : aucun fichier n’est créé ici.</p>}
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-vermilionInk">
+            {error}
+          </p>
+        )}
+      </div>
+      {!source && !done && (
+        <p className="mt-2 text-xs text-muted">
+          Votre fichier n’est pas modifié : on en enregistre une copie « + notes ». À faire depuis l’ordinateur où se trouve la session.
+        </p>
+      )}
+    </div>
   );
 }

@@ -109,8 +109,8 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
   has_master: true,
   master_file_name: "Nuit_Blanche_MASTER_24bit.wav",
   master_size_bytes: 61_865_984,
-  session_daw: "logic",
-  session_path: "/Users/studio/Musique/Clients/Lucas/Nuit Blanche/Nuit Blanche.logicx",
+  session_daw: "ableton",
+  session_path: "/Users/studio/Musique/Clients/Lucas/Nuit Blanche Project/Nuit Blanche.als",
   session_note: "Voix : Waves CLA-76 + Soothe2. Bus master : Pro-L 2 à -9 LUFS.",
   versions: [
     {

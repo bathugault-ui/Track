@@ -29,10 +29,22 @@ export interface FolderAudio {
   getFile: () => Promise<File>;
 }
 
+export interface SessionFile {
+  /** Chemin dans le dossier lié (« Nuit Blanche Project/Nuit Blanche.als »). */
+  path: string;
+  name: string;
+  lastModified: number;
+  getFile: () => Promise<File>;
+  /** Pour ouvrir « Enregistrer sous » à côté de l'original. */
+  handle?: FileHandle;
+}
+
 export interface FolderScan {
   audio: FolderAudio[];
   /** Fichiers de session trouvés (.logicx, .als, .flp…). */
   sessions: string[];
+  /** Sessions Ableton (.als) lisibles, la plus récente d'abord (hors sauvegardes automatiques). */
+  alsFiles?: SessionFile[];
 }
 
 /** Extensions de session → logiciel (voir DAWS dans SessionCard). */
@@ -147,6 +159,7 @@ const AUDIO_RE = /\.(wav|mp3)$/i;
 export async function scanFolder(root: DirHandle, maxDepth = 3, maxEntries = 3000): Promise<FolderScan> {
   const audio: FolderAudio[] = [];
   const sessions: string[] = [];
+  const alsFiles: SessionFile[] = [];
   let seen = 0;
 
   const walk = async (dir: DirHandle, path: string[], depth: number) => {
@@ -163,7 +176,13 @@ export async function scanFolder(root: DirHandle, maxDepth = 3, maxEntries = 300
         if (depth < maxDepth && !SKIP_DIRS.has(name.toLowerCase())) await walk(entry, [...path, name], depth + 1);
         continue;
       }
-      if (dawFromFileName(name)) sessions.push([...path, name].join("/"));
+      if (dawFromFileName(name)) {
+        sessions.push([...path, name].join("/"));
+        if (/\.als$/i.test(name) && !path.some((p) => /^backup$/i.test(p))) {
+          const f = await entry.getFile();
+          alsFiles.push({ path: [...path, name].join("/"), name, lastModified: f.lastModified, getFile: () => entry.getFile(), handle: entry });
+        }
+      }
       else if (AUDIO_RE.test(name) && audio.length < 400) {
         const f = await entry.getFile();
         audio.push({ name, folder: path.join("/"), lastModified: f.lastModified, size: f.size, getFile: () => entry.getFile() });
@@ -173,7 +192,8 @@ export async function scanFolder(root: DirHandle, maxDepth = 3, maxEntries = 300
 
   await walk(root, [], 0);
   audio.sort((a, b) => b.lastModified - a.lastModified);
-  return { audio, sessions };
+  alsFiles.sort((a, b) => b.lastModified - a.lastModified);
+  return { audio, sessions, alsFiles };
 }
 
 /* ---------- Mode démo (aperçu sans compte) ---------- */
@@ -200,7 +220,15 @@ export function demoScan(projectTitle: string): FolderScan {
       make(`${base} voix seule.mp3`, "Exports", 50 * H, 7_340_032, 8),
       make(`${base} V1 brut.wav`, "Bounces", 120 * H, 49_283_072, 10),
     ],
-    sessions: [`${base}.logicx`],
+    sessions: [`${base} Project/${base}.als`],
+    alsFiles: [
+      {
+        path: `${base} Project/${base}.als`,
+        name: `${base}.als`,
+        lastModified: now - 0.3 * H,
+        getFile: async () => new File([], `${base}.als`),
+      },
+    ],
   };
 }
 
