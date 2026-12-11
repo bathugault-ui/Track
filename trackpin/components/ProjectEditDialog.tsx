@@ -3,12 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import Dialog from "@/components/Dialog";
+import { ROUND_CHOICES, roundChoiceLabel } from "@/lib/rounds";
 import type { TrackProject } from "@/lib/types";
 
 export interface ProjectEditPayload {
   title: string;
   bpm: number;
   client_email: string | null;
+  revision_rounds: number | null;
 }
 
 interface Props {
@@ -26,6 +28,7 @@ export default function ProjectEditDialog({ project, onClose, onSave, onDelete }
   const [title, setTitle] = useState("");
   const [bpm, setBpm] = useState("120");
   const [email, setEmail] = useState("");
+  const [rounds, setRounds] = useState<number | null>(null);
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [error, setError] = useState("");
 
@@ -34,6 +37,7 @@ export default function ProjectEditDialog({ project, onClose, onSave, onDelete }
     setTitle(project.title);
     setBpm(String(project.bpm || 120));
     setEmail(project.client_email || "");
+    setRounds(project.revision_rounds ?? null);
     setBusy(null);
     setError("");
   }, [project]);
@@ -48,7 +52,7 @@ export default function ProjectEditDialog({ project, onClose, onSave, onDelete }
     setBusy("save");
     setError("");
     try {
-      await onSave(project, { title: title.trim().slice(0, 120), bpm: Math.round(n * 100) / 100, client_email: email.trim() || null });
+      await onSave(project, { title: title.trim().slice(0, 120), bpm: Math.round(n * 100) / 100, client_email: email.trim() || null, revision_rounds: rounds });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Enregistrement impossible.");
@@ -90,6 +94,20 @@ export default function ProjectEditDialog({ project, onClose, onSave, onDelete }
               placeholder="client@exemple.fr"
               className={field}
             />
+          </label>
+          <label className="mt-4 block text-sm font-semibold text-ink">
+            Tours de révision inclus
+            <select
+              value={rounds === null ? "" : String(rounds)}
+              onChange={(e) => setRounds(e.target.value === "" ? null : Number(e.target.value))}
+              className={field}
+            >
+              {ROUND_CHOICES.map((n) => (
+                <option key={String(n)} value={n === null ? "" : String(n)}>
+                  {roundChoiceLabel(n)}
+                </option>
+              ))}
+            </select>
           </label>
           <p className="mt-2 text-sm text-muted">Le prix se change dans le projet, onglet « Livraison ».</p>
           {error && (

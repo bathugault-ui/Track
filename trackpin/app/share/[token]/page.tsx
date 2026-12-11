@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { uploadVoiceNote } from "@/lib/voiceUpload";
 import { useParams } from "next/navigation";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, HelpCircle, Loader2 } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import ClientNotifyButton from "@/components/ClientNotifyButton";
 import InstallApp from "@/components/InstallApp";
@@ -614,6 +614,15 @@ export default function ShareClientPage() {
         actions={
           <span className="shrink-0 flex items-center gap-1">
             <ClientNotifyButton token={token} studioName={studio.name} projectTitle={project.title} demo={!isLive} />
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              aria-label="Mode d’emploi"
+              title="Mode d’emploi"
+              className="grid place-items-center w-11 h-11 rounded-full text-ink hover:bg-alabaster"
+            >
+              <HelpCircle className="w-5 h-5" aria-hidden="true" />
+            </button>
             <ThemeToggle />
           </span>
         }
@@ -669,7 +678,6 @@ export default function ShareClientPage() {
           onCheckPayment={isSupabaseConfigured ? () => confirmPayment(checkoutSessionRef.current) : undefined}
           onApprove={handleApprove}
           onListened={handleListened}
-          onOpenGuide={() => setGuideOpen(true)}
           onLiveActivity={room.setActivity}
           onNoteTyping={(on, at) => room.setTyping(on, "note", at)}
           belowPlayer={<ReferencePanel mode="client" store={files} mixLoudness={project.versions[project.versions.length - 1]?.lufs_integrated} />}

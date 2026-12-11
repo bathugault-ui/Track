@@ -1898,7 +1898,7 @@ export default function DashboardPage() {
   const handleSaveProject = async (project: TrackProject, changes: ProjectEditPayload) => {
     if (changes.client_email && !isEmailAddress(changes.client_email)) throw new Error("Adresse e-mail invalide.");
     const emailChanged = (changes.client_email || null) !== (project.client_email || null);
-    const patch: Record<string, unknown> = { title: changes.title, bpm: changes.bpm };
+    const patch: Record<string, unknown> = { title: changes.title, bpm: changes.bpm, revision_rounds: changes.revision_rounds };
     if (emailChanged) {
       patch.client_email = changes.client_email;
       if (changes.client_email) patch.client_notify = true;

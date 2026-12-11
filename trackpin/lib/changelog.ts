@@ -18,6 +18,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Page client, alertes, paiements et mode d’emploi sont réunis dans « Réglages » (⚙).",
       "Vos chiffres tiennent sur une ligne, et chaque carte projet n’affiche plus que l’info la plus urgente.",
       "Côté client, « Ajouter à l’écran d’accueil » n’apparaît qu’après la première écoute, sous le lecteur.",
+      "Lecteur plus compact : les tours de révision s’affichent à côté du BPM et se règlent dans « Modifier le projet ».",
     ],
   },
   {

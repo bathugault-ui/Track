@@ -30,7 +30,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
-import { ROUND_CHOICES, roundBadge, roundChoiceLabel, roundInfo } from "@/lib/rounds";
+import { roundBadge, roundInfo } from "@/lib/rounds";
 import { CommentCategory, TrackComment, TrackProject } from "@/lib/types";
 import {
   createDemoAudio,
@@ -177,7 +177,6 @@ export default function StudioPlayer({
   onUploadVoice,
   voiceDemo = false,
   onSendFeedback,
-  onUpdateRounds,
   onToggleResolve,
   onUnlockPayment,
   onMarkPaid,
@@ -199,7 +198,6 @@ export default function StudioPlayer({
   requestedTab,
   onListened,
   onPeaksUpgraded,
-  onOpenGuide,
   onLiveActivity,
   onNoteTyping,
   livePeer,
@@ -424,7 +422,6 @@ export default function StudioPlayer({
   const rounds = roundInfo(project);
   const [feedbackSending, setFeedbackSending] = useState(false);
   const [feedbackError, setFeedbackError] = useState("");
-  const [roundsSaving, setRoundsSaving] = useState(false);
   const sendFeedback = async () => {
     if (!onSendFeedback) return;
     setFeedbackSending(true);
@@ -436,15 +433,6 @@ export default function StudioPlayer({
       setFeedbackError(err instanceof Error ? err.message : "L’envoi n’a pas abouti. Réessayez.");
     } finally {
       setFeedbackSending(false);
-    }
-  };
-  const changeRounds = async (value: string) => {
-    if (!onUpdateRounds) return;
-    setRoundsSaving(true);
-    try {
-      await onUpdateRounds(value === "" ? null : Number(value));
-    } finally {
-      setRoundsSaving(false);
     }
   };
   const voiceSrc = (path: string) =>
@@ -1273,19 +1261,6 @@ export default function StudioPlayer({
               </li>
             ))}
           </ol>
-          {(nextStepIndex >= 0 || onOpenGuide) && (
-            <p className="mt-2 text-sm text-muted">
-              {nextStepIndex >= 0 && clientSteps[nextStepIndex].text}
-              {onOpenGuide && (
-                <>
-                  {nextStepIndex >= 0 && " "}
-                  <button type="button" onClick={onOpenGuide} className="font-semibold text-ink underline underline-offset-4">
-                    Mode d’emploi
-                  </button>
-                </>
-              )}
-            </p>
-          )}
         </div>
       )}
 
@@ -1311,11 +1286,19 @@ export default function StudioPlayer({
 
       {/* Lecteur */}
       <section aria-labelledby="track-title" className="bg-surface border border-stone rounded-2xl p-4 sm:p-6">
-        <h1 id="track-title" className="font-display uppercase text-4xl sm:text-6xl leading-[0.95] tracking-tight text-ink text-balance">
+        <h1 id="track-title" title={project.title} className="font-display uppercase text-3xl sm:text-5xl leading-[0.95] tracking-tight text-ink text-balance line-clamp-2">
           {project.title}
         </h1>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
           <span className="font-mono">{project.bpm} BPM</span>
+          {rounds && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className={`inline-flex items-center gap-1 ${rounds.exceeded ? "text-amber-900 font-semibold" : ""}`}>
+                <Repeat className="w-4 h-4" aria-hidden="true" /> {roundBadge(rounds)}
+              </span>
+            </>
+          )}
           {shouldWatermark && (
             <>
               <span aria-hidden="true">·</span>
@@ -1362,18 +1345,6 @@ export default function StudioPlayer({
           </div>
         )}
 
-        {rounds && (
-          <p className="mt-2">
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                rounds.exceeded ? "bg-amber-50 text-amber-900 border border-amber-200" : "bg-alabaster text-ink"
-              }`}
-            >
-              <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
-              {roundBadge(rounds)}
-            </span>
-          </p>
-        )}
 
         {/* Transport */}
         <div className="mt-5 flex items-center gap-4">
@@ -1675,56 +1646,21 @@ export default function StudioPlayer({
           )}
         </div>
       )}
-      {mode === "creator" && onUpdateRounds && (
-        <div role="region" aria-labelledby="round-title" className="pb-5 mb-5 border-b border-stone">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <h2 id="round-title" className="flex items-center gap-2 text-base font-bold text-ink">
-              <Repeat className="w-5 h-5 text-muted" aria-hidden="true" />
-              {rounds ? roundBadge(rounds) : "Tours de révision"}
-            </h2>
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <span>Inclus</span>
-              <select
-                value={project.revision_rounds ? String(project.revision_rounds) : ""}
-                onChange={(e) => changeRounds(e.target.value)}
-                disabled={roundsSaving}
-                aria-label="Tours de révision inclus dans le prix"
-                className="min-h-[44px] px-3 rounded-full bg-surface border border-stoneStrong text-sm font-semibold text-ink"
-              >
-                {ROUND_CHOICES.map((n) => (
-                  <option key={String(n)} value={n === null ? "" : String(n)}>
-                    {roundChoiceLabel(n)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {rounds ? (
-            rounds.sent ? (
-              <p className="mt-2 flex items-start gap-2 px-3 py-2.5 rounded-xl bg-lime text-jet text-sm font-semibold">
-                <Send className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-                <span>
-                  Retours du client reçus {formatStamp(rounds.sentAt)} sur {rounds.latestLabel}
-                  {rounds.openClientNotes > 0 ? ` : ${rounds.openClientNotes} note${rounds.openClientNotes > 1 ? "s" : ""} à traiter` : ""}.
-                </span>
-              </p>
-            ) : (
-              <p className="mt-2 text-sm text-muted">
-                {rounds.exceeded
-                  ? `Les ${rounds.total} tours inclus sont utilisés : une nouvelle version sera un tour supplémentaire.`
-                  : `En attente des retours du client sur ${rounds.latestLabel}. Il les envoie d’un coup quand il a fini.`}
-              </p>
-            )
-          ) : (
-            <p className="mt-2 text-sm text-muted">Sans limite : le client peut demander autant de corrections qu’il veut.</p>
-          )}
-        </div>
+      {/* Studio : les tours se règlent dans « Modifier le projet » ; ici, seulement les retours reçus */}
+      {mode === "creator" && rounds?.sent && (
+        <p role="status" className="mb-5 flex items-start gap-2 px-3 py-2.5 rounded-xl bg-lime text-jet text-sm font-semibold">
+          <Send className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+          <span>
+            Retours du client reçus {formatStamp(rounds.sentAt)} sur {rounds.latestLabel}
+            {rounds.openClientNotes > 0 ? ` : ${rounds.openClientNotes} note${rounds.openClientNotes > 1 ? "s" : ""} à traiter` : ""}.
+          </span>
+        </p>
       )}
 
       {/* Ajouter une note : en tête de l'onglet Notes, juste sous le lecteur */}
       <div role="region" aria-labelledby="note-form-title" className="pb-5 mb-5 border-b border-stone">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="note-form-title" className="font-display uppercase text-2xl leading-none text-ink">
+          <h2 id="note-form-title" className="text-base font-bold text-ink">
             Note à <span className="font-mono text-brandText tabular-nums">{formatTimecode(noteTime)}</span>
           </h2>
           {draftTime !== null && (
@@ -1834,7 +1770,7 @@ export default function StudioPlayer({
         </form>
       </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="notes-title" className="font-display uppercase text-2xl leading-none text-ink">Notes</h2>
+            <h2 id="notes-title" className="text-base font-bold text-ink">Notes</h2>
             <div role="group" aria-label="Filtrer les notes" className="flex gap-1">
               {(
                 [
