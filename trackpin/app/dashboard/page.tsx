@@ -1315,6 +1315,28 @@ export default function DashboardPage() {
     }
   };
 
+  /** Épingle déplacée (glissée sur l'onde) : nouveau moment, la zone garde sa longueur. */
+  const handleMoveComment = async (commentId: string, timestampSec: number, endSec: number | null) => {
+    const projectId = activeProject.id;
+    const before = activeProject.comments.find((c) => c.id === commentId);
+    if (!before) return;
+    const apply = (t: number, e: number | null) =>
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === projectId ? { ...p, comments: p.comments.map((c) => (c.id === commentId ? { ...c, timestamp_sec: t, end_sec: e } : c)) } : p
+        )
+      );
+    apply(timestampSec, endSec);
+    if (isRealProject(activeProject)) {
+      const { error } = await supabase!.from("comments").update({ timestamp_sec: timestampSec, end_sec: endSec }).eq("id", commentId);
+      if (error) {
+        apply(before.timestamp_sec, before.end_sec ?? null);
+        setStatusMessage("L’épingle n’a pas pu être déplacée.");
+        throw new Error("update failed");
+      }
+    }
+  };
+
   /** Nouvelle version : les notes cochées passent en « Corrigé » dans cette version (avant de prévenir le client). */
   const applyReadyFixes = async (project: TrackProject, label: string): Promise<number> => {
     const ids = project.comments.filter((c) => !c.parent_id && !c.resolved && c.fix_ready).map((c) => c.id);
@@ -2483,6 +2505,7 @@ export default function DashboardPage() {
           onUpdatePrice={handleUpdatePrice}
           onUpdateSections={handleUpdateSections}
           onToggleFixReady={handleToggleFixReady}
+          onMoveComment={handleMoveComment}
           listenHeat={listenHeat[activeProject.id]}
           onUpdateRounds={handleUpdateRounds}
           onSendFeedback={handlePreviewSendFeedback}

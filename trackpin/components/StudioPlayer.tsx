@@ -40,6 +40,11 @@ import {
 import FullPlayer, { type PinDraft } from "@/components/FullPlayer";
 import { PickPin } from "@/components/PickPin";
 import QuickPin, { type Reaction } from "@/components/QuickPin";
+import FixSession from "@/components/FixSession";
+import { guessCategory } from "@/lib/guessCategory";
+
+/** Nom du client retenu sur cet appareil. */
+const AUTHOR_KEY = "wave-author-name";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { roundBadge, roundInfo } from "@/lib/rounds";
 import { CommentCategory, TrackComment, TrackProject, TrackSection } from "@/lib/types";
@@ -115,6 +120,8 @@ interface StudioPlayerProps {
   fullPlayerRequest?: number;
   /** Bouton flottant « Épingler » (faux quand le projet est caché derrière le tableau de bord). */
   quickPinVisible?: boolean;
+  /** Déplace une de ses propres épingles (glisser sur l'onde). Absent : épingles fixes. */
+  onMoveComment?: (commentId: string, timestampSec: number, endSec: number | null) => Promise<void>;
   /** Créateur : dépose (ou remplace) le master de livraison. */
   onUploadMaster?: (file: File, onProgress?: (message: string) => void) => Promise<string | void>;
   /** Créateur : change le prix du master (en centimes ; 0 = gratuit). Impossible une fois payé. */
@@ -235,6 +242,7 @@ export default function StudioPlayer({
   versionDialogRequest,
   fullPlayerRequest,
   quickPinVisible = true,
+  onMoveComment,
   onUploadMaster,
   onUpdatePrice,
   onCheckPayment,
@@ -383,6 +391,7 @@ export default function StudioPlayer({
   const [abPair, setAbPair] = useState<{ a: number; b: number } | null>(null);
   // Tableau des corrections (studio) et « ce qui a changé » (client)
   const [fixOpen, setFixOpen] = useState(true);
+  const [sessionOpen, setSessionOpen] = useState(false);
   const [changesAll, setChangesAll] = useState(false);
   const excerptText = (v: string) => (v.length > 60 ? `${v.slice(0, 59)}…` : v);
   const [sectionsLocal, setSectionsLocal] = useState<TrackSection[]>(() => normalizeSections(project.sections));
@@ -437,6 +446,30 @@ export default function StudioPlayer({
   const [nameEditing, setNameEditing] = useState(false);
   const theme = useTheme();
   const [category, setCategory] = useState<CommentCategory>("mix");
+  // Sujet deviné d'après le texte, tant qu'on ne l'a pas choisi soi-même
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  const [categoryGuessed, setCategoryGuessed] = useState(false);
+  const changeContent = (text: string) => {
+    setContent(text);
+    if (categoryTouched) return;
+    const g = guessCategory(text);
+    if (g) {
+      setCategory(g);
+      setCategoryGuessed(true);
+    } else if (!text.trim()) setCategoryGuessed(false);
+  };
+  // Nom retenu : le client ne le tape qu'une fois (même s'il revient plus tard)
+  useEffect(() => {
+    if (mode !== "client" || !authorName.trim()) return;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(AUTHOR_KEY, authorName.trim());
+      } catch {
+        /* stockage indisponible */
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [authorName, mode]);
   const [content, setContent] = useState("");
   // Le formulaire de note reste compact (texte + vocal) tant qu'on n'a pas commencé à écrire
   const [noteOpen, setNoteOpen] = useState(false);
@@ -444,7 +477,15 @@ export default function StudioPlayer({
   const [noteError, setNoteError] = useState("");
   // Le nom pré-rempli suit la vue : « Ingé Son » côté créateur, vide côté client
   useEffect(() => {
-    setAuthorName(mode === "creator" ? "Ingé Son" : "");
+    let saved = "";
+    if (mode === "client") {
+      try {
+        saved = localStorage.getItem(AUTHOR_KEY) || "";
+      } catch {
+        /* stockage indisponible */
+      }
+    }
+    setAuthorName(mode === "creator" ? "Ingé Son" : saved);
   }, [mode]);
 
   // Écoute protégée (créateur)
@@ -1299,6 +1340,8 @@ export default function StudioPlayer({
         /* pas de vibration */
       }
       setContent("");
+      setCategoryTouched(false);
+      setCategoryGuessed(false);
       setNoteOpen(false);
       setVoiceDraft(null);
       setDraftTime(null);
@@ -1363,6 +1406,53 @@ export default function StudioPlayer({
       el?.focus({ preventScroll: true });
     });
   };
+  // Glisser une de ses épingles pour ajuster son instant (un simple toucher écoute la note)
+  const canMovePin = (c: TrackComment) => Boolean(onMoveComment) && !c.parent_id && !c.resolved && c.author_role === mode;
+  const [pinDrag, setPinDrag] = useState<{ id: string; t: number } | null>(null);
+  const pinDragRef = useRef<{ id: string; x0: number; moved: boolean; orig: number; end: number | null; t: number } | null>(null);
+  const timeAtX = (clientX: number) => {
+    const r = waveTouchRef.current?.getBoundingClientRect();
+    if (!r || !r.width || !(duration > 0)) return 0;
+    return Number(Math.max(0, Math.min(duration, ((clientX - r.left) / r.width) * duration)).toFixed(1));
+  };
+  const onPinPointerDown = (e: React.PointerEvent<HTMLElement>, c: TrackComment) => {
+    e.stopPropagation();
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pinDragRef.current = { id: c.id, x0: e.clientX, moved: false, orig: c.timestamp_sec, end: c.end_sec ?? null, t: c.timestamp_sec };
+  };
+  const onPinPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const d = pinDragRef.current;
+    if (!d) return;
+    if (!d.moved && Math.abs(e.clientX - d.x0) < 5) return;
+    d.moved = true;
+    d.t = timeAtX(e.clientX);
+    setPinDrag({ id: d.id, t: d.t });
+  };
+  const movePin = async (id: string, orig: number, end: number | null, t: number) => {
+    if (end != null && duration > 0) t = Math.min(t, Math.max(0, duration - 0.5));
+    if (!onMoveComment || Math.abs(t - orig) < 0.05) return;
+    const newEnd = end != null ? Number(Math.min(duration, Math.max(t + 0.5, end + (t - orig))).toFixed(1)) : null;
+    try {
+      await onMoveComment(id, t, newEnd);
+      setAnnounce(`Épingle déplacée à ${formatTimecode(t)}.`);
+    } catch {
+      setAnnounce("L’épingle n’a pas pu être déplacée.");
+    }
+  };
+  const onPinPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    e.stopPropagation();
+    const d = pinDragRef.current;
+    pinDragRef.current = null;
+    setPinDrag(null);
+    if (!d) return;
+    if (!d.moved) {
+      seekTo(d.orig);
+      return;
+    }
+    void movePin(d.id, d.orig, d.end, d.t);
+  };
+
   // Le bouton flottant s'efface pendant la saisie (clavier ouvert)
   const [typing, setTyping] = useState(false);
   useEffect(() => {
@@ -1936,6 +2026,8 @@ export default function StudioPlayer({
         onVoice={onUploadVoice ? voicePin : undefined}
         onPauseTrack={pauseTrack}
         voiceSimulate={voiceDemo}
+        canMove={canMovePin}
+        onMove={(c, t) => movePin(c.id, c.timestamp_sec, c.end_sec ?? null, t)}
       />
       {quickPinVisible && !fullOpen && !typing && effectiveAudioUrl && duration > 0 && (
         <QuickPin
@@ -2372,11 +2464,37 @@ export default function StudioPlayer({
               })}
             {/* Repères visuels des notes (la liste des notes reste la version accessible) */}
             {project.comments.map((c) => {
-              const leftPct = duration > 0 ? (c.timestamp_sec / duration) * 100 : 0;
+              const dragging = pinDrag?.id === c.id;
+              const at = dragging ? pinDrag!.t : c.timestamp_sec;
+              const leftPct = duration > 0 ? (at / duration) * 100 : 0;
               const meta = CATEGORY_META[c.category] || CATEGORY_META.mix;
               const color = c.resolved ? "#10B981" : meta.color;
+              const movable = canMovePin(c);
+              const pin = (
+                <span
+                  aria-hidden="true"
+                  data-note-marker=""
+                  data-movable={movable ? "" : undefined}
+                  style={{ left: `${Math.min(97.5, Math.max(2.5, leftPct))}%` }}
+                  onPointerDown={movable ? (e) => onPinPointerDown(e, c) : undefined}
+                  onPointerMove={movable ? onPinPointerMove : undefined}
+                  onPointerUp={movable ? onPinPointerUp : undefined}
+                  onPointerCancel={movable ? () => ((pinDragRef.current = null), setPinDrag(null)) : undefined}
+                  className={`absolute -translate-x-1/2 z-10 ${
+                    movable ? `-top-1.5 p-2 touch-none cursor-grab active:cursor-grabbing ${dragging ? "z-30 scale-125" : ""}` : "top-0.5 pointer-events-none"
+                  } transition-transform`}
+                >
+                  <PickPin color={color} resolved={c.resolved} fresh={freshNotes.has(c.id)} />
+                  {dragging && (
+                    <span className="absolute left-1/2 -translate-x-1/2 top-full mt-0.5 px-2 py-0.5 rounded-md bg-ink text-onInk font-mono text-xs font-semibold tabular-nums whitespace-nowrap shadow">
+                      {formatTimecode(at).replace(/^00:/, "0:")}
+                    </span>
+                  )}
+                </span>
+              );
               if (!c.parent_id && c.end_sec != null && duration > 0 && c.end_sec > c.timestamp_sec) {
-                const endPct = Math.min(100, (c.end_sec / duration) * 100);
+                const end = dragging ? Math.min(duration, c.end_sec + (at - c.timestamp_sec)) : c.end_sec;
+                const endPct = Math.min(100, (end / duration) * 100);
                 return (
                   <React.Fragment key={c.id}>
                     <span
@@ -2385,28 +2503,11 @@ export default function StudioPlayer({
                       style={{ left: `${leftPct}%`, width: `${Math.max(0.5, endPct - leftPct)}%`, backgroundColor: color }}
                       className="pointer-events-none absolute top-[19px] z-[9] h-1 rounded-full opacity-80"
                     />
-                    <span
-                      aria-hidden="true"
-                      data-note-marker=""
-                      style={{ left: `${Math.min(97.5, Math.max(2.5, leftPct))}%` }}
-                      className="pointer-events-none absolute top-0.5 -translate-x-1/2 z-10"
-                    >
-                      <PickPin color={color} resolved={c.resolved} fresh={freshNotes.has(c.id)} />
-                    </span>
+                    {pin}
                   </React.Fragment>
                 );
               }
-              return (
-                <span
-                  key={c.id}
-                  aria-hidden="true"
-                  data-note-marker=""
-                  style={{ left: `${Math.min(97.5, Math.max(2.5, leftPct))}%` }}
-                  className="pointer-events-none absolute top-0.5 -translate-x-1/2 z-10"
-                >
-                  <PickPin color={color} resolved={c.resolved} fresh={freshNotes.has(c.id)} />
-                </span>
-              );
+              return <React.Fragment key={c.id}>{pin}</React.Fragment>;
             })}
           </div>
         </div>
@@ -2785,6 +2886,15 @@ export default function StudioPlayer({
             </h2>
             <button
               type="button"
+              data-open-session=""
+              onClick={() => setSessionOpen(true)}
+              className="ml-auto inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full bg-alabaster hover:bg-stone text-sm font-semibold text-ink"
+            >
+              <Maximize2 className="w-4 h-4" aria-hidden="true" />
+              Mode session
+            </button>
+            <button
+              type="button"
               aria-expanded={fixOpen}
               aria-controls="fix-list"
               onClick={() => setFixOpen(!fixOpen)}
@@ -2854,6 +2964,30 @@ export default function StudioPlayer({
             )}
           </div>
         </div>
+      )}
+      {mode === "creator" && onToggleFixReady && (
+        <FixSession
+          open={sessionOpen && openRoots.length > 0}
+          onClose={() => setSessionOpen(false)}
+          nextLabel={`V${versionCount + 1}`}
+          notes={openRoots}
+          sections={sections}
+          categoryColor={(c) => (CATEGORY_META[c.category] || CATEGORY_META.mix).color}
+          categoryLabel={(c) => (CATEGORY_META[c.category] || CATEGORY_META.mix).label}
+          currentTime={currentTime}
+          isPlaying={isPlaying}
+          onTogglePlay={() => void togglePlay()}
+          onToggleReady={onToggleFixReady}
+          onListen={(c) => listenNote(c, c.version_label)}
+          onSendVersion={
+            onAddVersion
+              ? () => {
+                  setSessionOpen(false);
+                  requestAnimationFrame(() => openVersionDialog());
+                }
+              : undefined
+          }
+        />
       )}
       {/* Tours de révision */}
       {mode === "client" && rounds && (
@@ -2982,7 +3116,7 @@ export default function StudioPlayer({
               rows={2}
               placeholder={onUploadVoice ? "Écrivez votre retour, ou dites-le en vocal" : "Votre retour, ex : remonter la voix sur le refrain"}
               value={content}
-              onChange={(e) => setContent(e.target.value)}
+              onChange={(e) => changeContent(e.target.value)}
               onFocus={() => setNoteOpen(true)}
               className="w-full px-3.5 py-3 rounded-xl bg-surface border border-stoneStrong text-ink placeholder:text-muted resize-y"
             />
@@ -3002,7 +3136,9 @@ export default function StudioPlayer({
           {(noteOpen || content.trim() || voiceDraft || voiceRecording) && (
           <>
           <fieldset>
-            <legend className="sr-only">Sujet</legend>
+            <legend className={categoryGuessed && !categoryTouched ? "mb-1.5 text-xs font-semibold text-muted" : "sr-only"}>
+              Sujet{categoryGuessed && !categoryTouched ? " deviné d’après votre note (touchez pour changer)" : ""}
+            </legend>
             <div className="flex flex-wrap gap-1.5">
               {(Object.keys(CATEGORY_META) as CommentCategory[]).map((cat) => (
                 <label
@@ -3016,7 +3152,11 @@ export default function StudioPlayer({
                     name="note-category"
                     value={cat}
                     checked={category === cat}
-                    onChange={() => setCategory(cat)}
+                    onChange={() => {
+                      setCategory(cat);
+                      setCategoryTouched(true);
+                      setCategoryGuessed(false);
+                    }}
                     className="sr-only"
                   />
                   <span className="w-2 h-2 rounded-full" style={{ backgroundColor: CATEGORY_META[cat].color }} aria-hidden="true" />

@@ -547,6 +547,27 @@ export default function ShareClientPage() {
     void pingStudio("note");
   };
 
+  /** Épingle déplacée par le client (ses notes encore ouvertes uniquement). */
+  const handleMoveComment = async (commentId: string, timestampSec: number, endSec: number | null) => {
+    const before = project?.comments.find((c) => c.id === commentId);
+    if (!before) return;
+    const apply = (t: number, e: number | null) =>
+      setProject((p) => (p ? { ...p, comments: p.comments.map((c) => (c.id === commentId ? { ...c, timestamp_sec: t, end_sec: e } : c)) } : p));
+    apply(timestampSec, endSec);
+    if (!isLiveRef.current) return;
+    const { error } = await supabase!.rpc("move_shared_comment", {
+      p_token: token,
+      p_comment_id: commentId,
+      p_timestamp_sec: timestampSec,
+      p_end_sec: endSec,
+    });
+    if (error) {
+      apply(before.timestamp_sec, before.end_sec ?? null);
+      throw new Error("L’épingle n’a pas pu être déplacée.");
+    }
+    room.signal("note");
+  };
+
   /** Fin du tour : le client signale au studio qu'il a terminé ses retours sur la dernière version. */
   const handleSendFeedback = async () => {
     if (!project) return;
@@ -729,6 +750,7 @@ export default function ShareClientPage() {
           project={project}
           mode="client"
           onAddComment={handleAddComment}
+          onMoveComment={handleMoveComment}
           onUploadVoice={(blob, sec) => (isLive ? uploadVoiceNote(token, blob, sec) : Promise.resolve(URL.createObjectURL(blob)))}
           voiceDemo={!isLive}
           onSendFeedback={handleSendFeedback}

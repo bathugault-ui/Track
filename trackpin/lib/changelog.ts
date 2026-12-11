@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-epingles-malignes",
+    date: "2026-12-11",
+    title: "Épingles plus malignes et mode session",
+    items: [
+      "Glissez une épingle sur l’onde pour la recaler au bon moment (une zone garde sa longueur). Vos clients peuvent aussi déplacer leurs propres notes.",
+      "Le sujet est deviné pendant que vous écrivez : « la voix est trop basse » passe en Voix, « super refrain » en Validé. Touchez un autre sujet pour changer.",
+      "Votre client n’a plus à retaper son nom : la page d’écoute s’en souvient.",
+      "« Mode session » dans « À corriger » : la liste en plein écran, dans l’ordre du morceau, avec de grandes cases à cocher. La note qu’on entend est mise en avant et l’écran reste allumé.",
+    ],
+  },
+  {
     id: "2026-12-11-epingle-rapide",
     date: "2026-12-11",
     title: "Épingler en un geste",

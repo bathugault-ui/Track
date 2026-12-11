@@ -6,6 +6,7 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, RotateCcw, 
 import { PickIcon, PickPin } from "@/components/PickPin";
 import QuickPin, { pinMoment, type Reaction } from "@/components/QuickPin";
 import type { VoiceDraft } from "@/components/VoiceNote";
+import { guessCategory } from "@/lib/guessCategory";
 import type { CommentCategory, TrackComment, TrackSection } from "@/lib/types";
 import { sectionAt } from "@/lib/sections";
 
@@ -58,6 +59,9 @@ interface FullPlayerProps {
   onVoice?: (at: number, draft: VoiceDraft) => Promise<void>;
   onPauseTrack: () => void;
   voiceSimulate?: boolean;
+  /** Ses propres épingles se déplacent (glisser, ou flèches au clavier). */
+  canMove?: (note: TrackComment) => boolean;
+  onMove?: (note: TrackComment, at: number) => Promise<void>;
 }
 
 /**
@@ -67,7 +71,11 @@ interface FullPlayerProps {
 export default function FullPlayer(props: FullPlayerProps) {
   const { open, onClose, mode, title, studioName, logoUrl, versions, activeIndex, onSwitchVersion, isPlaying, canPlay, currentTime, duration } = props;
   const { onToggle, onSeek, peaks, sections, notes, freshIds, categories, authorName, onAuthorName, onPin } = props;
-  const { onReact, onVoice, onPauseTrack, voiceSimulate } = props;
+  const { onReact, onVoice, onPauseTrack, voiceSimulate, canMove, onMove } = props;
+  // Glisser une épingle (les siennes) : on suit le doigt, on enregistre au lâcher
+  const pinRowRef = useRef<HTMLDivElement | null>(null);
+  const [pinDrag, setPinDrag] = useState<{ id: string; t: number } | null>(null);
+  const pinDragRef = useRef<{ id: string; x0: number; moved: boolean; t: number } | null>(null);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -86,6 +94,8 @@ export default function FullPlayer(props: FullPlayerProps) {
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Sujet deviné d'après le texte, tant qu'on ne l'a pas choisi soi-même
+  const [catTouched, setCatTouched] = useState(false);
   // Barre de lecture : pendant le glissement, on montre la position visée ; on s'y rend au lâcher
   const [seekDrag, setSeekDragState] = useState<number | null>(null);
   const seekDragRef = useRef<number | null>(null);
@@ -202,6 +212,7 @@ export default function FullPlayer(props: FullPlayerProps) {
     setError("");
     setSelectedId(null);
     setDraft({ at, end: null, category: "mix", content: "" });
+    setCatTouched(false);
     requestAnimationFrame(() => textRef.current?.focus({ preventScroll: true }));
   };
 
@@ -351,24 +362,81 @@ export default function FullPlayer(props: FullPlayerProps) {
 
           {/* Onde : toucher pour se déplacer (et déplacer l'épingle pendant l'écriture) */}
           <div>
-            <div className="relative h-7">
+            <div ref={pinRowRef} className="relative h-8">
               {notes.map((c) => {
                 const meta = categories[c.category] || categories.mix;
-                const left = duration > 0 ? Math.min(98, Math.max(2, (c.timestamp_sec / duration) * 100)) : 0;
+                const movable = Boolean(canMove?.(c) && onMove);
+                const dragging = pinDrag?.id === c.id;
+                const at = dragging ? pinDrag!.t : c.timestamp_sec;
+                const left = duration > 0 ? Math.min(98, Math.max(2, (at / duration) * 100)) : 0;
                 const color = c.resolved ? "#10B981" : meta.color;
                 return (
                   <button
                     key={c.id}
                     type="button"
                     data-full-pin=""
+                    data-movable={movable ? "" : undefined}
                     onClick={() => {
+                      if (pinDragRef.current?.moved) return;
                       onSeek(c.timestamp_sec);
                       setSelectedId(c.id);
                     }}
-                    aria-label={`Note de ${c.author_name} à ${short(c.timestamp_sec)}${c.resolved ? ", corrigée" : ""} : ${c.content || "note vocale"}`}
-                    className="absolute top-0 -translate-x-1/2 grid place-items-center w-7 h-7"
+                    onPointerDown={
+                      movable
+                        ? (e) => {
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                            pinDragRef.current = { id: c.id, x0: e.clientX, moved: false, t: c.timestamp_sec };
+                          }
+                        : undefined
+                    }
+                    onPointerMove={
+                      movable
+                        ? (e) => {
+                            const d = pinDragRef.current;
+                            const r = pinRowRef.current?.getBoundingClientRect();
+                            if (!d || !r || duration <= 0) return;
+                            if (!d.moved && Math.abs(e.clientX - d.x0) < 5) return;
+                            d.moved = true;
+                            d.t = Number(Math.max(0, Math.min(duration, ((e.clientX - r.left) / r.width) * duration)).toFixed(1));
+                            setPinDrag({ id: d.id, t: d.t });
+                          }
+                        : undefined
+                    }
+                    onPointerUp={
+                      movable
+                        ? () => {
+                            const d = pinDragRef.current;
+                            setPinDrag(null);
+                            if (d?.moved) {
+                              void onMove?.(c, d.t);
+                              // Le clic qui suit le lâcher ne doit pas sélectionner la note
+                              setTimeout(() => (pinDragRef.current = null), 0);
+                            } else pinDragRef.current = null;
+                          }
+                        : undefined
+                    }
+                    onKeyDown={
+                      movable
+                        ? (e) => {
+                            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                            e.preventDefault();
+                            const step = e.shiftKey ? 2 : 0.5;
+                            const t = Number(Math.max(0, Math.min(duration, c.timestamp_sec + (e.key === "ArrowLeft" ? -step : step))).toFixed(1));
+                            void onMove?.(c, t);
+                          }
+                        : undefined
+                    }
+                    aria-label={`Note de ${c.author_name} à ${short(c.timestamp_sec)}${c.resolved ? ", corrigée" : ""} : ${c.content || "note vocale"}${
+                      movable ? ". Glissez, ou flèches gauche et droite, pour la déplacer" : ""
+                    }`}
+                    className={`absolute top-0 -translate-x-1/2 grid place-items-center w-8 h-8 ${movable ? "touch-none cursor-grab" : ""} ${dragging ? "z-10" : ""}`}
                     style={{ left: `${left}%` }}
                   >
+                    {dragging && (
+                      <span aria-hidden="true" className="absolute -top-6 px-2 py-0.5 rounded-md bg-ink text-onInk font-mono text-xs font-semibold tabular-nums whitespace-nowrap shadow">
+                        {short(pinDrag!.t)}
+                      </span>
+                    )}
                     <PickPin
                       color={color}
                       resolved={c.resolved}
@@ -592,7 +660,10 @@ export default function FullPlayer(props: FullPlayerProps) {
                       key={cat}
                       type="button"
                       aria-pressed={draft.category === cat}
-                      onClick={() => setDraft({ ...draft, category: cat })}
+                      onClick={() => {
+                        setDraft({ ...draft, category: cat });
+                        setCatTouched(true);
+                      }}
                       className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full border text-sm font-semibold transition ${
                         draft.category === cat ? "bg-ink text-onInk border-ink" : "bg-canvas text-ink border-stone hover:border-stoneStrong"
                       }`}
@@ -612,7 +683,11 @@ export default function FullPlayer(props: FullPlayerProps) {
                   id="pin-content"
                   rows={2}
                   value={draft.content}
-                  onChange={(e) => setDraft({ ...draft, content: e.target.value })}
+                  onChange={(e) => {
+                    const text = e.target.value;
+                    const g = catTouched ? null : guessCategory(text);
+                    setDraft({ ...draft, content: text, category: g || draft.category });
+                  }}
                   placeholder="Votre retour (le micro du clavier permet de dicter)"
                   className="w-full px-3.5 py-3 rounded-xl bg-canvas border border-stoneStrong text-ink placeholder:text-muted resize-none"
                 />
@@ -623,7 +698,8 @@ export default function FullPlayer(props: FullPlayerProps) {
                       type="button"
                       onClick={() => {
                         const base = draft.content.trim();
-                        setDraft({ ...draft, content: base ? `${base} ${q.toLowerCase()}` : q, category: q === "Parfait ici !" ? "approved" : draft.category });
+                        const text = base ? `${base} ${q.toLowerCase()}` : q;
+                        setDraft({ ...draft, content: text, category: (!catTouched && guessCategory(text)) || draft.category });
                         textRef.current?.focus({ preventScroll: true });
                       }}
                       className="shrink-0 min-h-[36px] px-3 rounded-full bg-alabaster text-sm font-medium text-ink hover:bg-stone"
