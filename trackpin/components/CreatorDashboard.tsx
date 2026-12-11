@@ -59,6 +59,8 @@ interface CreatorDashboardProps {
   /** « Artistes » : un espace par client qui regroupe ses projets. */
   artistsPanel?: React.ReactNode;
   artistsCount?: number;
+  /** Nom de l'artiste de chaque projet (client_id → nom). */
+  artistNames?: Record<string, string>;
 }
 
 export interface TaskStore {
@@ -87,6 +89,7 @@ function relativeDay(iso: string) {
 }
 
 const TASK_META: Record<TaskKind, { Icon: typeof AlertTriangle; tone: string }> = {
+  first_mix: { Icon: Upload, tone: "text-vermilionInk" },
   preview_failed: { Icon: AlertTriangle, tone: "text-vermilionInk" },
   master_missing: { Icon: Upload, tone: "text-vermilionInk" },
   message: { Icon: Mail, tone: "text-vermilionInk" },
@@ -119,6 +122,7 @@ export default function CreatorDashboard({
   taskStore,
   artistsPanel,
   artistsCount = 0,
+  artistNames,
 }: CreatorDashboardProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [guideOpen, setGuideOpen] = useState(false);
@@ -612,7 +616,7 @@ export default function CreatorDashboard({
                   (p.unread_messages || 0) > 0 ? `${p.unread_messages} message${(p.unread_messages || 0) > 1 ? "s" : ""} non lu${(p.unread_messages || 0) > 1 ? "s" : ""}` : "",
                   s.awaitingReply > 0 ? `${s.awaitingReply} réponse${s.awaitingReply > 1 ? "s" : ""} attendue${s.awaitingReply > 1 ? "s" : ""}` : "",
                   s.openNotes > 0 ? `${s.openNotes} note${s.openNotes > 1 ? "s" : ""} ouverte${s.openNotes > 1 ? "s" : ""}` : "",
-                  p.price_cents > 0 && p.has_master === false ? "master manquant" : "",
+                  p.price_cents > 0 && p.has_master === false && p.versions.length > 0 ? "master manquant" : "",
                 ].filter(Boolean);
                 return (
                   <li key={p.id} className="relative min-w-0">
@@ -624,6 +628,7 @@ export default function CreatorDashboard({
                       <span className="min-w-0 w-full">
                         <span className="block font-display uppercase text-[1.7rem] leading-[1.05] text-ink truncate">{p.title}</span>
                         <span className="mt-1 block text-sm text-muted">
+                          {p.client_id && artistNames?.[p.client_id] && <span className="font-semibold text-ink">{artistNames[p.client_id]} · </span>}
                           {p.price_cents === 0 ? "Gratuit" : euros(p.price_cents)}
                           {s.lastActivity && ` · ${relativeDay(s.lastActivity)}`}
                           {p.activity && (() => {

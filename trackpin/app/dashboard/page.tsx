@@ -46,6 +46,8 @@ import SessionCard, { type SessionPayload } from "@/components/SessionCard";
 import FeedbackButton from "@/components/FeedbackButton";
 import ReferencePanel from "@/components/ReferencePanel";
 import StemsPanel from "@/components/StemsPanel";
+import ArtistPicker from "@/components/ArtistPicker";
+import FirstMixCard from "@/components/FirstMixCard";
 import { useProjectFiles } from "@/lib/projectFiles";
 import OnboardingChecklist, { type OnboardingStep } from "@/components/OnboardingChecklist";
 import { isOwnerAccount } from "@/lib/owner";
@@ -397,6 +399,9 @@ export default function DashboardPage() {
   const [newBpm, setNewBpm] = useState(120);
   const [newPriceEur, setNewPriceEur] = useState(150);
   const [newClientEmail, setNewClientEmail] = useState("");
+  // « Pour qui ? » : "" aucun, "new" nouvel artiste, sinon id d'un artiste existant
+  const [newArtistId, setNewArtistId] = useState("");
+  const [newArtistName, setNewArtistName] = useState("");
   const [newRounds, setNewRounds] = useState<number | null>(null);
   const [newInvite, setNewInvite] = useState(true);
   // Bip sur l'écoute du client avant paiement (au choix du créateur)
@@ -451,7 +456,7 @@ export default function DashboardPage() {
       title: "Déposez un premier mix",
       text: "Un WAV ou un MP3, et votre prix si le client doit régler avant le master.",
       done: ownProjects.length > 0,
-      action: { label: "Créer un projet", onClick: () => setShowNewModal(true) },
+      action: { label: "Créer un projet", onClick: () => openNewProject() },
     },
     {
       id: "share",
@@ -926,10 +931,41 @@ export default function DashboardPage() {
     setStatusMessage("Page client mise à jour.");
   };
 
+  const resetNewForm = () => {
+    setNewTitle("");
+    setNewFile(null);
+    setNewClientEmail("");
+    setNewArtistId("");
+    setNewArtistName("");
+    setNewBeep(true);
+    setNewRounds(null);
+  };
+
+  /** Choix de l'artiste : prix, tours et bip repris de son dernier projet. */
+  const pickNewArtist = (id: string) => {
+    setNewArtistId(id);
+    const last = projects.find((p) => p.client_id === id && id);
+    if (last) {
+      setNewPriceEur(Math.round(last.price_cents / 100));
+      setNewRounds(last.revision_rounds ?? null);
+      setNewBeep(last.watermark_enabled);
+    }
+  };
+
+  /** Ouvre « Nouveau projet », avec un artiste déjà choisi depuis sa fiche. */
+  const openNewProject = (artistId?: string) => {
+    setCreateError("");
+    if (artistId) pickNewArtist(artistId);
+    setShowNewModal(true);
+  };
+
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    const clientEmail = newClientEmail.trim() || null;
+    const pickedArtist = artists.find((a) => a.id === newArtistId);
+    const isNewArtist = newArtistId === "new" || artists.length === 0;
+    const newName = isNewArtist ? newArtistName.trim().slice(0, 80) : "";
+    const clientEmail = (pickedArtist ? pickedArtist.email : isNewArtist ? newClientEmail.trim().toLowerCase() : "") || null;
     if (clientEmail && !isEmailAddress(clientEmail)) {
       setCreateError("L’adresse e-mail du client n’est pas valide.");
       return;
@@ -959,10 +995,30 @@ export default function DashboardPage() {
         const { data: userData } = await supabase.auth.getUser();
         const userId = userData.user?.id;
         if (userId) {
+          // Nouvel artiste : créé d'abord (le projet rejoint son espace)
+          let clientId: string | null = pickedArtist?.id ?? null;
+          if (newName) {
+            const { data: a, error: aErr } = await supabase
+              .from("studio_clients")
+              .insert({ user_id: userId, name: newName, email: clientEmail })
+              .select("id")
+              .single();
+            if (a) clientId = a.id;
+            else if (clientEmail) {
+              // Un artiste a déjà cet e-mail : on le réutilise
+              const { data: ex } = await supabase.from("studio_clients").select("id").eq("user_id", userId).eq("email", clientEmail).maybeSingle();
+              clientId = ex?.id ?? null;
+            }
+            if (!clientId) {
+              setCreateError(aErr ? "L’artiste n’a pas pu être créé. Réessayez." : "Artiste introuvable.");
+              return;
+            }
+          }
           const { data: created, error } = await supabase
             .from("projects")
             .insert({
               user_id: userId,
+              client_id: clientId,
               title: newTitle.trim(),
               bpm: newBpm,
               price_cents: Math.round(newPriceEur * 100),
@@ -974,12 +1030,8 @@ export default function DashboardPage() {
             .single();
 
           if (!error && created) {
-            if (!newFile) {
-              setCreateError("Ajoutez un fichier audio pour créer le projet en ligne.");
-              await supabase.from("projects").delete().eq("id", created.id);
-              return;
-            }
-
+            let previewFailed = false;
+            if (newFile) {
             // 1. L'original part dans le bucket PRIVÉ (jamais accessible directement au client)
             const safeName = safeFileName(newFile.name);
             const filePath = `${userId}/${created.id}/${Date.now()}_${safeName}`;
@@ -1009,7 +1061,6 @@ export default function DashboardPage() {
               .single();
 
             // 2. Le serveur génère l'écoute protégée (bip incrusté dans un MP3)
-            let previewFailed = false;
             if (version && watermark) {
               setCreateStep(newBeep ? "Création de l'écoute du client (bip incrusté)…" : "Création de l'écoute du client…");
               const previewError = await requestPreview(version.id);
@@ -1020,21 +1071,18 @@ export default function DashboardPage() {
                 );
               }
             }
+            }
 
             await loadUserProjects(userId);
             setSelectedProjectId(created.id);
             setView("project");
             if (previewFailed) return; // la modale reste ouverte pour afficher l'erreur
-            if (clientEmail && newInvite) {
+            if (clientEmail && newInvite && newFile) {
               void notifyClient({ ...(created as TrackProject), versions: [], comments: [] }, "invite");
             }
             setShowNewModal(false);
             setShare({ open: true, justCreated: true });
-            setNewTitle("");
-            setNewFile(null);
-            setNewClientEmail("");
-            setNewBeep(true);
-            setNewRounds(null);
+            resetNewForm();
             return;
           }
         }
@@ -1054,9 +1102,9 @@ export default function DashboardPage() {
         has_master: false,
         revision_rounds: newRounds,
         client_email: clientEmail,
-        client_id: linkDemoArtist(clientEmail || null),
+        client_id: pickedArtist?.id ?? (newName ? createDemoArtist(newName, clientEmail) : linkDemoArtist(clientEmail)),
         client_notify: true,
-        versions: [
+        versions: newFile ? [
           {
             id: `v-${Date.now()}`,
             project_id: `local-${Date.now()}`,
@@ -1073,7 +1121,7 @@ export default function DashboardPage() {
             lufs_integrated: -14,
             peaks,
           },
-        ],
+        ] : [],
         comments: [],
       };
 
@@ -1082,12 +1130,8 @@ export default function DashboardPage() {
       setView("project");
       setShowNewModal(false);
       setShare({ open: true, justCreated: true });
-      setNewTitle("");
-      setNewFile(null);
-      setNewClientEmail("");
-      setNewBeep(true);
-      setNewRounds(null);
-      if (clientEmail && newInvite) void notifyClient(createdLocal, "invite");
+      resetNewForm();
+      if (clientEmail && newInvite && newFile) void notifyClient(createdLocal, "invite");
     } finally {
       setCreating(false);
       setCreateStep("");
@@ -1498,7 +1542,7 @@ export default function DashboardPage() {
       };
       setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, versions: [...p.versions, version] } : p)));
       setStatusMessage(`Version « ${label} » ajoutée.`);
-      void notifyClient(project, "new_version", version.id);
+      void notifyClient(project, project.versions.length === 0 ? "invite" : "new_version", version.id);
       return;
     }
 
@@ -1530,7 +1574,7 @@ export default function DashboardPage() {
     await loadUserProjects(userId);
     setStatusMessage(`Version « ${label} » ajoutée.`);
     // Le client n'est prévenu que si son écoute est prête
-    if (!previewError) void notifyClient(project, "new_version", version.id);
+    if (!previewError) void notifyClient(project, project.versions.length === 0 ? "invite" : "new_version", version.id);
     if (previewError) {
       throw new Error(
         `Version ajoutée, mais l'écoute du client a échoué : ${previewError}. Utilisez « Régénérer l'écoute du client ».`
@@ -1760,6 +1804,15 @@ export default function DashboardPage() {
     if (userData.user) await loadUserProjects(userData.user.id);
   };
 
+  /** Démo : nouvel artiste créé par son nom. */
+  const createDemoArtist = (name: string, email: string | null) => {
+    const existing = email ? artists.find((a) => a.email?.toLowerCase() === email) : undefined;
+    if (existing) return existing.id;
+    const created: StudioClient = { id: `artist-${Date.now()}`, name, email, token: `demo-${Date.now()}`, created_at: new Date().toISOString() };
+    setArtists((prev) => [...prev, created]);
+    return created.id;
+  };
+
   /** Démo : même regroupement que la base (même e-mail = même artiste). */
   const linkDemoArtist = (email: string | null) => {
     if (!email) return null;
@@ -1788,6 +1841,23 @@ export default function DashboardPage() {
     }
     setArtists((prev) => prev.map((a) => (a.id === id ? { ...a, token } : a)));
   };
+  const createArtist = async (name: string, email: string | null): Promise<StudioClient> => {
+    if (supabase && userId) {
+      const { data, error } = await supabase
+        .from("studio_clients")
+        .insert({ user_id: userId, name, email })
+        .select("id, name, email, token, created_at")
+        .single();
+      if (error || !data) throw new Error(error?.code === "23505" ? "Un artiste a déjà cet e-mail." : "L’artiste n’a pas pu être créé. Réessayez.");
+      setArtists((prev) => [...prev, data as StudioClient]);
+      return data as StudioClient;
+    }
+    if (email && artists.some((a) => a.email?.toLowerCase() === email)) throw new Error("Un artiste a déjà cet e-mail.");
+    const created: StudioClient = { id: `artist-${Date.now()}`, name, email, token: `demo-${Date.now()}`, created_at: new Date().toISOString() };
+    setArtists((prev) => [...prev, created]);
+    return created;
+  };
+
   const removeArtist = async (id: string) => {
     if (supabase) {
       const { error } = await supabase.from("studio_clients").delete().eq("id", id);
@@ -1962,7 +2032,7 @@ export default function DashboardPage() {
             )}
             <button
               type="button"
-              onClick={() => setShowNewModal(true)}
+              onClick={() => openNewProject()}
               className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-pop text-jet text-sm font-bold hover:bg-popSoft transition"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
@@ -2002,7 +2072,7 @@ export default function DashboardPage() {
             projects={projects.map((p) => ({ ...p, unread_messages: unreadFor(p.id) }))}
             onOpen={openProject}
             onCopyLink={(p) => copyShareUrl(p)}
-            onNew={() => setShowNewModal(true)}
+            onNew={() => openNewProject()}
             studio={studio}
             onEditStudio={() => setStudioSettingsOpen(true)}
             onEditAlerts={() => setAlertsOpen(true)}
@@ -2012,6 +2082,7 @@ export default function DashboardPage() {
             onEditProject={setEditProject}
             taskStore={taskStore}
             artistsCount={artists.length}
+            artistNames={Object.fromEntries(artists.map((a) => [a.id, a.name]))}
             artistsPanel={
               projects.length > 0 || artists.length > 0 ? (
                 <ArtistsPanel
@@ -2021,6 +2092,8 @@ export default function DashboardPage() {
                   onRename={renameArtist}
                   onNewLink={newArtistLink}
                   onRemove={removeArtist}
+                  onNewProject={(id) => openNewProject(id)}
+                  onCreate={createArtist}
                 />
               ) : undefined
             }
@@ -2106,6 +2179,32 @@ export default function DashboardPage() {
             <StudioHeader studio={studio} />
           </div>
         )}
+        {activeProject.versions.length === 0 ? (
+          <div className="space-y-4">
+            <FirstMixCard
+              mode={previewRole}
+              onAddVersion={handleAddVersion}
+              onShare={() => setShare({ open: true, justCreated: false })}
+              artistName={artists.find((a) => a.id === activeProject.client_id)?.name}
+              studioName={studio.name}
+              title={activeProject.title}
+            />
+            <ReferencePanel mode={previewRole} store={projectFiles} />
+            {previewRole === "creator" && (
+              <>
+                <ClientActivityPanel project={activeProject} />
+                <ClientNotifyPanel
+                  project={activeProject}
+                  studio={studio}
+                  history={notifications[activeProject.id] || []}
+                  onSaveEmail={handleSaveClientEmail}
+                  onToggleNotify={handleToggleClientNotify}
+                  onInvite={handleInviteClient}
+                />
+              </>
+            )}
+          </div>
+        ) : (
         <StudioPlayer
           requestedTab={playerTab}
           livePeer={previewRole === "creator" ? livePeerView : null}
@@ -2167,6 +2266,7 @@ export default function DashboardPage() {
             </>
           }
         />
+        )}
         </div>
         </>
         )}
@@ -2246,6 +2346,7 @@ export default function DashboardPage() {
       <ShareDialog
         project={activeProject}
         artist={artists.find((a) => a.id === activeProject?.client_id)}
+        firstForArtist={Boolean(activeProject?.client_id) && projects.filter((p) => p.client_id === activeProject?.client_id).length === 1}
         open={share.open}
         justCreated={share.justCreated}
         onClose={() => setShare({ open: false, justCreated: false })}
@@ -2258,12 +2359,36 @@ export default function DashboardPage() {
         open={showNewModal}
         onClose={closeNewModal}
         title="Nouveau projet"
-        description="Déposez votre mix et fixez votre prix : le lien client est prêt."
+        description="Choisissez l’artiste : son lien est prêt tout de suite, même sans fichier."
       >
         <form onSubmit={handleCreateProject} className="space-y-5">
+          <ArtistPicker
+            artists={artists}
+            value={newArtistId}
+            onChange={pickNewArtist}
+            newName={newArtistName}
+            onNewName={setNewArtistName}
+            newEmail={newClientEmail}
+            onNewEmail={setNewClientEmail}
+          />
+
           <div>
-            <span id="new-file-label" className="sr-only">
-              Fichier audio
+            <label htmlFor="new-title" className="block text-sm font-semibold text-ink mb-1.5">
+              Titre du morceau
+            </label>
+            <input
+              id="new-title"
+              type="text"
+              required
+              placeholder="Ex : Horizon"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong placeholder:text-muted"
+            />
+          </div>
+          <div>
+            <span id="new-file-label" className="block text-sm font-semibold text-ink mb-1.5">
+              Le mix <span className="font-normal text-muted">(facultatif : vous pourrez le déposer plus tard)</span>
             </span>
             <label
               onDragOver={(e) => {
@@ -2277,7 +2402,7 @@ export default function DashboardPage() {
                 const file = e.dataTransfer.files?.[0];
                 if (file) pickNewFile(file);
               }}
-              className={`flex flex-col items-center justify-center gap-1 p-6 rounded-2xl border-2 border-dashed cursor-pointer text-center transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
+              className={`flex flex-col items-center justify-center gap-1 p-4 rounded-2xl border-2 border-dashed cursor-pointer text-center transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
                 dragOver ? "border-vermilionDeep bg-orange-50" : newFile ? "border-emerald-300 bg-emerald-50" : "border-stoneStrong/60 bg-alabaster hover:border-stoneStrong"
               }`}
             >
@@ -2287,7 +2412,7 @@ export default function DashboardPage() {
                 <Upload className="w-6 h-6 text-vermilionDeep" aria-hidden="true" />
               )}
               <span className="text-base font-semibold text-ink break-all">
-                {newFile ? newFile.name : "Choisir votre mix"}
+                {newFile ? newFile.name : "Ajouter le mix maintenant"}
               </span>
               <span className="text-sm text-muted">
                 {newFile ? `${(newFile.size / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo · touchez pour changer` : "WAV ou MP3 · ou glissez-le ici"}
@@ -2303,20 +2428,6 @@ export default function DashboardPage() {
           </div>
 
 
-          <div>
-            <label htmlFor="new-title" className="block text-sm font-semibold text-ink mb-1.5">
-              Titre du morceau
-            </label>
-            <input
-              id="new-title"
-              type="text"
-              required
-              placeholder="Ex : Horizon — Mix final"
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong placeholder:text-muted"
-            />
-          </div>
 
           <div>
               <label htmlFor="new-price" className="block text-sm font-semibold text-ink mb-1.5">
@@ -2340,31 +2451,16 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <div>
-            <label htmlFor="new-client-email" className="block text-sm font-semibold text-ink mb-1.5">
-              E-mail du client <span className="font-normal text-muted">(facultatif)</span>
-            </label>
-            <input
-              id="new-client-email"
-              type="email"
-              inputMode="email"
-              autoComplete="off"
-              placeholder="client@exemple.fr"
-              value={newClientEmail}
-              onChange={(e) => setNewClientEmail(e.target.value)}
-              aria-describedby="new-client-email-hint"
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong placeholder:text-muted"
-            />
-            <p id="new-client-email-hint" className="mt-1 text-sm text-muted">
-              Il recevra le lien et sera prévenu de chaque nouveauté.
-            </p>
-            {newClientEmail.trim() && (
-              <label className="mt-2 flex items-center gap-3 min-h-[44px] cursor-pointer">
+          {(() => {
+            const picked = artists.find((a) => a.id === newArtistId);
+            const email = picked ? picked.email : newArtistId === "new" || artists.length === 0 ? newClientEmail.trim() : "";
+            return email && newFile ? (
+              <label className="-mt-2 flex items-center gap-3 min-h-[44px] cursor-pointer">
                 <input type="checkbox" checked={newInvite} onChange={(e) => setNewInvite(e.target.checked)} className="w-5 h-5 accent-emerald-600" />
-                <span className="text-sm text-ink">Lui envoyer le lien d’écoute dès la création</span>
+                <span className="text-sm text-ink">Lui envoyer le lien par e-mail dès la création</span>
               </label>
-            )}
-          </div>
+            ) : null;
+          })()}
 
           <details className="group rounded-2xl border border-stone">
             <summary className="flex items-center justify-between gap-3 min-h-[52px] px-4 cursor-pointer list-none rounded-2xl">
@@ -2442,7 +2538,7 @@ export default function DashboardPage() {
               disabled={creating}
               className="min-h-[48px] px-6 rounded-full bg-pop text-jet text-sm font-bold hover:bg-popSoft disabled:opacity-60 transition"
             >
-              {creating ? createStep || "Création…" : "Créer le projet"}
+              {creating ? createStep || "Création…" : newFile ? "Créer le projet" : "Créer et obtenir le lien"}
             </button>
           </div>
         </form>

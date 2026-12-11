@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-pour-qui",
+    date: "2026-12-11",
+    title: "Créer un projet en 10 secondes",
+    items: [
+      "« Pour qui ? » : choisissez l’artiste d’un tap, ou tapez juste son nom. Prix et tours sont repris de son dernier projet.",
+      "Le mix devient facultatif : créez le projet, envoyez le lien tout de suite, déposez le mix plus tard.",
+      "Onglet « Artistes » : « Nouvel artiste » crée son espace à partager, et « Nouveau projet pour… » sur chaque fiche.",
+    ],
+  },
+  {
     id: "2026-12-11-espace-artiste",
     date: "2026-12-11",
     title: "Espace artiste",

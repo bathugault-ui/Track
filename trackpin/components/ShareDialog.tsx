@@ -8,8 +8,12 @@ import type { StudioClient } from "@/lib/artists";
 import { artistUrl } from "@/components/ArtistsPanel";
 
 /** Message prérempli envoyé avec le lien d'écoute. */
-export function shareMessage(title: string, url: string) {
-  return `Salut ! Voici « ${title} » à écouter : ${url}\nTu peux laisser tes retours directement sur le morceau, à la seconde près, et valider quand c’est bon.`;
+export function shareMessage(title: string, url: string, opts: { ready?: boolean; spaceUrl?: string } = {}) {
+  const { ready = true, spaceUrl } = opts;
+  const main = ready
+    ? `Salut ! Voici « ${title} » à écouter : ${url}\nTu peux laisser tes retours directement sur le morceau, à la seconde près, et valider quand c’est bon.`
+    : `Salut ! J’ai ouvert « ${title} » : ${url}\nLe mix arrivera sur ce lien. En attendant, tu peux y ajouter un son de référence ou m’écrire.`;
+  return spaceUrl ? `${main}\nEt garde ce lien, tous nos projets seront là : ${spaceUrl}` : main;
 }
 
 /**
@@ -23,10 +27,13 @@ export default function ShareDialog({
   onClose,
   onShared,
   artist,
+  firstForArtist = false,
 }: {
   project: TrackProject | undefined;
   /** Artiste du projet : son espace regroupe tous ses projets. */
   artist?: StudioClient;
+  /** Premier projet de cet artiste : le message inclut le lien de son espace. */
+  firstForArtist?: boolean;
   open: boolean;
   justCreated?: boolean;
   onClose: () => void;
@@ -55,7 +62,8 @@ export default function ShareDialog({
   // Dans l'aperçu, les projets n'existent que sur l'appareil : on partage la page client d'exemple, qui existe en ligne
   const isPreview = Boolean(process.env.NEXT_PUBLIC_DEMO_ORIGIN);
   const url = `${origin}/share/${isPreview ? "demo" : project.share_token}`;
-  const message = shareMessage(project.title, url);
+  const spaceUrlForMessage = artist && firstForArtist ? artistUrl(artist.token) : undefined;
+  const message = shareMessage(project.title, url, { ready: project.versions.length > 0, spaceUrl: spaceUrlForMessage });
   const enc = encodeURIComponent;
   const email = project.client_email || "";
 
@@ -101,10 +109,12 @@ export default function ShareDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={justCreated ? "Votre lien est prêt" : "Partager le lien client"}
+      title={artist ? `Envoyer à ${artist.name}` : justCreated ? "Votre lien est prêt" : "Partager le lien client"}
       description={
         justCreated
-          ? "Envoyez-le à votre client : il écoute, note et valide sans créer de compte."
+          ? project.versions.length === 0
+            ? "Le lien marche déjà : votre client verra le mix dès que vous le déposerez."
+            : "Envoyez-le à votre client : il écoute, note et valide sans créer de compte."
           : "Votre client ouvre ce lien sans compte. C’est toujours le même, même après une nouvelle version."
       }
     >
@@ -146,7 +156,7 @@ export default function ShareDialog({
 
         <p className="text-xs text-muted break-all font-mono">{url}</p>
 
-        {artist && (
+        {artist && !firstForArtist && (
           <div className="rounded-2xl border border-stone p-4">
             <p className="text-sm font-semibold text-ink">Espace de {artist.name}</p>
             <p className="mt-0.5 text-sm text-muted">Tous ses projets avec vous, sur un seul lien à garder.</p>

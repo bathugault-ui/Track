@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Check, Copy, ExternalLink, Pencil, RefreshCw, Trash2, Users } from "lucide-react";
+import { Check, Copy, ExternalLink, MessageCircle, MessageSquare, Pencil, Plus, RefreshCw, Trash2, UserPlus, Users } from "lucide-react";
 import Dialog from "@/components/Dialog";
 import { artistPath, artistSummary, type StudioClient } from "@/lib/artists";
 import type { TrackProject } from "@/lib/types";
@@ -14,6 +14,10 @@ interface Props {
   onRename: (id: string, name: string) => Promise<void>;
   onNewLink: (id: string) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
+  /** « + Projet » sur la fiche : nouveau projet avec l'artiste déjà choisi. */
+  onNewProject?: (artistId: string) => void;
+  /** « Nouvel artiste » : juste un nom (et un e-mail facultatif), lien partageable tout de suite. */
+  onCreate?: (name: string, email: string | null) => Promise<StudioClient>;
 }
 
 const dateFr = (iso: string | null) =>
@@ -29,7 +33,15 @@ export function artistUrl(token: string) {
  * Artistes du studio : chaque client a un lien unique qui regroupe tous ses projets.
  * Ils sont créés automatiquement à partir de l'e-mail du client d'un projet.
  */
-export default function ArtistsPanel({ artists, projects, onOpenProject, onRename, onNewLink, onRemove }: Props) {
+/** Message envoyé avec le lien de l'espace. */
+export const spaceMessage = (name: string, url: string) =>
+  `Salut ${name} ! Voici ton espace : ${url}\nTous nos projets y seront, prêts à écouter. Garde ce lien.`;
+
+export default function ArtistsPanel({ artists, projects, onOpenProject, onRename, onNewLink, onRemove, onNewProject, onCreate }: Props) {
+  const [creatingOpen, setCreatingOpen] = useState(false);
+  const [cName, setCName] = useState("");
+  const [cEmail, setCEmail] = useState("");
+  const [justCreated, setJustCreated] = useState<StudioClient | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [editing, setEditing] = useState<StudioClient | null>(null);
@@ -80,13 +92,28 @@ export default function ArtistsPanel({ artists, projects, onOpenProject, onRenam
         <h2 id="artists-title" className="sr-only lg:not-sr-only font-display uppercase text-3xl leading-none text-ink">Artistes</h2>
         <p className="text-sm text-muted">Un lien par artiste : il retrouve tous ses projets au même endroit.</p>
       </div>
+      {onCreate && (
+        <button
+          type="button"
+          onClick={() => {
+            setCName("");
+            setCEmail("");
+            setError("");
+            setJustCreated(null);
+            setCreatingOpen(true);
+          }}
+          className="mt-3 inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full bg-pop text-jet text-sm font-bold hover:bg-popSoft"
+        >
+          <UserPlus className="w-4 h-4" aria-hidden="true" /> Nouvel artiste
+        </button>
+      )}
 
       {list.length === 0 ? (
         <div className="mt-4 rounded-2xl border border-dashed border-stoneStrong p-6 text-center">
           <Users className="w-6 h-6 mx-auto text-muted" aria-hidden="true" />
           <p className="mt-2 text-sm text-ink font-semibold">Aucun artiste pour l’instant</p>
           <p className="mt-1 text-sm text-muted">
-            Ajoutez l’e-mail du client sur un projet (crayon ✎) : ses projets sont regroupés automatiquement.
+            Ajoutez un artiste avec juste son nom, ou choisissez-le en créant un projet : son lien est prêt tout de suite.
           </p>
         </div>
       ) : (
@@ -137,7 +164,17 @@ export default function ArtistsPanel({ artists, projects, onOpenProject, onRenam
                 </ul>
               )}
 
-              <div className="mt-3 grid grid-cols-2 gap-2">
+              {onNewProject && (
+                <button
+                  type="button"
+                  onClick={() => onNewProject(a.id)}
+                  className="mt-3 w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-full border border-dashed border-stoneStrong text-sm font-semibold text-ink hover:bg-alabaster"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" /> Nouveau projet pour {a.name}
+                </button>
+              )}
+
+              <div className="mt-2 grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => copy(a)}
@@ -161,6 +198,108 @@ export default function ArtistsPanel({ artists, projects, onOpenProject, onRenam
       <p className="sr-only" aria-live="polite">
         {status}
       </p>
+
+      <Dialog
+        open={creatingOpen}
+        onClose={() => setCreatingOpen(false)}
+        title={justCreated ? `Espace de ${justCreated.name} prêt` : "Nouvel artiste"}
+        description={justCreated ? "Envoyez-lui son lien : ses projets y apparaîtront au fur et à mesure." : "Juste un nom suffit. Son lien est prêt tout de suite, même sans projet."}
+      >
+        {justCreated ? (
+          (() => {
+            const url = artistUrl(justCreated.token);
+            const msg = spaceMessage(justCreated.name, url);
+            const tile =
+              "flex flex-col items-center justify-center gap-1.5 min-h-[72px] rounded-2xl border border-stone bg-surface text-sm font-semibold text-ink hover:border-stoneStrong transition";
+            return (
+              <div className="space-y-4">
+                <div className="grid grid-cols-3 gap-2">
+                  <a href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener noreferrer" className={tile}>
+                    <MessageCircle className="w-5 h-5 text-emerald-600" aria-hidden="true" /> WhatsApp
+                  </a>
+                  <a href={`sms:?&body=${encodeURIComponent(msg)}`} className={tile}>
+                    <MessageSquare className="w-5 h-5 text-sky-600" aria-hidden="true" /> SMS
+                  </a>
+                  <button type="button" onClick={() => copy(justCreated)} className={tile}>
+                    {copied === justCreated.id ? <Check className="w-5 h-5 text-emerald-600" aria-hidden="true" /> : <Copy className="w-5 h-5" aria-hidden="true" />}
+                    {copied === justCreated.id ? "Copié" : "Copier"}
+                  </button>
+                </div>
+                <p className="text-xs text-muted break-all font-mono">{url}</p>
+                {onNewProject && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreatingOpen(false);
+                      onNewProject(justCreated.id);
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] rounded-full bg-pop text-jet font-bold"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" /> Créer son premier projet
+                  </button>
+                )}
+                <button type="button" onClick={() => setCreatingOpen(false)} className="w-full min-h-[44px] rounded-full text-sm font-semibold text-muted hover:text-ink">
+                  Plus tard
+                </button>
+              </div>
+            );
+          })()
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const n = cName.trim();
+              const em = cEmail.trim().toLowerCase();
+              if (!n) return setError("Indiquez le nom de l’artiste.");
+              if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return setError("L’adresse e-mail n’est pas valide.");
+              void run(async () => {
+                const created = await onCreate!(n.slice(0, 80), em || null);
+                setJustCreated(created);
+              }, false);
+            }}
+          >
+            <div>
+              <label htmlFor="create-artist-name" className="block text-sm font-semibold text-ink">
+                Nom de l’artiste
+              </label>
+              <input
+                id="create-artist-name"
+                value={cName}
+                maxLength={80}
+                autoComplete="off"
+                placeholder="Ex : Lucas"
+                onChange={(e) => setCName(e.target.value)}
+                className="mt-1.5 w-full min-h-[48px] px-4 rounded-xl border border-stone bg-surface text-base text-ink placeholder:text-muted"
+              />
+            </div>
+            <div>
+              <label htmlFor="create-artist-email" className="block text-sm font-semibold text-ink">
+                E-mail <span className="font-normal text-muted">(facultatif)</span>
+              </label>
+              <input
+                id="create-artist-email"
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                value={cEmail}
+                placeholder="artiste@exemple.fr"
+                onChange={(e) => setCEmail(e.target.value)}
+                className="mt-1.5 w-full min-h-[48px] px-4 rounded-xl border border-stone bg-surface text-base text-ink placeholder:text-muted"
+              />
+              <p className="mt-1 text-sm text-muted">Il sera prévenu de chaque nouveauté.</p>
+            </div>
+            {error && (
+              <p role="alert" className="text-sm text-red-700">
+                {error}
+              </p>
+            )}
+            <button type="submit" disabled={busy} className="w-full min-h-[48px] rounded-full bg-pop text-jet font-bold disabled:opacity-60">
+              Créer son espace
+            </button>
+          </form>
+        )}
+      </Dialog>
 
       <Dialog
         open={Boolean(editing)}

@@ -3,7 +3,7 @@ import { roundInfo } from "@/lib/rounds";
 import { shortLabel, sinceLabel, summarizeActivity } from "@/lib/activity";
 
 export type Stage = "review" | "approved" | "paid";
-export type TaskKind = "preview_failed" | "master_missing" | "message" | "reply" | "fix" | "nudge" | "reapprove" | "collect" | "feedback";
+export type TaskKind = "first_mix" | "preview_failed" | "master_missing" | "message" | "reply" | "fix" | "nudge" | "reapprove" | "collect" | "feedback";
 export type FocusTarget = "notes" | "master" | "approval" | "player" | "messages" | "client";
 
 export interface DashboardTask {
@@ -70,6 +70,8 @@ export function summarize(p: TrackProject): ProjectSummary {
       ? p.price_cents > 0
         ? "Validé · à encaisser"
         : "Validé"
+      : p.versions.length === 0
+      ? "En attente du 1er mix"
       : "En révision";
   return {
     project: p,
@@ -91,6 +93,11 @@ export function buildTasks(projects: TrackProject[]): DashboardTask[] {
     if (p.versions.some((v) => v.preview_status === "failed")) {
       tasks.push({ ...base, id: `${p.id}-preview`, kind: "preview_failed", priority: 0, focus: "master",
         title: "Écoute protégée en échec", detail: "Le client ne peut pas écouter cette version.", action: "Régénérer" });
+    }
+    if (p.versions.length === 0) {
+      tasks.push({ ...base, id: `${p.id}-first-mix`, kind: "first_mix", priority: 1.2, focus: "player",
+        title: "Premier mix à déposer", detail: "Votre client a déjà son lien : il verra le morceau dès qu’il est déposé.", action: "Déposer" });
+      continue;
     }
     if (p.price_cents > 0 && !p.is_paid && p.has_master === false) {
       tasks.push({ ...base, id: `${p.id}-master`, kind: "master_missing", priority: 1, focus: "master",

@@ -19,6 +19,7 @@ import { generateDeterministicPeaks } from "@/lib/audioUtils";
 import { useLiveRoom } from "@/lib/liveRoom";
 import { useProjectFiles } from "@/lib/projectFiles";
 import ReferencePanel from "@/components/ReferencePanel";
+import FirstMixCard from "@/components/FirstMixCard";
 import StemsPanel from "@/components/StemsPanel";
 
 type SharedVersionRow = Omit<ProjectVersion, "audio_url" | "preview_url" | "file_path">;
@@ -637,6 +638,12 @@ export default function ShareClientPage() {
             </p>
           </div>
         )}
+        {project.versions.length === 0 ? (
+          <div className="space-y-4">
+            <FirstMixCard mode="client" studioName={studio.name} title={project.title} />
+            <ReferencePanel mode="client" store={files} />
+          </div>
+        ) : (
         <StudioPlayer
           project={project}
           mode="client"
@@ -657,6 +664,7 @@ export default function ShareClientPage() {
           belowPlayer={<ReferencePanel mode="client" store={files} mixLoudness={project.versions[project.versions.length - 1]?.lufs_integrated} />}
           deliveryExtra={<StemsPanel mode="client" store={files} locked={project.price_cents > 0 && !project.is_paid} shareToken={token} />}
         />
+        )}
       </main>
       <StudioFooter studio={studio} />
       <GuideSlideshow open={guideOpen} onClose={() => setGuideOpen(false)} audience="client" studioName={studio.name} />
