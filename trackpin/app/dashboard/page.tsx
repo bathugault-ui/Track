@@ -1657,7 +1657,7 @@ export default function DashboardPage() {
     if (isRealProject(project)) {
       const { data, error } = await supabase!
         .from("projects")
-        .update(changes)
+        .update("client_email" in changes ? { ...changes, client_email_by_client: false } : changes)
         .eq("id", project.id)
         .select("client_email, client_notify, client_unsubscribed_at")
         .single();

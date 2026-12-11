@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-cloche-email",
+    date: "2026-12-11",
+    title: "Votre client peut laisser son e-mail",
+    items: [
+      "Dans la cloche « Me prévenir » de sa page d’écoute, votre client peut maintenant laisser son adresse e-mail s’il ne veut pas des notifications sur son téléphone.",
+      "Si vous avez déjà renseigné son adresse, il ne la voit que masquée et ne peut pas la remplacer.",
+    ],
+  },
+  {
     id: "2026-12-11-epingles-malignes",
     date: "2026-12-11",
     title: "Épingles plus malignes et mode session",

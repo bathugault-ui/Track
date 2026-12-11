@@ -4,6 +4,7 @@ import { useState } from "react";
 import { BellRing } from "lucide-react";
 import Dialog from "@/components/Dialog";
 import PhoneNotifications from "@/components/PhoneNotifications";
+import ClientEmailField from "@/components/ClientEmailField";
 
 /** Cloche de la page d'écoute : le client est prévenu sur son téléphone ou son ordinateur. */
 export default function ClientNotifyButton({
@@ -33,7 +34,7 @@ export default function ClientNotifyButton({
         open={open}
         onClose={() => setOpen(false)}
         title="Me prévenir"
-        description={`Recevez une notification dès que ${studioName} envoie une nouvelle version, vous répond ou livre le master.`}
+        description={`Soyez prévenu dès que ${studioName} envoie une nouvelle version, vous répond ou livre le master.`}
       >
         <PhoneNotifications
           clientToken={token}
@@ -43,6 +44,7 @@ export default function ClientNotifyButton({
           fake={{ title: `${studioName} · ${projectTitle}`, body: "Nouvelle version prête : V3 · à écouter" }}
           enabledInfo="C’est activé. Une notification d’essai arrive."
         />
+        <ClientEmailField token={token} demo={demo} />
         <div className="mt-4 flex justify-end">
           <button
             type="button"
