@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-boucle-sous-titres",
+    date: "2026-12-11",
+    title: "Boucler un passage et sous-titres des notes",
+    items: [
+      "Appui long sur l’onde puis glisser : le passage tourne en boucle, et « Noter ce passage » attache la note à toute la zone (« de 1:12 à 1:28 »).",
+      "Dans la liste, une note sur une zone se réécoute directement en boucle.",
+      "Pendant l’écoute, les notes s’affichent sur l’onde au bon moment, comme des sous-titres (désactivable dans « Outils d’écoute »).",
+    ],
+  },
+  {
     id: "2026-12-11-glisser-onde",
     date: "2026-12-11",
     title: "Forme d’onde : glisser au doigt",

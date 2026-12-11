@@ -160,6 +160,7 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
       author_name: "Lucas (Artiste)",
       author_role: "client",
       timestamp_sec: 9.5,
+      end_sec: 11.5,
       category: "arrangement",
       content: "Sur la fin, on peut ouvrir un peu plus les guitares ?",
       resolved: false,

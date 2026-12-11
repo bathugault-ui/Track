@@ -12,6 +12,8 @@ export interface TrackComment {
   author_name: string;
   author_role: "creator" | "client";
   timestamp_sec: number;
+  /** Note sur une zone : fin du passage (la note couvre timestamp_sec → end_sec). */
+  end_sec?: number | null;
   category: CommentCategory;
   content: string;
   resolved: boolean;

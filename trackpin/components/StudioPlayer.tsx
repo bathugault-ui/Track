@@ -28,6 +28,7 @@ import {
   CornerDownRight,
   ZoomIn,
   ZoomOut,
+  X,
 } from "lucide-react";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { roundBadge, roundInfo } from "@/lib/rounds";
@@ -295,6 +296,21 @@ export default function StudioPlayer({
 
   // Formulaire commentaire
   const [draftTime, setDraftTime] = useState<number | null>(null);
+  // Note sur une zone : fin du passage (la note couvre draftTime → draftEnd)
+  const [draftEnd, setDraftEnd] = useState<number | null>(null);
+  // Sous-titres : les notes s'affichent sur l'onde au moment où on les entend
+  const [subtitles, setSubtitles] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("wave-subtitles") === "0") setSubtitles(false);
+    } catch {}
+  }, []);
+  const toggleSubtitles = (v: boolean) => {
+    setSubtitles(v);
+    try {
+      localStorage.setItem("wave-subtitles", v ? "1" : "0");
+    } catch {}
+  };
   const [authorName, setAuthorName] = useState(mode === "creator" ? "Ingé Son" : "");
   const [nameEditing, setNameEditing] = useState(false);
   const theme = useTheme();
@@ -620,6 +636,7 @@ export default function StudioPlayer({
     setCurrentTime(target);
     if (pinNote) {
       setDraftTime(target);
+      setDraftEnd(null);
       stopAB();
     }
   };
@@ -681,9 +698,12 @@ export default function StudioPlayer({
       }
       if (el.duration && isFinite(el.duration)) {
         setDuration(el.duration);
-        // Boucle par défaut : du quart aux trois cinquièmes du morceau (A toujours avant B)
-        setLoopA(Number((el.duration * 0.25).toFixed(1)));
-        setLoopB(Number((el.duration * 0.6).toFixed(1)));
+        // Boucle par défaut : du quart aux trois cinquièmes du morceau (A toujours avant B),
+        // sauf si un passage est déjà en boucle (changement de version)
+        if (!loopEnabled) {
+          setLoopA(Number((el.duration * 0.25).toFixed(1)));
+          setLoopB(Number((el.duration * 0.6).toFixed(1)));
+        }
       }
     };
 
@@ -908,6 +928,10 @@ export default function StudioPlayer({
     origT: number;
     moved: boolean;
     wasPlaying: boolean;
+    /** Appui long : on sélectionne un passage à mettre en boucle (et à noter) */
+    select: boolean;
+    anchor: number;
+    timer: number | null;
   } | null>(null);
   // Une fois le glisser lancé, la page ne défile plus sous le doigt (même en descendant pour le mode précis)
   const waveTouchRef = useRef<HTMLDivElement | null>(null);
@@ -915,12 +939,12 @@ export default function StudioPlayer({
     const el = waveTouchRef.current;
     if (!el) return;
     const block = (e: TouchEvent) => {
-      if (scrubRef.current?.moved && e.cancelable) e.preventDefault();
+      if ((scrubRef.current?.moved || scrubRef.current?.select) && e.cancelable) e.preventDefault();
     };
     el.addEventListener("touchmove", block, { passive: false });
     return () => el.removeEventListener("touchmove", block);
   }, []);
-  const [scrub, setScrub] = useState<{ t: number; fine: number } | null>(null);
+  const [scrub, setScrub] = useState<{ t: number; fine: number; range?: [number, number] } | null>(null);
   const scrubFrame = useRef<number | null>(null);
 
   const applyScrub = (t: number) => {
@@ -939,15 +963,50 @@ export default function StudioPlayer({
     const el = audioRef.current;
     const wasPlaying = Boolean(el && !el.paused);
     if (wasPlaying) el!.pause();
-    scrubRef.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, lastX: e.clientX, t, origT: currentTime, moved: false, wasPlaying };
+    const st = { id: e.pointerId, startX: e.clientX, startY: e.clientY, lastX: e.clientX, t, origT: currentTime, moved: false, wasPlaying, select: false, anchor: t, timer: null as number | null };
+    scrubRef.current = st;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     setScrub({ t, fine: 1 });
     applyScrub(t);
+    // Appui long sans bouger : sélection d'un passage
+    st.timer = window.setTimeout(() => {
+      st.timer = null;
+      if (scrubRef.current !== st || st.moved) return;
+      st.select = true;
+      st.anchor = Number(st.t.toFixed(1));
+      st.t = st.anchor;
+      try {
+        navigator.vibrate?.(15);
+      } catch {}
+      setLoopA(st.anchor);
+      setLoopB(Math.min(duration, st.anchor + 0.5));
+      setLoopEnabled(true);
+      setScrub({ t: st.anchor, fine: 1, range: [st.anchor, st.anchor] });
+    }, 450);
+  };
+
+  const clearPressTimer = (st: { timer: number | null }) => {
+    if (st.timer !== null) {
+      window.clearTimeout(st.timer);
+      st.timer = null;
+    }
   };
 
   const onWavePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const st = scrubRef.current;
     if (!st || st.id !== e.pointerId) return;
+    if (st.select) {
+      // Sélection : le passage suit le doigt, de l'appui jusqu'à la position actuelle
+      const rect = e.currentTarget.getBoundingClientRect();
+      st.t = Math.max(0, Math.min(duration, ((e.clientX - rect.left) / (rect.width || 1)) * duration));
+      st.lastX = e.clientX;
+      const a = Number(Math.min(st.anchor, st.t).toFixed(1));
+      const b = Number(Math.max(st.anchor, st.t).toFixed(1));
+      setLoopA(a);
+      setLoopB(Math.max(b, Math.min(duration, a + 0.5)));
+      setScrub({ t: st.t, fine: 1, range: [a, b] });
+      return;
+    }
     const dx = e.clientX - st.lastX;
     st.lastX = e.clientX;
     if (!st.moved) {
@@ -958,6 +1017,7 @@ export default function StudioPlayer({
       if (e.pointerType === "touch" && my > mx) return;
     }
     st.moved = true;
+    clearPressTimer(st);
     const away = Math.abs(e.clientY - st.startY);
     const fine = away > 110 ? 0.1 : away > 50 ? 0.25 : 1;
     const width = e.currentTarget.getBoundingClientRect().width || 1;
@@ -970,9 +1030,38 @@ export default function StudioPlayer({
     const st = scrubRef.current;
     if (!st || st.id !== e.pointerId) return;
     scrubRef.current = null;
+    clearPressTimer(st);
     setScrub(null);
+    if (st.select) {
+      // Passage choisi : il passe en boucle et la note portera sur toute la zone
+      let a = Number(Math.min(st.anchor, st.t).toFixed(1));
+      let b = Number(Math.max(st.anchor, st.t).toFixed(1));
+      if (b - a < 0.5) {
+        // Appui long sans glisser : 4 secondes à partir du doigt
+        b = Math.min(duration, a + 4);
+        if (b - a < 0.5) a = Math.max(0, b - 4);
+      }
+      a = Number(a.toFixed(1));
+      b = Number(b.toFixed(1));
+      setLoopA(a);
+      setLoopB(b);
+      setLoopEnabled(true);
+      seekTo(a);
+      stopAB();
+      setDraftTime(a);
+      setDraftEnd(b);
+      setAnnounce(`Passage de ${formatTimecode(a)} à ${formatTimecode(b)} en boucle. Écrivez une note pour toute la zone.`);
+      if (st.wasPlaying) void audioRef.current?.play().catch(() => undefined);
+      return;
+    }
+    const target = cancelled && !st.moved ? st.origT : st.t;
+    // Toucher en dehors du passage en boucle : la boucle s'arrête
+    if (loopEnabled && !cancelled && (target < loopA - 0.05 || target > loopB + 0.05)) {
+      setLoopEnabled(false);
+      setDraftEnd(null);
+    }
     // Défilement de la page commencé sur l'onde : on ne bouge pas la lecture
-    seekTo(cancelled && !st.moved ? st.origT : st.t, !cancelled);
+    seekTo(target, !cancelled);
     if (st.wasPlaying) void audioRef.current?.play().catch(() => undefined);
   };
 
@@ -989,6 +1078,7 @@ export default function StudioPlayer({
         author_name: authorName.trim() || (mode === "creator" ? "Ingé Son" : "Client"),
         author_role: mode,
         timestamp_sec: draftTime ?? Number(currentTime.toFixed(1)),
+        ...(draftTime !== null && draftEnd !== null ? { end_sec: draftEnd } : {}),
         category,
         content: content.trim(),
         resolved: false,
@@ -998,8 +1088,13 @@ export default function StudioPlayer({
       setNoteOpen(false);
       setVoiceDraft(null);
       setDraftTime(null);
+      setDraftEnd(null);
       if (mode === "client") setClientNoteSent(true);
-      setAnnounce(`Note épinglée à ${formatTimecode(draftTime ?? currentTime)}.`);
+      setAnnounce(
+        draftTime !== null && draftEnd !== null
+          ? `Note épinglée de ${formatTimecode(draftTime)} à ${formatTimecode(draftEnd)}.`
+          : `Note épinglée à ${formatTimecode(draftTime ?? currentTime)}.`
+      );
     } catch (err) {
       setNoteError(err instanceof Error ? err.message : "La note n'a pas pu être enregistrée.");
     } finally {
@@ -1100,6 +1195,15 @@ export default function StudioPlayer({
     timeDisplayMode === "time" ? formatTimecode(sec) : formatBarsBeats(sec, project.bpm);
 
   const rootComments = project.comments.filter((c) => !c.parent_id);
+  // Sous-titres : notes ouvertes de cette version qu'on entend en ce moment
+  const subtitleNotes =
+    subtitles && duration > 0
+      ? rootComments.filter((c) => {
+          if (c.resolved || c.version_label !== currentVersion?.label) return false;
+          const end = c.end_sec != null && c.end_sec > c.timestamp_sec ? c.end_sec : c.timestamp_sec + 4;
+          return currentTime >= c.timestamp_sec - 0.2 && currentTime <= end;
+        })
+      : [];
   const repliesByParent = useMemo(() => {
     const map: Record<string, TrackComment[]> = {};
     for (const c of project.comments) {
@@ -1148,6 +1252,34 @@ export default function StudioPlayer({
     }
     setAnnounce(`Écoute de ${versionLabel} à ${formatTimecode(sec)}.`);
     document.getElementById("track-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  /** « Noter ce passage » : la note porte sur toute la zone en boucle. */
+  const noteZone = () => {
+    setDraftTime(Number(loopA.toFixed(1)));
+    setDraftEnd(Number(loopB.toFixed(1)));
+    setTab("notes");
+    setNoteOpen(true);
+    requestAnimationFrame(() => {
+      const el = document.getElementById("note-content");
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.focus({ preventScroll: true });
+    });
+  };
+  const stopZone = () => {
+    setLoopEnabled(false);
+    setDraftEnd(null);
+    setAnnounce("Boucle arrêtée.");
+  };
+  /** Écouter une note ; une note sur une zone remet ce passage en boucle. */
+  const listenNote = (item: TrackComment, versionLabel: string) => {
+    listenAt(versionLabel, item.timestamp_sec);
+    if (item.end_sec != null && item.end_sec > item.timestamp_sec) {
+      setLoopA(item.timestamp_sec);
+      setLoopB(item.end_sec);
+      setLoopEnabled(true);
+      setAnnounce(`Écoute de ${versionLabel}, de ${formatTimecode(item.timestamp_sec)} à ${formatTimecode(item.end_sec)} en boucle.`);
+    }
   };
 
   /** Avant / après : écoute le passage de la note dans une version, puis bascule sans perdre l'instant. */
@@ -1223,6 +1355,7 @@ export default function StudioPlayer({
         author_name: name,
         author_role: mode,
         timestamp_sec: parent.timestamp_sec,
+        ...(parent.end_sec != null ? { end_sec: parent.end_sec } : {}),
         category: parent.category,
         content: replyText.trim(),
         resolved: false,
@@ -1443,7 +1576,7 @@ export default function StudioPlayer({
             </p>
             <p className={`text-sm ${audioUnavailableMessage ? "text-vermilionInk font-medium" : "text-muted"}`}>
               {audioUnavailableMessage ||
-                "Glissez sur l’onde ; éloignez le doigt pour plus de précision."}
+                "Glissez sur l’onde pour vous déplacer ; appui long puis glisser pour boucler un passage."}
             </p>
           </div>
         </div>
@@ -1473,7 +1606,14 @@ export default function StudioPlayer({
               style={{ left: `${pct}%` }}
             >
               <span className="px-2.5 py-1 rounded-lg bg-ink text-onInk font-mono text-sm font-semibold tabular-nums shadow-lg whitespace-nowrap">
-                {formatTimecode(scrub.t)}
+                {scrub.range ? (
+                  <>
+                    <Repeat className="inline w-3.5 h-3.5 mr-1 -mt-0.5 text-pop" aria-hidden="true" />
+                    {formatTimecode(scrub.range[0])} → {formatTimecode(scrub.range[1])}
+                  </>
+                ) : (
+                  formatTimecode(scrub.t)
+                )}
                 {scrub.fine < 1 && <span className="ml-1.5 text-xs font-sans font-bold text-pop">précis ×{scrub.fine === 0.1 ? "10" : "4"}</span>}
               </span>
             </div>
@@ -1497,7 +1637,8 @@ export default function StudioPlayer({
             onPointerMove={onWavePointerMove}
             onPointerUp={(e) => endScrub(e)}
             onPointerCancel={(e) => endScrub(e, true)}
-            className="relative h-full cursor-pointer select-none touch-pan-y"
+            onContextMenu={(e) => e.preventDefault()}
+            className="relative h-full cursor-pointer select-none touch-pan-y [-webkit-touch-callout:none]"
             style={{ width: `${zoom * 100}%` }}
           >
             <canvas ref={canvasRef} className="w-full h-full block" aria-hidden="true" />
@@ -1522,6 +1663,25 @@ export default function StudioPlayer({
             {project.comments.map((c) => {
               const leftPct = duration > 0 ? (c.timestamp_sec / duration) * 100 : 0;
               const meta = CATEGORY_META[c.category] || CATEGORY_META.mix;
+              const color = c.resolved ? "#10B981" : meta.color;
+              if (!c.parent_id && c.end_sec != null && duration > 0 && c.end_sec > c.timestamp_sec) {
+                const endPct = Math.min(100, (c.end_sec / duration) * 100);
+                return (
+                  <React.Fragment key={c.id}>
+                    <span
+                      aria-hidden="true"
+                      data-zone-marker=""
+                      style={{ left: `${leftPct}%`, width: `${Math.max(0.5, endPct - leftPct)}%`, backgroundColor: color }}
+                      className="pointer-events-none absolute top-[13px] z-10 h-1 rounded-full opacity-80"
+                    />
+                    <span
+                      aria-hidden="true"
+                      style={{ left: `${Math.min(99, Math.max(1, leftPct))}%`, backgroundColor: color }}
+                      className="pointer-events-none absolute top-2 -translate-x-1/2 z-10 w-3.5 h-3.5 rounded-full ring-2 ring-surface shadow"
+                    />
+                  </React.Fragment>
+                );
+              }
               return (
                 <span
                   key={c.id}
@@ -1533,7 +1693,57 @@ export default function StudioPlayer({
             })}
           </div>
         </div>
+        {/* Sous-titres : la note entendue en ce moment (la liste des notes reste la version accessible) */}
+        {subtitleNotes.length > 0 && !scrub && (() => {
+          const c = subtitleNotes[0];
+          const meta = CATEGORY_META[c.category] || CATEGORY_META.mix;
+          return (
+            <div
+              aria-hidden="true"
+              data-testid="note-subtitle"
+              className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex justify-center"
+            >
+              <p className="max-w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-ink/90 text-onInk text-sm shadow-lg">
+                <span className="shrink-0 w-2.5 h-2.5 rounded-full" style={{ backgroundColor: meta.color }} />
+                <span className="shrink-0 font-semibold">{c.author_name}</span>
+                <span className="min-w-0 line-clamp-1">
+                  {c.content || (c.voice_path ? `Note vocale${c.voice_duration_sec ? ` (${Math.round(c.voice_duration_sec)} s)` : ""}` : "")}
+                </span>
+                {subtitleNotes.length > 1 && <span className="shrink-0 font-bold text-pop">+{subtitleNotes.length - 1}</span>}
+              </p>
+            </div>
+          );
+        })()}
         </div>
+
+        {/* Passage en boucle : le noter ou l'arrêter */}
+        {loopEnabled && duration > 0 && (
+          <div className="mt-2 flex items-center gap-2 pl-3 pr-1 py-1 rounded-xl bg-alabaster">
+            <Repeat className="w-4 h-4 shrink-0 text-brandText" aria-hidden="true" />
+            <p className="min-w-0 flex-1 text-sm text-ink whitespace-nowrap overflow-hidden text-ellipsis">
+              <span className="font-semibold max-sm:sr-only">Boucle </span>
+              <span className="font-mono font-semibold tabular-nums">
+                {formatTimecode(loopA).replace(/^00:/, "0:")} → {formatTimecode(loopB).replace(/^00:/, "0:")}
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={noteZone}
+              className="shrink-0 inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full bg-ink text-onInk text-sm font-semibold"
+            >
+              <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
+              Noter<span className="max-sm:sr-only"> ce passage</span>
+            </button>
+            <button
+              type="button"
+              onClick={stopZone}
+              aria-label="Arrêter la boucle"
+              className="shrink-0 grid place-items-center w-10 h-10 rounded-full text-muted hover:text-ink hover:bg-surface"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         <div className="mt-2 flex items-center justify-between gap-2">
           {/* Outils studio repliables */}
@@ -1582,6 +1792,12 @@ export default function StudioPlayer({
               hint="Compare les versions au même niveau perçu"
             />
             <Switch
+              checked={subtitles}
+              onChange={toggleSubtitles}
+              label="Sous-titres des notes"
+              hint="Les notes s’affichent sur l’onde pendant l’écoute"
+            />
+            <Switch
               checked={timeDisplayMode === "bars"}
               onChange={(v) => setTimeDisplayMode(v ? "bars" : "time")}
               label="Afficher en mesures"
@@ -1609,7 +1825,7 @@ export default function StudioPlayer({
               <Switch
                 checked={loopEnabled}
                 onChange={setLoopEnabled}
-                label="Boucle A-B"
+                label="Boucle d’un passage"
                 hint={`De ${formatTimecode(loopA)} à ${formatTimecode(loopB)}`}
               />
               {loopEnabled && (
@@ -1769,12 +1985,33 @@ export default function StudioPlayer({
       <div role="region" aria-labelledby="note-form-title" className="pb-5 mb-5 border-b border-stone">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="note-form-title" className="text-base font-bold text-ink">
-            Note à <span className="font-mono text-brandText tabular-nums">{formatTimecode(noteTime)}</span>
+            {draftTime !== null && draftEnd !== null ? (
+              <>
+                Note de <span className="font-mono text-brandText tabular-nums">{formatTimecode(draftTime)}</span> à{" "}
+                <span className="font-mono text-brandText tabular-nums">{formatTimecode(draftEnd)}</span>
+              </>
+            ) : (
+              <>
+                Note à <span className="font-mono text-brandText tabular-nums">{formatTimecode(noteTime)}</span>
+              </>
+            )}
           </h2>
-          {draftTime !== null && (
+          {draftTime !== null && draftEnd !== null && (
             <button
               type="button"
-              onClick={() => setDraftTime(null)}
+              onClick={() => setDraftEnd(null)}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-medium text-muted hover:text-ink"
+            >
+              <Crosshair className="w-4 h-4" aria-hidden="true" /> Juste à {formatTimecode(draftTime)}
+            </button>
+          )}
+          {draftTime !== null && draftEnd === null && (
+            <button
+              type="button"
+              onClick={() => {
+                setDraftTime(null);
+                setDraftEnd(null);
+              }}
               className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-medium text-muted hover:text-ink"
             >
               <Crosshair className="w-4 h-4" aria-hidden="true" /> Suivre la lecture
@@ -1933,11 +2170,18 @@ export default function StudioPlayer({
                     <div className="flex items-start gap-3">
                       <button
                         type="button"
-                        onClick={() => listenAt(item.version_label, item.timestamp_sec)}
-                        aria-label={`Écouter ${item.version_label} à ${formatTimecode(item.timestamp_sec)}`}
+                        onClick={() => listenNote(item, item.version_label)}
+                        aria-label={
+                          item.end_sec != null
+                            ? `Écouter ${item.version_label} de ${formatTimecode(item.timestamp_sec)} à ${formatTimecode(item.end_sec)} en boucle`
+                            : `Écouter ${item.version_label} à ${formatTimecode(item.timestamp_sec)}`
+                        }
                         className="min-h-[44px] px-2.5 rounded-lg bg-alabaster font-mono text-sm font-semibold text-ink hover:text-brandText transition shrink-0 tabular-nums"
                       >
                         {formatTimecode(item.timestamp_sec)}
+                        {item.end_sec != null && (
+                          <span className="block -mt-0.5 text-xs font-medium text-muted">→ {formatTimecode(item.end_sec)}</span>
+                        )}
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -1966,7 +2210,7 @@ export default function StudioPlayer({
                             {fixedExists && !canCompare && (
                               <button
                                 type="button"
-                                onClick={() => listenAt(item.fixed_in_version!, item.timestamp_sec)}
+                                onClick={() => listenNote(item, item.fixed_in_version!)}
                                 className="inline-flex items-center gap-1.5 min-h-[44px] px-2 rounded-full text-sm font-semibold text-emerald-900 underline underline-offset-2 hover:bg-emerald-50"
                               >
                                 <Play className="w-4 h-4" aria-hidden="true" />

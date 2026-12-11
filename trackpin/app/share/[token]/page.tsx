@@ -469,6 +469,8 @@ export default function ShareClientPage() {
         p_parent_id: newComment.parent_id ?? null,
         p_voice_path: newComment.voice_path ?? null,
         p_voice_duration_sec: newComment.voice_duration_sec ?? null,
+        // Seulement pour une note sur une zone (compatible avec l'ancienne fonction)
+        ...(newComment.end_sec != null ? { p_end_sec: newComment.end_sec } : {}),
       });
       if (error || !data) {
         throw new Error("La note n'a pas pu être enregistrée. Vérifiez votre nom et votre message.");

@@ -1,10 +1,11 @@
 import { applyWatermark } from "@/lib/watermark";
 
 export function formatTimecode(seconds: number): string {
-  const safe = Math.max(0, seconds);
-  const mins = Math.floor(safe / 60);
-  const secs = Math.floor(safe % 60);
-  const tenths = Math.floor((safe % 1) * 10);
+  // En dixièmes entiers : évite qu'une valeur flottante comme 1.2 s'affiche « 01.1 »
+  const total = Math.floor(Math.max(0, seconds) * 10 + 1e-6);
+  const mins = Math.floor(total / 600);
+  const secs = Math.floor((total % 600) / 10);
+  const tenths = total % 10;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
 }
 
