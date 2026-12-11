@@ -138,7 +138,7 @@ const FEATURES = [
   { art: "versions", bg: "bg-[#F2C94C]", title: "Versions comparées", text: "V1, V2, V3 au même endroit, au même volume, sans coupure." },
   { art: "bip", bg: "bg-[#C6F36B]", title: "Écoute protégée", text: "Le bip est incrusté côté serveur. L’original reste privé jusqu’au paiement." },
   { art: "signature", bg: "bg-[#4B2582]", title: "Validation signée", text: "Nom, version et date enregistrés : une preuve claire en cas de désaccord." },
-  { art: "paiement", bg: "bg-[#FF7A45]", title: "Paiement Stripe", text: "Carte bancaire, versée sur votre propre compte, au prix de chaque projet." },
+  { art: "paiement", bg: "bg-[#FF7A45]", title: "Paiement direct", text: "Votre client vous paie (virement, PayPal…), vous débloquez le master en un geste." },
   { art: "messages", bg: "bg-[#E6E3DA]", title: "Messages et alertes", text: "Une conversation par projet, et un e-mail à chaque note, validation ou paiement." },
 ];
 
@@ -146,13 +146,13 @@ const STEPS = [
   { title: "Déposez", text: "Votre mix en WAV ou MP3. L’écoute protégée par bip se crée toute seule." },
   { title: "Envoyez", text: "Un lien que votre client ouvre sur son téléphone, sans compte." },
   { title: "Corrigez", text: "Il note à la seconde, vous publiez la V2, il valide." },
-  { title: "Encaissez", text: "Il paie par carte, le master sans bip se débloque." },
+  { title: "Encaissez", text: "Il vous paie, vous confirmez : le master sans bip se débloque." },
 ];
 
 const FAQ = [
   { q: "Mon client doit-il créer un compte ?", a: "Non. Il ouvre le lien, écoute, note et paie sans inscription. Seul son nom lui est demandé pour signer ses notes." },
   { q: "Le bip empêche-t-il vraiment de récupérer le morceau ?", a: "Le client n’écoute qu’une copie MP3 où le bip est mélangé au son à intervalle régulier : elle est inutilisable pour une diffusion. Le fichier sans bip n’est jamais envoyé avant le paiement." },
-  { q: "Comment suis-je payé ?", a: "Vous reliez votre compte Stripe en 5 minutes depuis le tableau de bord. Le client règle par carte sur une page Stripe à votre nom, l’argent arrive sur votre compte bancaire, et le master se débloque dès la confirmation." },
+  { q: "Comment suis-je payé ?", a: "Directement, sans intermédiaire : vous indiquez vos coordonnées (IBAN, PayPal…) dans « Ma page client ». Le client vous règle, vous touchez « Marquer comme payé » et le master se débloque aussitôt pour lui. Le paiement par carte arrivera après la bêta." },
   { q: "Quels fichiers puis-je envoyer ?", a: "WAV (16, 24 ou 32 bits) ou MP3 pour les écoutes. Pour le master : WAV, AIFF ou FLAC." },
   { q: "Mes fichiers sont-ils privés ?", a: "Oui. Originaux et masters sont dans un stockage privé, accessibles uniquement par vous, puis par votre client via un lien temporaire après paiement." },
 ];
@@ -277,7 +277,7 @@ export default function LandingPage() {
               <p className="font-display text-ink text-[8rem] sm:text-[11rem] leading-[0.85]">
                 0 €
               </p>
-              <p className="font-serif text-2xl text-ink">pendant toute la bêta. Vous ne payez que les frais Stripe sur les paiements de vos clients.</p>
+              <p className="font-serif text-2xl text-ink">pendant toute la bêta. Aucune commission : vos clients vous paient directement.</p>
             </div>
             <div className={`${CELL} flex flex-col`}>
               <ul className="divide-y divide-stone border-y border-stone">

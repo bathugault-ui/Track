@@ -150,7 +150,7 @@ const Illus = {
       </span>
     </div>
   ),
-  pay: () => (
+  pay: ({ side = "client" }: { side?: "client" | "studio" }) => (
     <div className={frame}>
       <div className="flex items-center gap-3">
         <span className="grid place-items-center w-10 h-10 rounded-xl bg-[#F2C94C]">
@@ -163,9 +163,28 @@ const Illus = {
         </span>
         <span className="font-display text-2xl">150 €</span>
       </div>
+      {side === "client" ? (
+        <p className="mt-2 px-3 py-2 rounded-xl bg-[#F4F3EF] font-mono text-[11px] leading-snug text-[#3D3C38]">
+          Virement : FR76 3000 6000 0112…
+          <br />
+          PayPal : paypal.me/studiolumen
+        </p>
+      ) : (
+        <p className="mt-2 px-3 py-2 rounded-xl bg-[#F4F3EF] text-[11px] leading-snug text-[#3D3C38]">
+          💸 Lucas : « J’ai réglé 150 €, pouvez-vous débloquer le master ? »
+        </p>
+      )}
       <div className="mt-2 grid grid-cols-2 gap-2 text-xs font-semibold">
-        <span className="flex items-center justify-center gap-1.5 h-10 rounded-full bg-[#0B0B0C] text-white">
-          <Unlock className="w-4 h-4" /> Régler
+        <span className="flex items-center justify-center gap-1.5 h-10 rounded-full bg-[#0B0B0C] text-white whitespace-nowrap">
+          {side === "client" ? (
+            <>
+              <Unlock className="w-4 h-4" /> J’ai payé
+            </>
+          ) : (
+            <>
+              <BadgeCheck className="w-4 h-4" /> Marquer payé
+            </>
+          )}
         </span>
         <span className="flex items-center justify-center gap-1.5 h-10 rounded-full border border-black/15">
           <Download className="w-4 h-4" /> Télécharger
@@ -243,8 +262,8 @@ function slidesFor(audience: GuideAudience, studioName: string): Slide[] {
       { title: "Validez le mix", text: "Quand tout vous convient, validez la version finale. Aucun compte à créer.", art: <Illus.approve /> },
       {
         title: "Réglez, téléchargez",
-        text: "Paiement sécurisé par carte. Le bip d’écoute disparaît et le master haute qualité se télécharge aussitôt.",
-        art: <Illus.pay />,
+        text: `Payez ${studioName} directement (virement, PayPal…) avec les coordonnées affichées, puis touchez « J’ai payé ». Dès qu’il confirme, le bip disparaît et le master se télécharge.`,
+        art: <Illus.pay side="client" />,
       },
       {
         title: "Restez prévenu",
@@ -281,8 +300,8 @@ function slidesFor(audience: GuideAudience, studioName: string): Slide[] {
     },
     {
       title: "Validé, payé, livré",
-      text: "Le client valide et règle par carte. Le master se débloque tout seul et l’argent arrive sur votre compte Stripe.",
-      art: <Illus.pay />,
+      text: "Le client valide puis vous paie directement, avec les coordonnées de « Ma page client ». Argent reçu ? « Marquer comme payé » : le master se débloque et il est prévenu.",
+      art: <Illus.pay side="studio" />,
     },
     {
       title: "Ne ratez rien",
