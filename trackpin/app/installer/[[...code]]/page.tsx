@@ -3,7 +3,13 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowDown, CheckCircle2, Download, EllipsisVertical, Share } from "lucide-react";
+import {
+  ArrowDown,
+  CheckCircle2,
+  Download,
+  EllipsisVertical,
+  Share,
+} from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import { BrandLogo, BrandMark } from "@/components/BrandLogo";
 import IosInstallGuide from "@/components/IosInstallGuide";
@@ -30,18 +36,14 @@ export default function InstallerPage() {
   const demo = !isSupabaseConfigured;
 
   const [device, setDevice] = useState<Device | null>(null);
-  const [state, setState] = useState<"checking" | "ok" | "invalid">(hasCode ? "checking" : "ok");
+  const [state, setState] = useState<"checking" | "ok" | "invalid">(
+    hasCode ? "checking" : "ok",
+  );
   const [canPrompt, setCanPrompt] = useState(false);
   const [steps, setSteps] = useState(false);
   const [done, setDone] = useState(false);
   // iPhone : aucun site ne peut ouvrir « Sur l'écran d'accueil » (absent du menu Partager ouvert par une page).
-  // Le bouton montre donc les 2 gestes et pointe le bouton Partager de Safari, en bas de l'écran.
-  const [iosHelp, setIosHelp] = useState(false);
-  const showIosSteps = () => {
-    setIosHelp(true);
-    requestAnimationFrame(() => document.getElementById("ios-steps")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  };
-
+  // Les gestes s'affichent donc d'emblée, avec un rappel qui pointe le bouton Partager de Safari.
 
   useEffect(() => {
     // Déjà dans l'app installée : on continue directement.
@@ -49,7 +51,13 @@ export default function InstallerPage() {
       router.replace(next);
       return;
     }
-    setDevice(isIOS() ? "ios" : /android/i.test(navigator.userAgent) ? "android" : "desktop");
+    setDevice(
+      isIOS()
+        ? "ios"
+        : /android/i.test(navigator.userAgent)
+          ? "android"
+          : "desktop",
+    );
     const sync = () => setCanPrompt(Boolean(window.__waveInstall));
     sync();
     window.addEventListener("wave-install-ready", sync);
@@ -68,7 +76,7 @@ export default function InstallerPage() {
     if (!isSupabaseConfigured || !supabase) return done(true);
     supabase.rpc("check_beta_code", { p_code: code }).then(
       ({ data }) => done(data === true),
-      () => done(false)
+      () => done(false),
     );
     return () => {
       cancelled = true;
@@ -79,7 +87,9 @@ export default function InstallerPage() {
     const ev = window.__waveInstall;
     if (ev && !demo) {
       await ev.prompt();
-      const choice = await ev.userChoice.catch(() => ({ outcome: "dismissed" }));
+      const choice = await ev.userChoice.catch(() => ({
+        outcome: "dismissed",
+      }));
       window.__waveInstall = null;
       setCanPrompt(false);
       if (choice.outcome === "accepted") return setDone(true);
@@ -94,21 +104,37 @@ export default function InstallerPage() {
   return (
     <div className="min-h-screen flex flex-col">
       <header className="max-w-xl w-full mx-auto px-4 pt-6 flex items-center justify-between">
-        <Link href="/" className="inline-flex items-center min-h-[44px]" aria-label=".wave, accueil">
+        <Link
+          href="/"
+          className="inline-flex items-center min-h-[44px]"
+          aria-label=".wave, accueil"
+        >
           <BrandLogo markSize={40} />
         </Link>
         <ThemeToggle />
       </header>
 
-      <main id="contenu" className="flex-1 max-w-xl w-full mx-auto px-4 py-8" data-installer>
+      <main
+        id="contenu"
+        className="flex-1 max-w-xl w-full mx-auto px-4 py-8"
+        data-installer
+      >
         {state === "checking" || !device ? (
-          <p role="status" className="text-base text-muted">Préparation de l’installation…</p>
+          <p role="status" className="text-base text-muted">
+            Préparation de l’installation…
+          </p>
         ) : state === "invalid" ? (
           <section className="bg-surface border border-stone rounded-2xl p-6">
-            <h1 className="font-display uppercase text-4xl leading-[0.95] text-ink">Lien expiré</h1>
+            <h1 className="font-display uppercase text-4xl leading-[0.95] text-ink">
+              Lien expiré
+            </h1>
             <p className="mt-2 text-base text-muted">
-              Ce lien d’installation n’est plus valable. Demandez le nouveau lien à la personne qui vous l’a envoyé, ou écrivez à{" "}
-              <a className="font-semibold text-ink underline underline-offset-2" href={`mailto:${LEGAL.contactEmail}`}>
+              Ce lien d’installation n’est plus valable. Demandez le nouveau
+              lien à la personne qui vous l’a envoyé, ou écrivez à{" "}
+              <a
+                className="font-semibold text-ink underline underline-offset-2"
+                href={`mailto:${LEGAL.contactEmail}`}
+              >
                 {LEGAL.contactEmail}
               </a>
               .
@@ -117,18 +143,26 @@ export default function InstallerPage() {
         ) : (
           <>
             {hasCode && (
-              <p className="inline-flex items-center px-3 py-1 rounded-full bg-pop text-jet text-sm font-bold">Bêta privée · gratuite</p>
+              <p className="inline-flex items-center px-3 py-1 rounded-full bg-pop text-jet text-sm font-bold">
+                Bêta privée · gratuite
+              </p>
             )}
-            <h1 className="mt-4 font-display uppercase text-5xl sm:text-6xl leading-[0.92] text-ink tracking-tight">Installer .wave</h1>
+            <h1 className="mt-4 font-display uppercase text-5xl sm:text-6xl leading-[0.92] text-ink tracking-tight">
+              Installer .wave
+            </h1>
             <p className="mt-3 font-serif text-xl text-muted">
               {device === "ios"
                 ? "Depuis Safari, en deux gestes."
                 : device === "android"
-                ? "Une icône sur votre écran d’accueil, en un geste."
-                : "Une fenêtre à part sur votre ordinateur, en un clic."}
+                  ? "Une icône sur votre écran d’accueil, en un geste."
+                  : "Une fenêtre à part sur votre ordinateur, en un clic."}
             </p>
 
-            <div role="group" aria-label="Votre appareil" className="mt-6 grid grid-cols-3 gap-1 p-1 rounded-full bg-surface border border-stone">
+            <div
+              role="group"
+              aria-label="Votre appareil"
+              className="mt-6 grid grid-cols-3 gap-1 p-1 rounded-full bg-surface border border-stone"
+            >
               {(
                 [
                   ["ios", "iPhone"],
@@ -154,41 +188,38 @@ export default function InstallerPage() {
             <section aria-label="Installation" className="mt-5">
               {device === "ios" ? (
                 <>
-                  {!iosHelp && (
-                    <button
-                      type="button"
-                      onClick={showIosSteps}
-                      className="w-full inline-flex items-center justify-center gap-2 min-h-[60px] px-6 rounded-full bg-ink text-onInk text-lg font-bold hover:bg-ink/90"
-                    >
-                      <Download className="w-5 h-5" aria-hidden="true" /> Installer .wave
-                    </button>
-                  )}
-                  {iosHelp && (
-                    <div id="ios-steps" className="scroll-mt-4">
-                      <IosInstallGuide appName=".wave" after={after} />
-                    </div>
-                  )}
-                  {iosHelp && (
-                    <div className="fixed z-40 inset-x-0 bottom-3 flex justify-center px-4 pointer-events-none">
+                  <IosInstallGuide appName=".wave" after={after} />
+                  <div className="fixed z-40 inset-x-0 bottom-3 flex justify-center px-4 pointer-events-none">
                     <p
                       role="status"
                       className="w-full max-w-sm flex items-center gap-2 px-4 py-3 rounded-2xl bg-pop text-jet text-sm font-semibold shadow-lg motion-safe:animate-bounce"
                     >
                       <Share className="w-5 h-5 shrink-0" aria-hidden="true" />
                       <span className="flex-1">
-                        Touchez <b>Partager</b> dans la barre de Safari, juste en dessous (ou <b>•••</b> puis Partager).
+                        Touchez <b>Partager</b> dans la barre de Safari, juste
+                        en dessous (ou <b>•••</b> puis Partager).
                       </span>
-                      <ArrowDown className="w-5 h-5 shrink-0" aria-hidden="true" />
+                      <ArrowDown
+                        className="w-5 h-5 shrink-0"
+                        aria-hidden="true"
+                      />
                     </p>
-                    </div>
-                  )}
-                  {iosHelp && <div className="h-20" aria-hidden="true" />}
+                  </div>
+                  <div className="h-20" aria-hidden="true" />
                 </>
               ) : done ? (
-                <div role="status" className="flex gap-3 p-4 rounded-2xl bg-surface border border-stone">
-                  <CheckCircle2 className="w-6 h-6 shrink-0 text-emeraldDeep" aria-hidden="true" />
+                <div
+                  role="status"
+                  className="flex gap-3 p-4 rounded-2xl bg-surface border border-stone"
+                >
+                  <CheckCircle2
+                    className="w-6 h-6 shrink-0 text-emeraldDeep"
+                    aria-hidden="true"
+                  />
                   <div>
-                    <p className="text-base font-bold text-ink">.wave est installée</p>
+                    <p className="text-base font-bold text-ink">
+                      .wave est installée
+                    </p>
                     <p className="text-sm text-muted">{after}</p>
                   </div>
                 </div>
@@ -199,24 +230,80 @@ export default function InstallerPage() {
                     onClick={install}
                     className="w-full inline-flex items-center justify-center gap-2 min-h-[60px] px-6 rounded-full bg-ink text-onInk text-lg font-bold hover:bg-ink/90"
                   >
-                    <Download className="w-5 h-5" aria-hidden="true" /> Installer .wave
+                    <Download className="w-5 h-5" aria-hidden="true" />{" "}
+                    Installer .wave
                   </button>
                   {(steps || (!canPrompt && !demo)) && (
-                    <ol className="mt-4 space-y-3" aria-label="Si la fenêtre d’installation ne s’ouvre pas">
+                    <ol
+                      className="mt-4 space-y-3"
+                      aria-label="Si la fenêtre d’installation ne s’ouvre pas"
+                    >
                       {(device === "android"
                         ? [
-                            { icon: <EllipsisVertical className="w-5 h-5" aria-hidden="true" />, text: <>Touchez le menu <b>⋮</b> en haut à droite de Chrome.</> },
-                            { icon: <Download className="w-5 h-5" aria-hidden="true" />, text: <>Choisissez <b>Installer l’application</b> (ou « Ajouter à l’écran d’accueil »).</> },
-                            { icon: <BrandMark size={22} />, text: <>{after}</> },
+                            {
+                              icon: (
+                                <EllipsisVertical
+                                  className="w-5 h-5"
+                                  aria-hidden="true"
+                                />
+                              ),
+                              text: (
+                                <>
+                                  Touchez le menu <b>⋮</b> en haut à droite de
+                                  Chrome.
+                                </>
+                              ),
+                            },
+                            {
+                              icon: (
+                                <Download
+                                  className="w-5 h-5"
+                                  aria-hidden="true"
+                                />
+                              ),
+                              text: (
+                                <>
+                                  Choisissez <b>Installer l’application</b> (ou
+                                  « Ajouter à l’écran d’accueil »).
+                                </>
+                              ),
+                            },
+                            {
+                              icon: <BrandMark size={22} />,
+                              text: <>{after}</>,
+                            },
                           ]
                         : [
-                            { icon: <Download className="w-5 h-5" aria-hidden="true" />, text: <>Cliquez sur l’icône d’installation à droite de la barre d’adresse (Chrome ou Edge).</> },
-                            { icon: <BrandMark size={22} />, text: <>{after}</> },
+                            {
+                              icon: (
+                                <Download
+                                  className="w-5 h-5"
+                                  aria-hidden="true"
+                                />
+                              ),
+                              text: (
+                                <>
+                                  Cliquez sur l’icône d’installation à droite de
+                                  la barre d’adresse (Chrome ou Edge).
+                                </>
+                              ),
+                            },
+                            {
+                              icon: <BrandMark size={22} />,
+                              text: <>{after}</>,
+                            },
                           ]
                       ).map((s, i) => (
-                        <li key={i} className="flex items-center gap-3 p-3 rounded-2xl border border-stone bg-surface">
-                          <span className="grid place-items-center w-8 h-8 shrink-0 rounded-full bg-ink text-onInk text-sm font-bold">{i + 1}</span>
-                          <span className="flex-1 text-sm text-ink">{s.text}</span>
+                        <li
+                          key={i}
+                          className="flex items-center gap-3 p-3 rounded-2xl border border-stone bg-surface"
+                        >
+                          <span className="grid place-items-center w-8 h-8 shrink-0 rounded-full bg-ink text-onInk text-sm font-bold">
+                            {i + 1}
+                          </span>
+                          <span className="flex-1 text-sm text-ink">
+                            {s.text}
+                          </span>
                           <span className="shrink-0 text-ink">{s.icon}</span>
                         </li>
                       ))}
@@ -224,7 +311,12 @@ export default function InstallerPage() {
                   )}
                 </>
               )}
-              {demo && <p className="mt-3 text-xs text-muted">Aperçu : l’installation se fera depuis le vrai site .wave, une fois en ligne.</p>}
+              {demo && (
+                <p className="mt-3 text-xs text-muted">
+                  Aperçu : l’installation se fera depuis le vrai site .wave, une
+                  fois en ligne.
+                </p>
+              )}
             </section>
 
             <Link
