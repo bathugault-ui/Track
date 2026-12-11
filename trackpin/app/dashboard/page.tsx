@@ -173,6 +173,19 @@ const INITIAL_DEMO_PROJECT: TrackProject = {
       resolved: false,
       created_at: "2026-12-09T20:05:00Z",
     },
+    {
+      id: "c4",
+      project_id: "demo-project-1",
+      version_label: "V2 · Master Final",
+      author_name: "Lucas (Artiste)",
+      author_role: "client",
+      timestamp_sec: 5.6,
+      category: "vocal",
+      content: "Sur le refrain, la voix lead est un peu en retrait.",
+      resolved: false,
+      fix_ready: true,
+      created_at: "2026-12-09T20:07:00Z",
+    },
   ],
 };
 
@@ -1213,6 +1226,52 @@ export default function DashboardPage() {
     );
   };
 
+  /** Tableau des corrections : la note est corrigée dans la session, elle passera en « Corrigé » avec la prochaine version. */
+  const handleToggleFixReady = async (commentId: string, ready: boolean) => {
+    const projectId = activeProject.id;
+    const apply = (value: boolean) =>
+      setProjects((prev) =>
+        prev.map((p) => (p.id === projectId ? { ...p, comments: p.comments.map((c) => (c.id === commentId ? { ...c, fix_ready: value } : c)) } : p))
+      );
+    apply(ready);
+    if (isRealProject(activeProject)) {
+      const { error } = await supabase!.from("comments").update({ fix_ready: ready }).eq("id", commentId);
+      if (error) {
+        apply(!ready);
+        setStatusMessage("La note n'a pas pu être mise à jour.");
+        throw new Error("update failed");
+      }
+    }
+  };
+
+  /** Nouvelle version : les notes cochées passent en « Corrigé » dans cette version (avant de prévenir le client). */
+  const applyReadyFixes = async (project: TrackProject, label: string): Promise<number> => {
+    const ids = project.comments.filter((c) => !c.parent_id && !c.resolved && c.fix_ready).map((c) => c.id);
+    if (ids.length === 0) return 0;
+    if (isRealProject(project)) {
+      const { error } = await supabase!
+        .from("comments")
+        .update({ resolved: true, fixed_in_version: label, fix_ready: false })
+        .in("id", ids);
+      if (error) return 0;
+    } else {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === project.id
+            ? {
+                ...p,
+                comments: p.comments.map((c) =>
+                  ids.includes(c.id) ? { ...c, resolved: true, fixed_in_version: label, fix_ready: false } : c
+                ),
+              }
+            : p
+        )
+      );
+    }
+    return ids.length;
+  };
+  const fixesNote = (n: number) => (n > 0 ? ` ${n > 1 ? `${n} corrections indiquées` : "1 correction indiquée"} au client.` : "");
+
   // Validation : en vrai, seul le client peut valider (depuis son lien). L'aperçu du créateur ne fait que simuler.
   const handleApprove = async (name: string, versionLabel: string) => {
     if (isRealProject(activeProject)) {
@@ -1552,7 +1611,8 @@ export default function DashboardPage() {
         created_at: new Date().toISOString(),
       };
       setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, versions: [...p.versions, version] } : p)));
-      setStatusMessage(`Version « ${label} » ajoutée.`);
+      const fixed = await applyReadyFixes(project, label);
+      setStatusMessage(`Version « ${label} » ajoutée.${fixesNote(fixed)}`);
       void notifyClient(project, project.versions.length === 0 ? "invite" : "new_version", version.id);
       return;
     }
@@ -1582,8 +1642,9 @@ export default function DashboardPage() {
     }
 
     const previewError = watermark ? await requestPreview(version.id) : null;
+    const fixed = await applyReadyFixes(project, label);
     await loadUserProjects(userId);
-    setStatusMessage(`Version « ${label} » ajoutée.`);
+    setStatusMessage(`Version « ${label} » ajoutée.${fixesNote(fixed)}`);
     // Le client n'est prévenu que si son écoute est prête
     if (!previewError) void notifyClient(project, project.versions.length === 0 ? "invite" : "new_version", version.id);
     if (previewError) {
@@ -2291,6 +2352,7 @@ export default function DashboardPage() {
           onUploadMaster={handleUploadMaster}
           onUpdatePrice={handleUpdatePrice}
           onUpdateSections={handleUpdateSections}
+          onToggleFixReady={handleToggleFixReady}
           onUpdateRounds={handleUpdateRounds}
           onSendFeedback={handlePreviewSendFeedback}
           onApprove={handleApprove}

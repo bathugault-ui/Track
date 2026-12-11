@@ -17,6 +17,8 @@ export interface TrackComment {
   category: CommentCategory;
   content: string;
   resolved: boolean;
+  /** Studio uniquement : corrigée dans la session, passera en « Corrigé » à l'envoi de la prochaine version. */
+  fix_ready?: boolean;
   /** Réponse : identifiant de la note d'origine (un seul niveau de fil). */
   parent_id?: string | null;
   /** Version dans laquelle le créateur a corrigé la note, ex : « V3 · Voix remontée ». */

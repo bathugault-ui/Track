@@ -31,6 +31,7 @@ import {
   X,
   ListMusic,
   Zap,
+  ClipboardCheck,
 } from "lucide-react";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { roundBadge, roundInfo } from "@/lib/rounds";
@@ -67,6 +68,8 @@ interface StudioPlayerProps {
   onUpdateRounds?: (rounds: number | null) => Promise<void>;
   /** Studio : enregistre la structure du morceau (Intro, Couplet 1, Refrain 1…). */
   onUpdateSections?: (sections: TrackSection[]) => Promise<void>;
+  /** Studio : coche une note « corrigée dans ma session » ; elle passera en « Corrigé » à l'envoi de la prochaine version. */
+  onToggleFixReady?: (commentId: string, ready: boolean) => Promise<void>;
   /** Créateur : marque une note corrigée (dans une version précise) ou la rouvre. */
   onToggleResolve?: (commentId: string, resolved: boolean, fixedInVersion?: string | null) => Promise<void>;
   /** Client : valide la version finale (nom + version exacte). */
@@ -185,6 +188,7 @@ export default function StudioPlayer({
   onSendFeedback,
   onToggleResolve,
   onUpdateSections,
+  onToggleFixReady,
   onUnlockPayment,
   onMarkPaid,
   onDeclarePaid,
@@ -290,6 +294,10 @@ export default function StudioPlayer({
   const [toolsOpen, setToolsOpen] = useState(false);
   // Structure du morceau (repères Intro / Couplet / Refrain…)
   const [structureOpen, setStructureOpen] = useState(false);
+  // Tableau des corrections (studio) et « ce qui a changé » (client)
+  const [fixOpen, setFixOpen] = useState(true);
+  const [changesAll, setChangesAll] = useState(false);
+  const excerptText = (v: string) => (v.length > 60 ? `${v.slice(0, 59)}…` : v);
   const [sectionsLocal, setSectionsLocal] = useState<TrackSection[]>(() => normalizeSections(project.sections));
   useEffect(() => {
     setSectionsLocal(normalizeSections(project.sections));
@@ -1222,6 +1230,30 @@ export default function StudioPlayer({
     timeDisplayMode === "time" ? formatTimecode(sec) : formatBarsBeats(sec, project.bpm);
 
   const rootComments = project.comments.filter((c) => !c.parent_id);
+  // Tableau des corrections (studio) : notes ouvertes, regroupées par partie du morceau
+  const openRoots = rootComments
+    .filter((c) => !c.resolved)
+    .sort((a, b) => a.timestamp_sec - b.timestamp_sec);
+  const fixReadyCount = openRoots.filter((c) => c.fix_ready).length;
+  const fixGroups: { key: string; label: string; items: TrackComment[] }[] = [];
+  for (const c of openRoots) {
+    const sec = sectionAt(sections, c.timestamp_sec);
+    const key = sec ? `${sec.t}` : "none";
+    let g = fixGroups.find((x) => x.key === key);
+    if (!g) {
+      g = { key, label: sec ? sec.label : "Sans partie", items: [] };
+      fixGroups.push(g);
+    }
+    g.items.push(c);
+  }
+  // Ce qui a changé dans la dernière version (client) : notes corrigées dans cette version
+  const lastVersion = project.versions[project.versions.length - 1];
+  const latestFixes =
+    project.versions.length > 1 && lastVersion
+      ? rootComments
+          .filter((c) => c.resolved && c.fixed_in_version === lastVersion.label && c.version_label !== lastVersion.label && project.versions.some((v) => v.label === c.version_label))
+          .sort((a, b) => a.timestamp_sec - b.timestamp_sec)
+      : [];
   // Sous-titres : notes ouvertes de cette version qu'on entend en ce moment
   const subtitleNotes =
     subtitles && duration > 0
@@ -1309,6 +1341,12 @@ export default function StudioPlayer({
     }
   };
 
+  /** Passage écouté en avant / après : la zone de la note, sinon 2 s avant à 8 s après. */
+  const abRange = (item: TrackComment) =>
+    item.end_sec != null && item.end_sec > item.timestamp_sec
+      ? { a: Math.max(0, item.timestamp_sec - 0.5), b: item.end_sec + 0.5 }
+      : { a: Math.max(0, item.timestamp_sec - 2), b: item.timestamp_sec + 8 };
+
   /** Avant / après : écoute le passage de la note dans une version, puis bascule sans perdre l'instant. */
   const compareAt = async (item: TrackComment, versionLabel: string) => {
     const idx = project.versions.findIndex((v) => v.label === versionLabel);
@@ -1328,8 +1366,8 @@ export default function StudioPlayer({
       setAnnounce(`${side === "après" ? "Après" : "Avant"} : ${versionLabel}, même passage.`);
       return;
     }
-    const a = Math.max(0, item.timestamp_sec - 2);
-    abRef.current = { a, b: item.timestamp_sec + 8 };
+    const { a, b } = abRange(item);
+    abRef.current = { a, b };
     setAbId(item.id);
     setHasListened(true);
     if (idx === activeVersionIndex) {
@@ -1531,7 +1569,7 @@ export default function StudioPlayer({
       )}
 
       {/* Nouvelle version (client) : la plus récente, ajoutée il y a moins de 7 jours */}
-      {mode === "client" && newestVersion && (
+      {mode === "client" && newestVersion && !(latestFixes.length > 0 && newestVersion.id === lastVersion?.id) && (
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-2xl bg-surface border border-stone">
           <Sparkles className="w-5 h-5 shrink-0 text-brandText" aria-hidden="true" />
           <p className="flex-1 min-w-[12rem] text-sm text-ink">
@@ -1548,6 +1586,69 @@ export default function StudioPlayer({
             </button>
           )}
         </div>
+      )}
+
+      {/* Ce qui a changé dans la dernière version : chaque correction, avant / après */}
+      {mode === "client" && latestFixes.length > 0 && (
+        <section aria-labelledby="changes-title" className="px-4 py-4 rounded-2xl bg-surface border border-stone">
+          <h2 id="changes-title" className="flex items-center gap-2 text-base font-bold text-ink">
+            <CheckCircle2 className="w-5 h-5 text-emeraldDeep" aria-hidden="true" />
+            Ce qui a changé dans la {shortLabel(lastVersion!.label)}
+          </h2>
+          <p className="mt-0.5 text-sm text-muted">
+            {latestFixes.length === 1 ? "1 de vos notes a été corrigée." : `${latestFixes.length} de vos notes ont été corrigées.`} Écoutez avant / après au même endroit.
+          </p>
+          <ul className="mt-3 grid gap-3">
+            {latestFixes.slice(0, changesAll ? undefined : 4).map((item) => {
+              const sec = sectionAt(sections, item.timestamp_sec);
+              return (
+                <li key={item.id} className="grid gap-1.5">
+                  <p className="text-sm text-ink">
+                    <span className="font-mono text-xs font-semibold text-muted tabular-nums">
+                      {sec ? `${sec.label} · ` : ""}
+                      {formatTimecode(item.timestamp_sec).replace(/^00:/, "0:")}
+                    </span>
+                    <span className="block line-clamp-2">{item.content || "Note vocale"}</span>
+                  </p>
+                  <div role="group" aria-label={`Avant / après : ${item.content ? excerptText(item.content) : "note vocale"}`} className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        ["avant", item.version_label],
+                        ["après", item.fixed_in_version!],
+                      ] as const
+                    ).map(([side, label]) => {
+                      const on = abId === item.id && currentVersion?.label === label;
+                      return (
+                        <button
+                          key={side}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => compareAt(item, label)}
+                          className={`flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl text-sm font-semibold border transition ${
+                            on ? (side === "après" ? "bg-lime text-jet border-lime" : "bg-ink text-onInk border-ink") : "border-stone text-ink hover:border-stoneStrong"
+                          }`}
+                        >
+                          {on && isPlaying ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+                          {side === "avant" ? "Avant" : "Après"} <span className="font-normal opacity-80">· {shortLabel(label)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {latestFixes.length > 4 && (
+            <button
+              type="button"
+              aria-expanded={changesAll}
+              onClick={() => setChangesAll(!changesAll)}
+              className="mt-2 min-h-[44px] px-2 -ml-2 rounded-full text-sm font-semibold text-muted hover:text-ink"
+            >
+              {changesAll ? "Voir moins" : `Voir les ${latestFixes.length} corrections`}
+            </button>
+          )}
+        </section>
       )}
 
       {/* Lecteur */}
@@ -2085,6 +2186,85 @@ export default function StudioPlayer({
         <div role="tabpanel" id="panel-notes" aria-labelledby="tab-notes" hidden={tab !== "notes"}>
         {/* Notes */}
         <section aria-labelledby="notes-title" className="bg-surface border border-stone rounded-2xl p-4 sm:p-6">
+      {/* Tableau des corrections : la liste de travail du studio pour la prochaine version */}
+      {mode === "creator" && onToggleFixReady && openRoots.length > 0 && (
+        <div role="region" aria-labelledby="fix-title" className="pb-5 mb-5 border-b border-stone">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="fix-title" className="flex items-center gap-2 text-base font-bold text-ink">
+              <ClipboardCheck className="w-5 h-5 text-muted" aria-hidden="true" />À corriger pour la V{versionCount + 1}
+            </h2>
+            <button
+              type="button"
+              aria-expanded={fixOpen}
+              aria-controls="fix-list"
+              onClick={() => setFixOpen(!fixOpen)}
+              className="inline-flex items-center gap-1 min-h-[44px] px-2 rounded-full text-sm font-semibold text-muted hover:text-ink"
+            >
+              <span className="tabular-nums">
+                {fixReadyCount}/{openRoots.length}
+              </span>
+              <span className="sr-only"> corrections prêtes</span>
+              <ChevronDown className={`w-4 h-4 transition-transform ${fixOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="mt-1 h-1.5 rounded-full bg-alabaster overflow-hidden" aria-hidden="true">
+            <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${(fixReadyCount / openRoots.length) * 100}%` }} />
+          </div>
+          <div id="fix-list" hidden={!fixOpen}>
+            <p className="mt-2 text-sm text-muted">
+              Cochez au fur et à mesure dans votre session. À l’envoi de la V{versionCount + 1}, les notes cochées passent en « Corrigé » et le client reçoit la liste de ce qui a changé.
+            </p>
+            {fixGroups.map((g) => (
+              <div key={g.key} className="mt-3">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-muted">{g.label}</h3>
+                <ul className="mt-1 grid gap-1">
+                  {g.items.map((c) => (
+                    <li key={c.id} className="flex items-start gap-2">
+                      <input
+                        id={`fix-${c.id}`}
+                        type="checkbox"
+                        checked={Boolean(c.fix_ready)}
+                        onChange={(e) => {
+                          const ready = e.target.checked;
+                          void onToggleFixReady(c.id, ready).catch(() => setAnnounce("La note n’a pas pu être mise à jour."));
+                          setAnnounce(ready ? "Correction prête pour la prochaine version." : "Correction décochée.");
+                        }}
+                        className="mt-3 w-5 h-5 shrink-0 accent-emerald-600"
+                      />
+                      <label htmlFor={`fix-${c.id}`} className="min-w-0 flex-1 py-2 text-sm cursor-pointer">
+                        <span className={`line-clamp-2 ${c.fix_ready ? "text-muted line-through decoration-1" : "text-ink"}`}>
+                          {c.content || (c.voice_path ? "Note vocale" : "Note")}
+                        </span>
+                        <span className="block text-xs text-muted">
+                          {c.author_name} · {shortLabel(c.version_label)}
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => listenNote(c, c.version_label)}
+                        aria-label={`Écouter à ${formatTimecode(c.timestamp_sec)}`}
+                        className="shrink-0 min-h-[40px] px-2 rounded-lg bg-alabaster font-mono text-xs font-semibold tabular-nums text-ink"
+                      >
+                        {formatTimecode(c.timestamp_sec).replace(/^00:/, "0:")}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {fixReadyCount > 0 && onAddVersion && (
+              <button
+                type="button"
+                onClick={openVersionDialog}
+                className="mt-4 inline-flex items-center gap-2 min-h-[44px] px-4 rounded-full bg-ink text-onInk text-sm font-semibold"
+              >
+                <Upload className="w-4 h-4" aria-hidden="true" />
+                Envoyer la V{versionCount + 1} ({fixReadyCount} {fixReadyCount > 1 ? "corrections" : "correction"})
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {/* Tours de révision */}
       {mode === "client" && rounds && (
         <div role="region" aria-labelledby="round-title" className="pb-5 mb-5 border-b border-stone">
@@ -2451,7 +2631,7 @@ export default function StudioPlayer({
                         </div>
                         <p className="px-2 pt-1.5 pb-0.5 text-xs text-muted" aria-live="off">
                           {abActive
-                            ? `En boucle ${formatTimecode(Math.max(0, item.timestamp_sec - 2))} → ${formatTimecode(item.timestamp_sec + 8)} · basculez pour comparer`
+                            ? `En boucle ${formatTimecode(abRange(item).a)} → ${formatTimecode(abRange(item).b)} · basculez pour comparer`
                             : "Comparez le passage avant et après la correction."}
                         </p>
                       </div>
@@ -3089,6 +3269,15 @@ export default function StudioPlayer({
           description="Le client pourra la comparer aux précédentes, au même endroit du morceau."
         >
           <form onSubmit={submitVersion} className="space-y-5">
+            {fixReadyCount > 0 && (
+              <p className="flex items-start gap-2 px-3.5 py-3 rounded-xl bg-alabaster text-sm text-ink">
+                <ClipboardCheck className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <span>
+                  {fixReadyCount === 1 ? "1 correction cochée passera" : `${fixReadyCount} corrections cochées passeront`} en « Corrigé » dans
+                  cette version, et le client recevra la liste de ce qui a changé.
+                </span>
+              </p>
+            )}
             {rounds && (
               <p
                 className={`px-3.5 py-3 rounded-xl text-sm ${

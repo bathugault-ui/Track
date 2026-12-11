@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-corrections",
+    date: "2026-12-11",
+    title: "Tableau des corrections et « ce qui a changé »",
+    items: [
+      "Onglet Notes : « À corriger pour la V3 » regroupe les notes ouvertes par partie du morceau. Cochez-les au fur et à mesure dans votre session.",
+      "En envoyant la version suivante, les notes cochées passent en « Corrigé » toutes seules.",
+      "Le client reçoit la liste de ce qui a changé dans l’e-mail, et la retrouve en haut de sa page avec « Avant / Après » pour chaque correction.",
+    ],
+  },
+  {
     id: "2026-12-11-structure-reponses",
     date: "2026-12-11",
     title: "Structure du morceau et réponses rapides",

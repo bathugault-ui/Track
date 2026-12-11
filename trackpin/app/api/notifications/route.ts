@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { isAdminConfigured, supabaseAdmin } from "@/lib/supabaseAdmin";
 import { appUrl, notifyClient, PROJECT_FIELDS, type NotifyProject } from "@/lib/server/notifications";
-import type { NotificationKind } from "@/lib/emailTemplates";
+import { excerpt, type NotificationKind } from "@/lib/emailTemplates";
+import { formatTimecode } from "@/lib/audioUtils";
+import { normalizeSections, sectionAt } from "@/lib/sections";
 
 export const runtime = "nodejs";
 
@@ -84,7 +86,25 @@ export async function POST(req: Request) {
         .single();
       if (!v || v.project_id !== project.id) return notFound();
       if (!isRecent(v.created_at)) return NextResponse.json({ status: "stale" });
-      result = await notifyClient(admin, project, "new_version", v.id, { baseUrl, versionLabel: v.label });
+      // Ce qui a changé : les notes corrigées dans cette version, avec leur partie du morceau
+      const { data: fixed } = await admin
+        .from("comments")
+        .select("timestamp_sec, content, voice_path")
+        .eq("project_id", project.id)
+        .eq("fixed_in_version", v.label)
+        .eq("resolved", true)
+        .is("parent_id", null)
+        .order("timestamp_sec", { ascending: true })
+        .limit(11);
+      const { data: structure } = await admin.from("projects").select("sections").eq("id", project.id).single();
+      const sections = normalizeSections(structure?.sections);
+      const changes = (fixed || []).slice(0, 10).map((c) => {
+        const sec = sectionAt(sections, Number(c.timestamp_sec));
+        const at = formatTimecode(Number(c.timestamp_sec)).replace(/^00:/, "0:").replace(/\.\d$/, "");
+        return `${sec ? `${sec.label} · ` : ""}${at} — ${excerpt(c.content || (c.voice_path ? "Note vocale" : "Note"), 90)}`;
+      });
+      if ((fixed || []).length > 10) changes.push("… et d’autres corrections");
+      result = await notifyClient(admin, project, "new_version", v.id, { baseUrl, versionLabel: v.label, changes });
       break;
     }
     case "reply": {

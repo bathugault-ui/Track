@@ -42,7 +42,7 @@ export async function notifyClient(
   project: NotifyProject,
   kind: NotificationKind,
   refId: string,
-  details: { versionLabel?: string | null; replyExcerpt?: string | null; noteExcerpt?: string | null; baseUrl: string }
+  details: { versionLabel?: string | null; replyExcerpt?: string | null; noteExcerpt?: string | null; changes?: string[] | null; baseUrl: string }
 ): Promise<{ status: NotifyStatus; error?: string }> {
   const to = (project.client_email || "").trim();
   const validEmail = Boolean(to) && isEmailAddress(to);
@@ -104,6 +104,7 @@ export async function notifyClient(
     versionLabel: details.versionLabel,
     replyExcerpt: details.replyExcerpt,
     noteExcerpt: details.noteExcerpt,
+    changes: details.changes,
     priceLabel: project.price_cents > 0 ? formatPrice(project.price_cents, project.currency) : null,
   });
 
