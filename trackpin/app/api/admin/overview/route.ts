@@ -26,7 +26,7 @@ export async function GET(req: Request) {
   if (!me) return NextResponse.json({ error: "Connexion requise" }, { status: 401 });
   if (!isAdminUser(me)) return NextResponse.json({ error: "Accès réservé" }, { status: 403 });
 
-  const [usersRes, projectsRes, versionsRes, activityRes, commentsRes, messagesRes, profilesRes, feedbackRes, storageRes] = await Promise.all([
+  const [usersRes, projectsRes, versionsRes, activityRes, commentsRes, messagesRes, profilesRes, feedbackRes, storageRes, applicationsRes, settingsRes] = await Promise.all([
     admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
     admin.from("projects").select("id, user_id, created_at, is_paid, price_cents, approved_at"),
     admin.from("project_versions").select("project_id, created_at"),
@@ -36,6 +36,12 @@ export async function GET(req: Request) {
     admin.from("profiles").select("id, studio_name"),
     admin.from("beta_feedback").select("id, user_id, email, kind, message, page, context, screenshot_path, status, created_at").order("created_at", { ascending: false }).limit(300),
     admin.rpc("admin_storage_usage"),
+    admin
+      .from("beta_applications")
+      .select("id, created_at, name, email, role, handle, volume, current_tool, message, status, invited_at")
+      .order("created_at", { ascending: false })
+      .limit(500),
+    admin.from("beta_settings").select("invite_code").maybeSingle(),
   ]);
   if (usersRes.error) return NextResponse.json({ error: "Lecture des comptes impossible" }, { status: 500 });
 
@@ -159,7 +165,28 @@ export async function GET(req: Request) {
     };
   }
 
+  // Candidatures /testeur (absentes tant que la migration n'est pas appliquée)
+  const emails = new Set((usersRes.data?.users || []).map((u) => (u.email || "").toLowerCase()));
+  const code = (settingsRes.data?.invite_code as string | undefined) || "";
+  const invite_url = code ? `${new URL(req.url).origin}/installer/${code}` : null;
+
   const body: AdminOverview = {
+    applications: (applicationsRes.data || []).map((a) => ({
+      id: a.id as string,
+      created_at: a.created_at as string,
+      name: a.name as string,
+      email: a.email as string,
+      role: a.role as string,
+      handle: (a.handle as string) || "",
+      volume: (a.volume as string) || "",
+      current_tool: (a.current_tool as string) || "",
+      message: (a.message as string) || "",
+      status: a.status as "new" | "invited" | "archived",
+      invited_at: (a.invited_at as string) || null,
+      joined: emails.has(String(a.email).toLowerCase()),
+    })),
+    applications_ready: !applicationsRes.error,
+    invite_url,
     generated_at: new Date().toISOString(),
     storage,
     testers,

@@ -62,6 +62,22 @@ export const STORAGE_KINDS: Record<StorageKind, string> = {
 export const storageLevel = (used: number, limit: number): "ok" | "warn" | "full" =>
   limit > 0 && used / limit >= 0.9 ? "full" : limit > 0 && used / limit >= 0.7 ? "warn" : "ok";
 
+export interface AdminApplication {
+  id: string;
+  created_at: string;
+  name: string;
+  email: string;
+  role: string;
+  handle: string;
+  volume: string;
+  current_tool: string;
+  message: string;
+  status: "new" | "invited" | "archived";
+  invited_at: string | null;
+  /** Déjà inscrit avec cet e-mail. */
+  joined: boolean;
+}
+
 export interface AdminOverview {
   generated_at: string;
   /** Null tant que la migration de la jauge n'est pas appliquée. */
@@ -70,6 +86,11 @@ export interface AdminOverview {
   feedback: AdminFeedback[];
   /** La table des avis existe (migration appliquée). */
   feedback_ready: boolean;
+  /** Candidatures reçues via /testeur (absent tant que la migration n'est pas appliquée). */
+  applications?: AdminApplication[];
+  applications_ready?: boolean;
+  /** Lien d'installation à envoyer aux candidats retenus (/installer/<code>). */
+  invite_url?: string | null;
 }
 
 export const STAGES: { id: TesterStage; label: string; short: string }[] = [

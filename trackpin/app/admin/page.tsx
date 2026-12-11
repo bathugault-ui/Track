@@ -2,13 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, ExternalLink, Mail, RefreshCw, RotateCcw } from "lucide-react";
+import { Archive, ArrowLeft, Check, Copy, ExternalLink, Mail, RefreshCw, RotateCcw } from "lucide-react";
 import { BrandMark } from "@/components/BrandLogo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { ROUTES, loginUrl } from "@/lib/routes";
 import { FEEDBACK_KINDS } from "@/lib/feedback";
-import { NUDGES, STAGES, STORAGE_KINDS, storageLevel, type AdminFeedback, type AdminOverview, type AdminStorage, type AdminTester } from "@/lib/adminTypes";
+import { NUDGES, STAGES, STORAGE_KINDS, storageLevel, type AdminApplication, type AdminFeedback, type AdminOverview, type AdminStorage, type AdminTester } from "@/lib/adminTypes";
+import { inviteMessage, roleLabel, volumeLabel } from "@/lib/betaApply";
 
 const H = 3600_000;
 
@@ -73,6 +74,14 @@ function demoOverview(): AdminOverview {
       t({ id: "5", email: "maxime.ing@exemple.fr", stage: "inscrit", last_activity: at(70), created_at: at(70), last_sign_in_at: at(70), nudge: "sans-projet" }),
       t({ id: "6", email: "sarah.voc@exemple.fr", stage: "retours", projects: 1, versions: 2, client_opens: 3, client_notes: 2, last_activity: at(200), created_at: at(260), nudge: "inactif" }),
       t({ id: "0", email: "vous@exemple.fr", studio_name: "Votre studio", is_admin: true, stage: "valide", projects: 9, versions: 14, client_opens: 30, client_notes: 12, approved: 3, paid: 2, beta: false, last_activity: at(0.2), created_at: at(900) }),
+    ],
+    invite_url: "https://trackpin-seven.vercel.app/installer/exemple",
+    applications_ready: true,
+    applications: [
+      { id: "a1", created_at: at(1), name: "Yanis Prod", email: "yanis.prod@exemple.fr", role: "beatmaker", handle: "@yanisprod", volume: "4-10", current_tool: "Vocaux WhatsApp", message: "Mes clients m’envoient des vocaux de 5 min, je perds tout.", status: "new", invited_at: null, joined: false },
+      { id: "a2", created_at: at(6), name: "Sarah Mix", email: "sarah.mix@exemple.fr", role: "inge", handle: "https://instagram.com/sarahmix", volume: "10+", current_tool: "Messages (Insta, SMS…)", message: "", status: "new", invited_at: null, joined: false },
+      { id: "a3", created_at: at(30), name: "DJ Malik", email: "malik@exemple.fr", role: "les-deux", handle: "", volume: "1-3", current_tool: "E-mail", message: "", status: "invited", invited_at: at(26), joined: true },
+      { id: "a4", created_at: at(80), name: "Tom", email: "tom@exemple.fr", role: "artiste", handle: "", volume: "", current_tool: "", message: "Je suis rappeur, pas ingé.", status: "archived", invited_at: null, joined: false },
     ],
     feedback: [
       {
@@ -182,12 +191,14 @@ function StorageGauge({ storage, testers }: { storage: AdminStorage; testers: Ad
 
 /* ---------- Page ---------- */
 
+type Tab = "candidatures" | "testeurs" | "avis";
+
 type Load = { state: "loading" } | { state: "login" } | { state: "denied" } | { state: "error"; message: string } | { state: "ready"; data: AdminOverview };
 
 export default function AdminPage() {
   const demo = !isSupabaseConfigured;
   const [load, setLoad] = useState<Load>({ state: "loading" });
-  const [tab, setTab] = useState<"testeurs" | "avis">("testeurs");
+  const [tab, setTab] = useState<Tab>("testeurs");
   const [filter, setFilter] = useState<"tous" | "relancer" | "actifs">("tous");
   const [fbFilter, setFbFilter] = useState<"new" | "all">("new");
   const [refreshing, setRefreshing] = useState(false);
@@ -233,6 +244,21 @@ export default function AdminPage() {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
       body: JSON.stringify({ id: f.id, status }),
+    }).catch(() => null);
+    if (!res?.ok) setLoad({ state: "ready", data: prev });
+  };
+
+  const setAppStatus = async (a: AdminApplication, status: AdminApplication["status"]) => {
+    if (load.state !== "ready") return;
+    const prev = load.data;
+    const invited_at = status === "invited" ? new Date().toISOString() : null;
+    setLoad({ state: "ready", data: { ...prev, applications: (prev.applications || []).map((x) => (x.id === a.id ? { ...x, status, invited_at } : x)) } });
+    if (demo) return;
+    const tk = await token();
+    const res = await fetch("/api/admin/applications", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
+      body: JSON.stringify({ id: a.id, status }),
     }).catch(() => null);
     if (!res?.ok) setLoad({ state: "ready", data: prev });
   };
@@ -295,6 +321,7 @@ export default function AdminPage() {
             fbFilter={fbFilter}
             setFbFilter={setFbFilter}
             onStatus={setStatus}
+            onAppStatus={setAppStatus}
           />
         )}
       </main>
@@ -311,16 +338,20 @@ function Overview({
   fbFilter,
   setFbFilter,
   onStatus,
+  onAppStatus,
 }: {
   data: AdminOverview;
-  tab: "testeurs" | "avis";
-  setTab: (t: "testeurs" | "avis") => void;
+  tab: Tab;
+  setTab: (t: Tab) => void;
   filter: "tous" | "relancer" | "actifs";
   setFilter: (f: "tous" | "relancer" | "actifs") => void;
   fbFilter: "new" | "all";
   setFbFilter: (f: "new" | "all") => void;
   onStatus: (f: AdminFeedback, s: "new" | "done") => void;
+  onAppStatus: (a: AdminApplication, s: AdminApplication["status"]) => void;
 }) {
+  const apps = data.applications || [];
+  const newApps = apps.filter((a) => a.status === "new").length;
   const testers = data.testers.filter((t) => !t.is_admin);
   const me = data.testers.filter((t) => t.is_admin);
   const order = STAGES.map((s) => s.id);
@@ -370,8 +401,9 @@ function Overview({
       <div role="tablist" aria-label="Sections" className="mt-8 flex gap-1 rounded-full border border-stone bg-surface p-1 w-full sm:w-auto sm:inline-flex">
         {(
           [
+            ["candidatures", `Candidatures${newApps ? ` (${newApps})` : ""}`],
             ["testeurs", `Testeurs (${testers.length})`],
-            ["avis", `Avis${newFb ? ` · ${newFb} nouveau${newFb > 1 ? "x" : ""}` : ""}`],
+            ["avis", `Avis${newFb ? ` (${newFb})` : ""}`],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -382,14 +414,16 @@ function Overview({
             aria-selected={tab === id}
             aria-controls={`panel-${id}`}
             onClick={() => setTab(id)}
-            className={`flex-1 sm:flex-none min-h-[44px] px-4 rounded-full text-sm font-semibold transition ${tab === id ? "bg-ink text-onInk" : "text-muted hover:text-ink"}`}
+            className={`flex-1 sm:flex-none min-h-[44px] px-3 sm:px-4 rounded-full text-sm font-semibold whitespace-nowrap transition ${tab === id ? "bg-ink text-onInk" : "text-muted hover:text-ink"}`}
           >
             {label}
           </button>
         ))}
       </div>
 
-      {tab === "testeurs" ? (
+      {tab === "candidatures" ? (
+        <Applications apps={apps} ready={data.applications_ready !== false} inviteUrl={data.invite_url || null} onStatus={onAppStatus} />
+      ) : tab === "testeurs" ? (
         <section id="panel-testeurs" role="tabpanel" aria-labelledby="tab-testeurs" className="mt-4">
           <div role="group" aria-label="Filtrer les testeurs" className="flex flex-wrap gap-2">
             {(
@@ -453,6 +487,161 @@ function Overview({
         </section>
       )}
     </>
+  );
+}
+
+/* ---------- Candidatures (/testeur) ---------- */
+
+function Applications({
+  apps,
+  ready,
+  inviteUrl,
+  onStatus,
+}: {
+  apps: AdminApplication[];
+  ready: boolean;
+  inviteUrl: string | null;
+  onStatus: (a: AdminApplication, s: AdminApplication["status"]) => void;
+}) {
+  const [filter, setFilter] = useState<AdminApplication["status"]>("new");
+  const [copied, setCopied] = useState<string | null>(null);
+  const count = (s: AdminApplication["status"]) => apps.filter((a) => a.status === s).length;
+  const list = apps.filter((a) => a.status === filter);
+  const formUrl =
+    typeof window !== "undefined" && /^https?:$/.test(window.location.protocol) ? `${window.location.origin}/testeur` : "https://trackpin-seven.vercel.app/testeur";
+
+  const copy = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      setTimeout(() => setCopied((c) => (c === key ? null : c)), 2000);
+    } catch {
+      /* presse-papiers indisponible */
+    }
+  };
+
+  return (
+    <section id="panel-candidatures" role="tabpanel" aria-labelledby="tab-candidatures" className="mt-4">
+      {!ready && <p className="text-sm text-vermilionInk font-semibold">La table des candidatures n’existe pas encore dans la base.</p>}
+      <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl border border-stone bg-surface">
+        <p className="min-w-0 flex-1 text-sm">
+          <span className="font-semibold">Page à partager :</span> <span className="text-muted break-all">{formUrl}</span>
+        </p>
+        <button
+          type="button"
+          onClick={() => copy("form", formUrl)}
+          className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full border border-stone text-sm font-semibold hover:border-stoneStrong"
+        >
+          {copied === "form" ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+          {copied === "form" ? "Copié" : "Copier"}
+        </button>
+      </div>
+
+      <div role="group" aria-label="Filtrer les candidatures" className="mt-4 flex flex-wrap gap-2">
+        {(
+          [
+            ["new", `À traiter (${count("new")})`],
+            ["invited", `Invitées (${count("invited")})`],
+            ["archived", `Archivées (${count("archived")})`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={filter === id}
+            onClick={() => setFilter(id)}
+            className={`min-h-[40px] px-3.5 rounded-full border text-sm font-semibold ${filter === id ? "border-ink bg-ink text-onInk" : "border-stone text-ink hover:border-stoneStrong"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {list.length === 0 ? (
+        <p className="mt-4 text-muted">{filter === "new" ? "Aucune nouvelle candidature. Partagez la page /testeur !" : "Rien ici pour l’instant."}</p>
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {list.map((a) => {
+            const msg = inviteUrl ? inviteMessage(a.name, inviteUrl) : null;
+            const mailto = msg ? `mailto:${a.email}?subject=${encodeURIComponent(msg.subject)}&body=${encodeURIComponent(msg.body)}` : `mailto:${a.email}`;
+            const handleUrl = /^https?:\/\//i.test(a.handle)
+              ? a.handle
+              : /^@?[A-Za-z0-9._]{2,30}$/.test(a.handle)
+              ? `https://instagram.com/${a.handle.replace(/^@/, "")}`
+              : null;
+            const details = [roleLabel(a.role), a.volume && `${volumeLabel(a.volume)} projets/mois`, a.current_tool && `retours : ${a.current_tool}`].filter(Boolean).join(" · ");
+            return (
+              <li key={a.id} className="rounded-2xl border border-stone bg-surface p-4" data-application>
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <p className="font-semibold text-base">{a.name}</p>
+                  <p className="text-xs text-muted">{since(a.created_at)}</p>
+                  {a.joined && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">Inscrit</span>}
+                </div>
+                <p className="mt-0.5 text-sm text-muted">{details}</p>
+                <p className="mt-1 text-sm break-all">
+                  {a.email}
+                  {a.handle && (
+                    <>
+                      {" · "}
+                      {handleUrl ? (
+                        <a href={handleUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+                          {a.handle}
+                        </a>
+                      ) : (
+                        a.handle
+                      )}
+                    </>
+                  )}
+                </p>
+                {a.message && <p className="mt-2 text-sm text-ink border-l-2 border-stoneStrong pl-3">{a.message}</p>}
+                {a.status === "invited" && a.invited_at && <p className="mt-2 text-xs text-muted">Invité {since(a.invited_at)}</p>}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {a.status !== "invited" && (
+                    <a
+                      href={mailto}
+                      onClick={() => onStatus(a, "invited")}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90"
+                    >
+                      <Mail className="w-4 h-4" aria-hidden="true" /> Inviter par e-mail
+                    </a>
+                  )}
+                  {msg && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void copy(a.id, msg.body);
+                        if (a.status === "new") onStatus(a, "invited");
+                      }}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full border border-stone text-sm font-semibold hover:border-stoneStrong"
+                    >
+                      {copied === a.id ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
+                      {copied === a.id ? "Message copié" : "Copier le message (DM)"}
+                    </button>
+                  )}
+                  {a.status === "new" ? (
+                    <button
+                      type="button"
+                      onClick={() => onStatus(a, "archived")}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full border border-stone text-sm font-semibold text-muted hover:text-ink"
+                    >
+                      <Archive className="w-4 h-4" aria-hidden="true" /> Archiver
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onStatus(a, "new")}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full border border-stone text-sm font-semibold text-muted hover:text-ink"
+                    >
+                      <RotateCcw className="w-4 h-4" aria-hidden="true" /> Remettre à traiter
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 
