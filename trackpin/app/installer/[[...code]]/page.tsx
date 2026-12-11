@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { CheckCircle2, Download, EllipsisVertical } from "lucide-react";
+import { CheckCircle2, Download, EllipsisVertical, Share, SquarePlus } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import { BrandLogo, BrandMark } from "@/components/BrandLogo";
 import IosInstallGuide from "@/components/IosInstallGuide";
@@ -34,6 +34,23 @@ export default function InstallerPage() {
   const [canPrompt, setCanPrompt] = useState(false);
   const [steps, setSteps] = useState(false);
   const [done, setDone] = useState(false);
+  // iPhone : le bouton ouvre le menu Partager d'iOS, où se trouve « Sur l'écran d'accueil ».
+  const [shared, setShared] = useState(false);
+  const [iosHelp, setIosHelp] = useState(false);
+
+  const openShareSheet = async () => {
+    const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+    if (!nav.share || demo) {
+      setIosHelp(true);
+      return;
+    }
+    setShared(true);
+    try {
+      await nav.share({ title: ".wave", url: window.location.href });
+    } catch {
+      /* fermé sans choisir : le rappel reste affiché */
+    }
+  };
 
   useEffect(() => {
     // Déjà dans l'app installée : on continue directement.
@@ -114,15 +131,70 @@ export default function InstallerPage() {
             <h1 className="mt-4 font-display uppercase text-5xl sm:text-6xl leading-[0.92] text-ink tracking-tight">Installer .wave</h1>
             <p className="mt-3 font-serif text-xl text-muted">
               {device === "ios"
-                ? "Sur iPhone, ça se fait depuis Safari en deux gestes."
+                ? "Un bouton, puis « Sur l’écran d’accueil »."
                 : device === "android"
                 ? "Une icône sur votre écran d’accueil, en un geste."
                 : "Une fenêtre à part sur votre ordinateur, en un clic."}
             </p>
 
-            <section aria-label="Installation" className="mt-6">
+            <div role="group" aria-label="Votre appareil" className="mt-6 grid grid-cols-3 gap-1 p-1 rounded-full bg-surface border border-stone">
+              {(
+                [
+                  ["ios", "iPhone"],
+                  ["android", "Android"],
+                  ["desktop", "Ordinateur"],
+                ] as const
+              ).map(([d, label]) => (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={device === d}
+                  onClick={() => {
+                    setDevice(d);
+                    setSteps(false);
+                  }}
+                  className={`min-h-[44px] rounded-full text-sm font-semibold ${device === d ? "bg-ink text-onInk" : "text-muted hover:text-ink"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <section aria-label="Installation" className="mt-5">
               {device === "ios" ? (
-                <IosInstallGuide appName=".wave" after={after} />
+                <>
+                  <button
+                    type="button"
+                    onClick={openShareSheet}
+                    className="w-full inline-flex items-center justify-center gap-2 min-h-[60px] px-6 rounded-full bg-ink text-onInk text-lg font-bold hover:bg-ink/90"
+                  >
+                    <Download className="w-5 h-5" aria-hidden="true" /> Installer .wave
+                  </button>
+                  {shared && (
+                    <p role="status" className="mt-4 flex items-center gap-3 p-4 rounded-2xl bg-pop text-jet text-base">
+                      <SquarePlus className="w-6 h-6 shrink-0" aria-hidden="true" />
+                      <span>
+                        Dans le menu, faites défiler et touchez <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.
+                      </span>
+                    </p>
+                  )}
+                  {demo && shared === false && iosHelp && (
+                    <p role="status" className="mt-4 flex items-center gap-3 p-4 rounded-2xl bg-pop text-jet text-base">
+                      <Share className="w-6 h-6 shrink-0" aria-hidden="true" />
+                      <span>
+                        Sur le vrai site, ce bouton ouvre le menu Partager de l’iPhone : il ne reste qu’à toucher <b>Sur l’écran d’accueil</b>.
+                      </span>
+                    </p>
+                  )}
+                  <details className="mt-5 group" open={iosHelp && !demo}>
+                    <summary className="min-h-[44px] flex items-center cursor-pointer text-sm font-semibold text-muted hover:text-ink">
+                      Le menu ne s’ouvre pas ? Les 2 gestes en images
+                    </summary>
+                    <div className="mt-3">
+                      <IosInstallGuide appName=".wave" after={after} />
+                    </div>
+                  </details>
+                </>
               ) : done ? (
                 <div role="status" className="flex gap-3 p-4 rounded-2xl bg-surface border border-stone">
                   <CheckCircle2 className="w-6 h-6 shrink-0 text-emeraldDeep" aria-hidden="true" />
