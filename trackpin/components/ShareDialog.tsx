@@ -12,7 +12,7 @@ export function shareMessage(title: string, url: string, opts: { ready?: boolean
   const { ready = true, spaceUrl } = opts;
   const main = ready
     ? `Salut ! Voici « ${title} » à écouter : ${url}\nTu peux laisser tes retours directement sur le morceau, à la seconde près, et valider quand c’est bon.`
-    : `Salut ! J’ai ouvert « ${title} » : ${url}\nLe mix arrivera sur ce lien. En attendant, tu peux y ajouter un son de référence ou m’écrire.`;
+    : `Salut ! J’ai ouvert « ${title} » : ${url}\nLe mix arrivera sur ce lien. En attendant, tu peux m’y écrire.`;
   return spaceUrl ? `${main}\nEt garde ce lien, tous nos projets seront là : ${spaceUrl}` : main;
 }
 

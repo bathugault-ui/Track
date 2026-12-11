@@ -430,8 +430,17 @@ export default function DashboardPage() {
   // Formulaire création projet
   const [showNewModal, setShowNewModal] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [newBpm, setNewBpm] = useState(120);
-  const [newPriceEur, setNewPriceEur] = useState(150);
+  // Saisie libre (texte) : on peut effacer le champ et retaper sans que « 0 » revienne
+  const [newBpmText, setNewBpmText] = useState("120");
+  const [newPriceText, setNewPriceText] = useState("150");
+  const newBpm = (() => {
+    const v = Math.round(Number(newBpmText.replace(",", ".")));
+    return Number.isFinite(v) && v >= 40 && v <= 260 ? v : 120;
+  })();
+  const newPriceEur = (() => {
+    const v = Number(newPriceText.replace(/\s/g, "").replace(",", "."));
+    return Number.isFinite(v) && v > 0 ? Math.min(10000, v) : 0;
+  })();
   const [newClientEmail, setNewClientEmail] = useState("");
   // « Pour qui ? » : "" aucun, "new" nouvel artiste, sinon id d'un artiste existant
   const [newArtistId, setNewArtistId] = useState("");
@@ -452,7 +461,7 @@ export default function DashboardPage() {
     if (!file) return;
     const base = file.name.replace(/\.[a-z0-9]{2,5}$/i, "");
     const bpm = base.match(/(\d{2,3})\s*bpm/i);
-    if (bpm && +bpm[1] >= 40 && +bpm[1] <= 260) setNewBpm(+bpm[1]);
+    if (bpm && +bpm[1] >= 40 && +bpm[1] <= 260) setNewBpmText(String(+bpm[1]));
     if (!newTitle.trim()) {
       const clean = base.replace(/(\d{2,3})\s*bpm/i, "").replace(/[_]+/g, " ").replace(/\s+-\s+|\s{2,}/g, " — ").replace(/\s+/g, " ").trim();
       setNewTitle(clean.slice(0, 120));
@@ -981,7 +990,7 @@ export default function DashboardPage() {
     setNewArtistId(id);
     const last = projects.find((p) => p.client_id === id && id);
     if (last) {
-      setNewPriceEur(Math.round(last.price_cents / 100));
+      setNewPriceText(String(Math.round(last.price_cents / 100)));
       setNewRounds(last.revision_rounds ?? null);
       setNewBeep(last.watermark_enabled);
     }
@@ -2350,7 +2359,7 @@ export default function DashboardPage() {
               studioName={studio.name}
               title={activeProject.title}
             />
-            <ReferencePanel mode={previewRole} store={projectFiles} />
+            {/* Références masquées pour l'instant */}
             {previewRole === "creator" && (
               <>
                 <ClientActivityPanel project={activeProject} />
@@ -2407,13 +2416,6 @@ export default function DashboardPage() {
           onSendFeedback={handlePreviewSendFeedback}
           onApprove={handleApprove}
           onReopenApproval={handleReopenApproval}
-          belowPlayer={
-            <ReferencePanel
-              mode={previewRole}
-              store={projectFiles}
-              mixLoudness={activeProject.versions[activeProject.versions.length - 1]?.lufs_integrated}
-            />
-          }
           deliveryExtra={
             <StemsPanel
               mode={previewRole}
@@ -2616,12 +2618,13 @@ export default function DashboardPage() {
             </label>
             <input
               id="new-price"
-              type="number"
+              type="text"
               inputMode="decimal"
-              min={0}
-              step={5}
-              value={newPriceEur}
-              onChange={(e) => setNewPriceEur(Number(e.target.value))}
+              autoComplete="off"
+              placeholder="0"
+              value={newPriceText}
+              onChange={(e) => setNewPriceText(e.target.value.replace(/[^\d.,\s]/g, "").slice(0, 9))}
+              onFocus={(e) => e.currentTarget.select()}
               aria-describedby="new-price-hint"
               className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong font-mono"
             />
@@ -2658,12 +2661,14 @@ export default function DashboardPage() {
               </label>
               <input
                 id="new-bpm"
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min={40}
-                max={260}
-                value={newBpm}
-                onChange={(e) => setNewBpm(Number(e.target.value))}
+                autoComplete="off"
+                placeholder="120"
+                value={newBpmText}
+                onChange={(e) => setNewBpmText(e.target.value.replace(/[^\d]/g, "").slice(0, 3))}
+                onFocus={(e) => e.currentTarget.select()}
+                onBlur={() => setNewBpmText(String(newBpm))}
                 className="w-full min-h-[48px] px-3.5 rounded-xl bg-surface border border-stoneStrong font-mono"
               />
             </div>

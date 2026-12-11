@@ -717,7 +717,6 @@ export default function ShareClientPage() {
         {project.versions.length === 0 ? (
           <div className="space-y-4">
             <FirstMixCard mode="client" studioName={studio.name} title={project.title} />
-            <ReferencePanel mode="client" store={files} />
           </div>
         ) : (
         <StudioPlayer
@@ -737,7 +736,6 @@ export default function ShareClientPage() {
           onListenHeat={handleListenHeat}
           onLiveActivity={room.setActivity}
           onNoteTyping={(on, at) => room.setTyping(on, "note", at)}
-          belowPlayer={<ReferencePanel mode="client" store={files} mixLoudness={project.versions[project.versions.length - 1]?.lufs_integrated} />}
           deliveryExtra={<StemsPanel mode="client" store={files} locked={project.price_cents > 0 && !project.is_paid} shareToken={token} />}
         />
         )}

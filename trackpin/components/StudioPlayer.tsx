@@ -477,8 +477,9 @@ export default function StudioPlayer({
   const submitPrice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onUpdatePrice) return;
-    const eur = Number(priceDraft.trim().replace(/\s/g, "").replace(",", "."));
-    if (!Number.isFinite(eur) || eur < 0 || eur > 10000) {
+    const raw = priceDraft.trim().replace(/\s/g, "").replace(",", ".");
+    const eur = Number(raw);
+    if (!raw || !Number.isFinite(eur) || eur < 0 || eur > 10000) {
       setPriceError("Indiquez un prix entre 0 et 10 000 €.");
       return;
     }
@@ -3198,7 +3199,8 @@ export default function StudioPlayer({
                   inputMode="decimal"
                   autoComplete="off"
                   value={priceDraft}
-                  onChange={(e) => setPriceDraft(e.target.value)}
+                  onChange={(e) => setPriceDraft(e.target.value.replace(/[^\d.,\s]/g, "").slice(0, 9))}
+                  onFocus={(e) => e.currentTarget.select()}
                   aria-describedby={`${priceInputId}-hint`}
                   aria-invalid={Boolean(priceError)}
                   className="mt-1.5 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-stoneStrong text-base text-ink font-mono"

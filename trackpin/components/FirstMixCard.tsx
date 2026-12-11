@@ -43,7 +43,7 @@ export default function FirstMixCard({ mode, onAddVersion, onShare, artistName, 
           {studioName || "Le studio"} travaille sur votre titre. Revenez sur ce lien : le mix apparaîtra ici dès qu’il est prêt.
         </p>
         <p className="mt-2 text-sm text-muted max-w-md mx-auto">
-          En attendant, ajoutez un morceau de référence ci-dessous ou écrivez au studio.
+          En attendant, vous pouvez écrire au studio depuis cette page.
         </p>
       </section>
       </>
