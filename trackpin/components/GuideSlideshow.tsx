@@ -254,8 +254,8 @@ function slidesFor(audience: GuideAudience, studioName: string): Slide[] {
     return [
       { title: "Écoutez", text: "Lancez la lecture. S’il y a plusieurs versions, passez de l’une à l’autre pour comparer.", art: <Illus.versions /> },
       {
-        title: "Touchez l’onde pour noter",
-        text: "À l’endroit précis du morceau : écrivez votre remarque ou enregistrez un message vocal. Zoomez pour être pile au bon moment.",
+        title: "Glissez sur l’onde pour noter",
+        text: "Placez-vous à l’endroit précis du morceau, puis écrivez votre remarque ou enregistrez un message vocal. Pour être pile au bon moment, éloignez le doigt de l’onde en glissant : le déplacement devient 10 fois plus fin.",
         art: <Illus.note />,
       },
       { title: "Envoyez vos retours", text: `Un seul bouton : ${studioName} reçoit toutes vos notes d’un coup et vous répond ici.`, art: <Illus.send /> },

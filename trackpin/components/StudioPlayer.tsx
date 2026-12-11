@@ -629,7 +629,8 @@ export default function StudioPlayer({
     const steps: Record<string, number> = { ArrowLeft: -5, ArrowRight: 5, ArrowDown: -5, ArrowUp: 5, PageDown: -15, PageUp: 15 };
     if (e.key in steps) {
       e.preventDefault();
-      seekTo(currentTime + steps[e.key], true);
+      const fine = e.altKey ? 0.02 : e.shiftKey ? 0.2 : 1;
+      seekTo(currentTime + steps[e.key] * fine, true);
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
       seekTo(e.key === "Home" ? 0 : duration - 0.1, true);
@@ -891,10 +892,88 @@ export default function StudioPlayer({
     onNoteTypingRef.current?.(Boolean(content.trim()), draftTime ?? undefined);
   }, [content, draftTime]);
 
-  const handleWaveformClick = (e: React.MouseEvent<HTMLDivElement>) => {
+  /*
+   * Glisser sur l'onde (doigt ou souris) :
+   * - un appui place la tête de lecture à cet endroit ;
+   * - glisser déplace la position en suivant le doigt ;
+   * - éloigner le doigt de l'onde (vers le haut ou le bas) ralentit le déplacement :
+   *   ×1/4 puis ×1/10, pour se placer au dixième de seconde près.
+   */
+  const scrubRef = useRef<{
+    id: number;
+    startX: number;
+    startY: number;
+    lastX: number;
+    t: number;
+    origT: number;
+    moved: boolean;
+    wasPlaying: boolean;
+  } | null>(null);
+  // Une fois le glisser lancé, la page ne défile plus sous le doigt (même en descendant pour le mode précis)
+  const waveTouchRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = waveTouchRef.current;
+    if (!el) return;
+    const block = (e: TouchEvent) => {
+      if (scrubRef.current?.moved && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchmove", block, { passive: false });
+    return () => el.removeEventListener("touchmove", block);
+  }, []);
+  const [scrub, setScrub] = useState<{ t: number; fine: number } | null>(null);
+  const scrubFrame = useRef<number | null>(null);
+
+  const applyScrub = (t: number) => {
+    setCurrentTime(t);
+    if (scrubFrame.current !== null) return;
+    scrubFrame.current = requestAnimationFrame(() => {
+      scrubFrame.current = null;
+      if (audioRef.current && scrubRef.current) audioRef.current.currentTime = scrubRef.current.t;
+    });
+  };
+
+  const onWavePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (duration <= 0 || (e.pointerType === "mouse" && e.button !== 0)) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    seekTo(ratio * duration, true);
+    const t = Math.max(0, Math.min(duration, ((e.clientX - rect.left) / rect.width) * duration));
+    const el = audioRef.current;
+    const wasPlaying = Boolean(el && !el.paused);
+    if (wasPlaying) el!.pause();
+    scrubRef.current = { id: e.pointerId, startX: e.clientX, startY: e.clientY, lastX: e.clientX, t, origT: currentTime, moved: false, wasPlaying };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setScrub({ t, fine: 1 });
+    applyScrub(t);
+  };
+
+  const onWavePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = scrubRef.current;
+    if (!st || st.id !== e.pointerId) return;
+    const dx = e.clientX - st.lastX;
+    st.lastX = e.clientX;
+    if (!st.moved) {
+      const mx = Math.abs(e.clientX - st.startX);
+      const my = Math.abs(e.clientY - st.startY);
+      if (mx < 4 && my < 4) return;
+      // Geste surtout vertical au départ : c'est un défilement de la page, pas un glisser
+      if (e.pointerType === "touch" && my > mx) return;
+    }
+    st.moved = true;
+    const away = Math.abs(e.clientY - st.startY);
+    const fine = away > 110 ? 0.1 : away > 50 ? 0.25 : 1;
+    const width = e.currentTarget.getBoundingClientRect().width || 1;
+    st.t = Math.max(0, Math.min(duration, st.t + (dx / width) * duration * fine));
+    setScrub({ t: st.t, fine });
+    applyScrub(st.t);
+  };
+
+  const endScrub = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const st = scrubRef.current;
+    if (!st || st.id !== e.pointerId) return;
+    scrubRef.current = null;
+    setScrub(null);
+    // Défilement de la page commencé sur l'onde : on ne bouge pas la lecture
+    seekTo(cancelled && !st.moved ? st.origT : st.t, !cancelled);
+    if (st.wasPlaying) void audioRef.current?.play().catch(() => undefined);
   };
 
   const handleCreateComment = async (e: React.FormEvent) => {
@@ -1364,7 +1443,7 @@ export default function StudioPlayer({
             </p>
             <p className={`text-sm ${audioUnavailableMessage ? "text-vermilionInk font-medium" : "text-muted"}`}>
               {audioUnavailableMessage ||
-                "Touchez l’onde pour noter un moment."}
+                "Glissez sur l’onde ; éloignez le doigt pour plus de précision."}
             </p>
           </div>
         </div>
@@ -1380,6 +1459,26 @@ export default function StudioPlayer({
         )}
 
         {/* Forme d'onde : curseur accessible, zoomable (défilement horizontal) */}
+        <div className="relative">
+        {scrub && duration > 0 && (() => {
+          const el = waveScrollRef.current;
+          const full = el ? el.scrollWidth : 1;
+          const view = el ? el.clientWidth : 1;
+          const x = (scrub.t / duration) * full - (el ? el.scrollLeft : 0);
+          const pct = Math.min(92, Math.max(8, (x / view) * 100));
+          return (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-11 z-20 -translate-x-1/2 flex flex-col items-center"
+              style={{ left: `${pct}%` }}
+            >
+              <span className="px-2.5 py-1 rounded-lg bg-ink text-onInk font-mono text-sm font-semibold tabular-nums shadow-lg whitespace-nowrap">
+                {formatTimecode(scrub.t)}
+                {scrub.fine < 1 && <span className="ml-1.5 text-xs font-sans font-bold text-pop">précis ×{scrub.fine === 0.1 ? "10" : "4"}</span>}
+              </span>
+            </div>
+          );
+        })()}
         <div
           ref={waveScrollRef}
           role="slider"
@@ -1392,7 +1491,15 @@ export default function StudioPlayer({
           onKeyDown={handleWaveformKey}
           className="relative mt-4 h-28 sm:h-36 w-full bg-alabaster rounded-xl overflow-x-auto overflow-y-hidden overscroll-x-contain touch-manipulation [scrollbar-width:thin]"
         >
-          <div onClick={handleWaveformClick} className="relative h-full cursor-pointer" style={{ width: `${zoom * 100}%` }}>
+          <div
+            ref={waveTouchRef}
+            onPointerDown={onWavePointerDown}
+            onPointerMove={onWavePointerMove}
+            onPointerUp={(e) => endScrub(e)}
+            onPointerCancel={(e) => endScrub(e, true)}
+            className="relative h-full cursor-pointer select-none touch-pan-y"
+            style={{ width: `${zoom * 100}%` }}
+          >
             <canvas ref={canvasRef} className="w-full h-full block" aria-hidden="true" />
             {/* En direct : où en est l'autre partie dans le morceau */}
             {livePeer && livePeer.at !== undefined && duration > 0 && (!livePeer.version || livePeer.version === currentVersion?.label) && (
@@ -1425,6 +1532,7 @@ export default function StudioPlayer({
               );
             })}
           </div>
+        </div>
         </div>
 
         <div className="mt-2 flex items-center justify-between gap-2">

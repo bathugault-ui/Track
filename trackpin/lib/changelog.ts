@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-glisser-onde",
+    date: "2026-12-11",
+    title: "Forme d’onde : glisser au doigt",
+    items: [
+      "Glissez sur l’onde pour vous déplacer, sur téléphone comme à la souris : le temps exact s’affiche au-dessus du doigt.",
+      "Mode précis : en glissant, éloignez le doigt de l’onde (vers le haut ou le bas) et le déplacement devient 4 puis 10 fois plus fin.",
+      "Un geste vertical sur l’onde fait toujours défiler la page.",
+    ],
+  },
+  {
     id: "2026-12-11-epure",
     date: "2026-12-11",
     title: "Un tableau de bord plus épuré",
