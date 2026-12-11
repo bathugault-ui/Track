@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-barre-du-bas",
+    date: "2026-12-11",
+    title: "Une barre d’onglets en bas, à portée de pouce",
+    items: [
+      "Sur téléphone, Accueil, Projets, Artistes et Messages sont en bas de l’écran, chacun avec sa couleur ; le bouton + au centre crée un projet, une version ou un artiste.",
+      "Une fine onde court au-dessus de la barre pendant la lecture. Quand vous faites défiler, la barre se réduit pour laisser la place ; elle revient dès que vous remontez.",
+      "Quittez un projet pendant l’écoute : un mini-lecteur garde la musique et vous ramène au même instant.",
+    ],
+  },
+  {
     id: "2026-12-11-animations",
     date: "2026-12-11",
     title: "Une interface plus vivante",

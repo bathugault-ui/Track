@@ -17,6 +17,8 @@ interface BottomNavProps {
   showArtists?: boolean;
   /** Raccourcis du bouton + (sinon il crée directement un projet). */
   newActions?: NewAction[];
+  /** Lecteur du studio : l'onde au-dessus de la barre s'anime pendant la lecture. */
+  audio?: HTMLAudioElement | null;
 }
 
 export interface NewAction {
@@ -31,9 +33,13 @@ export interface NewAction {
  * Barre d'onglets en bas de l'écran (studio, téléphone uniquement) : à portée de pouce.
  * Se cache quand le clavier est ouvert, pour laisser la place au champ en cours de saisie.
  */
-export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unreadCount = 0, showArtists = true, newActions }: BottomNavProps) {
+export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unreadCount = 0, showArtists = true, newActions, audio }: BottomNavProps) {
   const keyboardOpen = useKeyboardOpen();
   const [menuOpen, setMenuOpen] = useState(false);
+  const playing = useAudioPlaying(audio);
+  const scrolledDown = useScrolledDown();
+  // Repli : en descendant dans la page, la barre se réduit au « + » et à l'onglet ouvert
+  const collapsed = scrolledDown && !menuOpen;
   const plusRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -60,11 +66,11 @@ export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unre
     prevUnread.current = unreadCount;
   }, [unreadCount]);
 
-  const items: { id: DashSection; label: string; Icon: typeof Home; badge?: number; urgent?: boolean }[] = [
-    { id: "todo", label: "Accueil", Icon: Home, badge: todoCount },
-    { id: "projects", label: "Projets", Icon: ListMusic },
-    ...(showArtists ? [{ id: "artists" as const, label: "Artistes", Icon: Users }] : []),
-    { id: "messages", label: "Messages", Icon: MessageCircle, badge: unreadCount, urgent: true },
+  const items: { id: DashSection; label: string; Icon: typeof Home; color: string; badge?: number; urgent?: boolean }[] = [
+    { id: "todo", label: "Accueil", Icon: Home, color: TAB_COLORS.todo, badge: todoCount },
+    { id: "projects", label: "Projets", Icon: ListMusic, color: TAB_COLORS.projects },
+    ...(showArtists ? [{ id: "artists" as const, label: "Artistes", Icon: Users, color: TAB_COLORS.artists }] : []),
+    { id: "messages", label: "Messages", Icon: MessageCircle, color: TAB_COLORS.messages, badge: unreadCount, urgent: true },
   ];
   // Le bouton « Nouveau » au centre : deux onglets de chaque côté (ou 2 + 1 sans Artistes)
   const half = Math.ceil(items.length / 2);
@@ -79,8 +85,13 @@ export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unre
     return i < half ? i : i + 1;
   })();
 
+  // Repli : on garde l'onglet ouvert (ou Messages s'il n'y en a pas)
+  const keptId: DashSection = active ?? "messages";
+  const activeColor = items.find((it) => it.id === active)?.color ?? TAB_COLORS.todo;
+
   const tab = (it: (typeof items)[number]) => {
     const on = active === it.id;
+    if (collapsed && it.id !== keptId) return null;
     return (
       <li key={it.id} className="relative z-10 min-w-0">
         <button
@@ -90,7 +101,7 @@ export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unre
           aria-label={it.badge ? `${it.label}, ${it.badge} ${it.urgent ? `non lu${it.badge > 1 ? "s" : ""}` : "à faire"}` : it.label}
           data-bottom-tab={it.id}
           className={`w-full h-full flex flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] leading-none tracking-wide transition-colors duration-300 ${
-            on ? "text-jet font-bold" : "text-white/70 font-semibold hover:text-white"
+            collapsed ? "text-white font-semibold" : on ? "text-jet font-bold" : "text-white/70 font-semibold hover:text-white"
           }`}
         >
           <span className="relative grid place-items-center h-6">
@@ -101,14 +112,14 @@ export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unre
                 data-badge={it.id}
                 aria-hidden="true"
                 className={`${it.urgent && bump ? "wv-bump " : ""}absolute -top-1.5 -right-3 min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center text-[10px] font-bold ring-2 ${
-                  on ? "ring-pop" : "ring-jet"
+                  on && !collapsed ? "ring-transparent" : "ring-jet"
                 } ${it.urgent ? "bg-vermilionDeep text-white" : "bg-white text-jet"}`}
               >
                 {it.badge > 9 ? "9+" : it.badge}
               </span>
             ) : null}
           </span>
-          <span className="truncate max-w-full">{it.label}</span>
+          <span className={collapsed ? "sr-only" : "truncate max-w-full"}>{it.label}</span>
         </button>
       </li>
     );
@@ -123,18 +134,40 @@ export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unre
       }`}
     >
       <ul
-        className="relative grid h-16 max-w-md mx-auto p-1.5 rounded-[28px] bg-jet/90 backdrop-blur-xl ring-1 ring-white/10 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45)]"
-        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+        data-collapsed={collapsed ? "" : undefined}
+        className={`relative grid h-16 mx-auto p-1.5 rounded-[28px] bg-jet/90 backdrop-blur-xl ring-1 ring-white/10 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45)] transition-[max-width] duration-[400ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
+          collapsed ? "max-w-[9.5rem]" : "max-w-md"
+        }`}
+        style={{ gridTemplateColumns: `repeat(${collapsed ? 2 : cols}, minmax(0, 1fr))` }}
       >
-        {/* Pastille de l'onglet actif : elle glisse d'un onglet à l'autre */}
-        {activeCol >= 0 && (
+        {/* Onde aux couleurs des onglets : elle court pendant la lecture, s'aplatit à l'arrêt */}
+        {!collapsed && (
+          <li aria-hidden="true" data-nav-wave={playing ? "on" : "off"} className="wv-navwave absolute left-5 right-5 -top-[9px] h-[18px] z-20 overflow-hidden pointer-events-none">
+            <svg viewBox="0 0 400 18" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="wv-nav-wave" x1="0" x2="1">
+                  <stop offset="0" stopColor={TAB_COLORS.todo} />
+                  <stop offset=".33" stopColor={TAB_COLORS.projects} />
+                  <stop offset=".66" stopColor={TAB_COLORS.artists} />
+                  <stop offset="1" stopColor={TAB_COLORS.messages} />
+                </linearGradient>
+              </defs>
+              <path d={WAVE_PATH} fill="none" stroke="url(#wv-nav-wave)" strokeWidth="2.2" strokeLinecap="round" />
+            </svg>
+          </li>
+        )}
+        {/* Pastille de l'onglet actif, à sa couleur : elle glisse d'un onglet à l'autre */}
+        {activeCol >= 0 && !collapsed && (
           <li
             aria-hidden="true"
             data-tab-indicator=""
             className="absolute inset-y-1.5 left-1.5 z-0 transition-transform duration-[420ms] ease-[cubic-bezier(0.34,1.4,0.64,1)]"
             style={{ width: `calc((100% - 0.75rem) / ${cols})`, transform: `translateX(${activeCol * 100}%)` }}
           >
-            <span className="block h-full mx-0.5 rounded-[22px] bg-pop" />
+            <span
+              className="block h-full mx-0.5 rounded-[22px] transition-[background-color,box-shadow] duration-300"
+              style={{ backgroundColor: activeColor, boxShadow: `0 0 18px 2px ${activeColor}88` }}
+            />
           </li>
         )}
         {left.map(tab)}
@@ -146,7 +179,7 @@ export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unre
             aria-label={newActions?.length ? "Créer" : "Nouveau projet"}
             aria-expanded={newActions?.length ? menuOpen : undefined}
             aria-controls={newActions?.length && menuOpen ? "new-menu" : undefined}
-            className={`grid place-items-center w-12 h-12 rounded-full shadow-md transition-[rotate,background-color] duration-300 ${
+            className={`grid place-items-center ${collapsed ? "w-11 h-11" : "w-12 h-12"} rounded-full shadow-md transition-[rotate,background-color] duration-300 ${
               menuOpen ? "bg-pop text-jet rotate-45" : "bg-white text-jet hover:bg-popSoft"
             }`}
           >
@@ -197,6 +230,43 @@ export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unre
       ) : null}
     </nav>
   );
+}
+
+/** Couleur de chaque onglet (pastille, onde). */
+const TAB_COLORS: Record<DashSection, string> = { todo: "#7DD3FC", projects: "#F2C94C", artists: "#C6F36B", messages: "#FF7A45" };
+
+const WAVE_PATH = Array.from({ length: 81 }, (_, i) => `${i === 0 ? "M" : "L"}${i * 5} ${(9 + Math.sin(i * 0.55) * 6 * (0.5 + 0.5 * Math.sin(i * 0.13))).toFixed(1)}`).join(" ");
+
+/** Vrai pendant la lecture du lecteur du studio. */
+function useAudioPlaying(audio?: HTMLAudioElement | null) {
+  const [playing, setPlaying] = useState(false);
+  useEffect(() => {
+    if (!audio) return setPlaying(false);
+    const update = () => setPlaying(!audio.paused && !audio.ended);
+    update();
+    const events = ["play", "playing", "pause", "ended", "emptied"];
+    events.forEach((e) => audio.addEventListener(e, update));
+    return () => events.forEach((e) => audio.removeEventListener(e, update));
+  }, [audio]);
+  return playing;
+}
+
+/** Vrai quand on descend dans la page ; redevient faux dès qu'on remonte ou qu'on revient en haut. */
+function useScrolledDown() {
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (y < 80) setDown(false);
+      else if (y > last + 6) setDown(true);
+      else if (y < last - 6) setDown(false);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  return down;
 }
 
 /** Vrai quand un champ texte a le focus (le clavier du téléphone est alors ouvert). */

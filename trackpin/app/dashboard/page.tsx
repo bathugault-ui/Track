@@ -2545,6 +2545,7 @@ export default function DashboardPage() {
         }}
         onNew={() => openNewProject()}
         todoCount={taskCount}
+        audio={player?.audio}
         unreadCount={projects.reduce((n, p) => n + unreadFor(p.id), 0)}
         showArtists={projects.length > 0 || artists.length > 0}
         newActions={(() => {
