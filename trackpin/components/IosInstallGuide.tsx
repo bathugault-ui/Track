@@ -100,7 +100,7 @@ export default function IosInstallGuide({ appName, after }: { appName: string; a
           <span className={num}>2</span>
           <div className="flex-1 min-w-0">
             <p className="text-sm text-ink">
-              Faites défiler et choisissez <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b> en haut à droite.
+              Touchez <b>En voir plus</b> (⌄) en bas du menu, puis <b>Sur l’écran d’accueil</b> et <b>Ajouter</b>.
             </p>
             <div className={mock} aria-hidden="true">
               <div className="flex items-center justify-between px-4 h-11 text-[15px] border-b border-black/10 text-[#5E5D58]">
