@@ -35,6 +35,7 @@ import type { TrackProject } from "@/lib/types";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import { StudioLogo } from "@/components/StudioBrand";
 import { CountUp } from "@/components/Motion";
+import type { DashSection } from "@/components/BottomNav";
 import { sinceLabel, summarizeActivity } from "@/lib/activity";
 import { PAYOUT_STATE_LABELS, type PayoutState } from "@/lib/payouts";
 import { hiddenTaskKey, type StudioTodo } from "@/lib/studioTasks";
@@ -64,6 +65,11 @@ interface CreatorDashboardProps {
   artistsCount?: number;
   /** Nom de l'artiste de chaque projet (client_id → nom). */
   artistNames?: Record<string, string>;
+  /** Barre d'onglets en bas (téléphone) : elle pilote la section affichée à la place des onglets du haut. */
+  section?: DashSection;
+  onTaskCount?: (n: number) => void;
+  /** Onglet « Messages » : ouvre la conversation d'un projet. */
+  onOpenMessages?: (projectId: string) => void;
 }
 
 export interface TaskStore {
@@ -126,6 +132,9 @@ export default function CreatorDashboard({
   artistsPanel,
   artistsCount = 0,
   artistNames,
+  section: controlledSection,
+  onTaskCount,
+  onOpenMessages,
 }: CreatorDashboardProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [guideOpen, setGuideOpen] = useState(false);
@@ -148,6 +157,8 @@ export default function CreatorDashboard({
   const todos = (taskStore?.todos || []).filter((t) => !t.project_id || projects.some((p) => p.id === t.project_id));
   const rows: Row[] = [...autoTasks.map((task) => ({ type: "auto" as const, task })), ...todos.map((todo) => ({ type: "todo" as const, todo }))];
   const tasks = rows;
+  // Pastille « à faire » de la barre du bas (avant tout retour anticipé : règle des hooks)
+  useEffect(() => onTaskCount?.(tasks.length), [tasks.length, onTaskCount]);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ title: "", projectId: "" });
   const [editing, setEditing] = useState<{ id: string; title: string; projectId: string } | null>(null);
@@ -205,7 +216,8 @@ export default function CreatorDashboard({
   }
 
   const shownTasks = showAllTasks ? tasks : tasks.slice(0, 3);
-  const activeSection = section ?? (tasks.length > 0 ? "todo" : "projects");
+  const activeSection: DashSection = controlledSection ?? section ?? (tasks.length > 0 ? "todo" : "projects");
+  const bottomNav = controlledSection !== undefined;
   // Bandeau « paiements » : seulement s'il y a quelque chose à encaisser ou une inscription en cours
   const payoutBanner =
     onEditPayouts && payoutState && payoutState !== "active" && (payoutState !== "none" || t.pendingCents > 0)
@@ -285,7 +297,7 @@ export default function CreatorDashboard({
       <div
         role="tablist"
         aria-label="Affichage"
-        className="lg:hidden flex w-full gap-1 p-1 rounded-full bg-surface border border-stone"
+        className={`${bottomNav ? "hidden" : "lg:hidden flex"} w-full gap-1 p-1 rounded-full bg-surface border border-stone`}
         onKeyDown={(e) => {
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
           const order = artistsPanel ? (["todo", "projects", "artists"] as const) : (["todo", "projects"] as const);
@@ -651,6 +663,50 @@ export default function CreatorDashboard({
             className={`min-w-0 lg:col-span-5 ${activeSection === "artists" ? "" : "hidden lg:block"}`}
           >
             {artistsPanel}
+          </section>
+        )}
+
+        {/* Onglet « Messages » (téléphone) : les conversations, les non lues d'abord */}
+        {bottomNav && activeSection === "messages" && (
+          <section id="dash-panel-messages" aria-labelledby="inbox-title" className="min-w-0 lg:hidden">
+            <h2 id="inbox-title" className="font-display uppercase text-3xl leading-none text-ink">Messages</h2>
+            <ul className="mt-3 divide-y divide-stone rounded-2xl border border-stone bg-surface overflow-hidden">
+              {[...summaries]
+                .sort((a, b) => (b.project.unread_messages || 0) - (a.project.unread_messages || 0) || b.lastActivity.localeCompare(a.lastActivity))
+                .map((s, idx) => {
+                  const p = s.project;
+                  const unread = p.unread_messages || 0;
+                  const who = (p.client_id && artistNames?.[p.client_id]) || "Votre client";
+                  return (
+                    <li key={p.id} className="wv-in" style={{ animationDelay: `${Math.min(idx, 8) * 50}ms` }}>
+                      <button
+                        type="button"
+                        onClick={() => (onOpenMessages ? onOpenMessages(p.id) : onOpen(p.id))}
+                        className="w-full flex items-center gap-3 min-h-[64px] px-4 py-3 text-left hover:bg-alabaster"
+                      >
+                        <span className={`shrink-0 grid place-items-center w-10 h-10 rounded-full font-bold ${unread ? "bg-pop text-jet" : "bg-alabaster text-ink"}`} aria-hidden="true">
+                          {(who.trim()[0] || "?").toUpperCase()}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className={`block truncate text-base ${unread ? "font-bold text-ink" : "font-semibold text-ink"}`}>{who}</span>
+                          <span className="block truncate text-sm text-muted">
+                            {p.title} · {relativeDay(s.lastActivity)}
+                          </span>
+                        </span>
+                        {unread > 0 ? (
+                          <span className="shrink-0 min-w-[24px] h-6 px-2 rounded-full grid place-items-center bg-vermilionDeep text-white text-xs font-bold">
+                            {unread}
+                            <span className="sr-only"> message{unread > 1 ? "s" : ""} non lu{unread > 1 ? "s" : ""}</span>
+                          </span>
+                        ) : (
+                          <ChevronRight className="w-5 h-5 shrink-0 text-muted" aria-hidden="true" />
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+            </ul>
+            <p className="mt-2 text-sm text-muted">Une conversation par projet, avec le client du projet.</p>
           </section>
         )}
       </div>

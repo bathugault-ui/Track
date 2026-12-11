@@ -87,7 +87,7 @@ export function UndoHost() {
   if (!mounted) return null;
   // Rendu dans <body> : un parent flouté (backdrop-blur) casserait le « fixed »
   return createPortal(
-    <div data-undo-toast aria-live="polite" className="fixed z-[70] left-4 right-4 bottom-24 sm:bottom-8 flex justify-center pointer-events-none">
+    <div data-undo-toast aria-live="polite" className="fixed z-[70] left-4 right-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] lg:bottom-8 flex justify-center pointer-events-none">
       {item && (
         <div key={item.id} className="pointer-events-auto flex items-center gap-2 max-w-md w-full sm:w-auto pl-4 pr-1.5 py-1.5 rounded-full bg-ink text-onInk shadow-lg">
           <p className="min-w-0 flex-1 text-sm font-semibold truncate">{item.message}</p>

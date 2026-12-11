@@ -378,7 +378,7 @@ export default function MessagesSheet({
 }
 
 /** Bouton flottant « Messages » avec pastille des non-lus. */
-export function MessagesButton({ unread, onClick, label = "Messages" }: { unread: number; onClick: () => void; label?: string }) {
+export function MessagesButton({ unread, onClick, label = "Messages", raised = false }: { unread: number; onClick: () => void; label?: string; /** Studio : sur téléphone, c'est l'onglet « Messages » de la barre du bas qui ouvre la conversation. */ raised?: boolean }) {
   // Pendant la saisie (note, réponse, formulaire), le bouton s'efface pour ne pas couvrir « Épingler » ou « Envoyer »
   const [typing, setTyping] = useState(false);
   useEffect(() => {
@@ -400,7 +400,7 @@ export function MessagesButton({ unread, onClick, label = "Messages" }: { unread
       type="button"
       onClick={onClick}
       aria-label={unread > 0 ? `${label}, ${unread} non lu${unread > 1 ? "s" : ""}` : label}
-      className="fixed z-40 right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] inline-flex items-center gap-2 min-h-[52px] pl-4 pr-5 rounded-full bg-ink text-onInk text-[15px] font-semibold shadow-lg shadow-black/20 hover:bg-ink/90 transition"
+      className={`fixed z-40 right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] ${raised ? "hidden lg:inline-flex" : "inline-flex"} items-center gap-2 min-h-[52px] pl-4 pr-5 rounded-full bg-ink text-onInk text-[15px] font-semibold shadow-lg shadow-black/20 hover:bg-ink/90 transition`}
     >
       <span className="relative">
         <MessageCircle className="w-5 h-5" aria-hidden="true" />

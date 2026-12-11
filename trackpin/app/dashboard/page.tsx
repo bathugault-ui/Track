@@ -25,6 +25,7 @@ import StudioPlayer, { type PlayerTab } from "@/components/StudioPlayer";
 import ClientNotifyPanel from "@/components/ClientNotifyPanel";
 import ClientActivityPanel from "@/components/ClientActivityPanel";
 import MessagesSheet, { MessagesButton } from "@/components/MessagesSheet";
+import BottomNav, { type DashSection } from "@/components/BottomNav";
 import { isEmailAddress, NOTIFICATION_LABELS, type NotificationKind } from "@/lib/emailTemplates";
 import ThemeToggle from "@/components/ThemeToggle";
 import CreatorDashboard from "@/components/CreatorDashboard";
@@ -398,6 +399,9 @@ export default function DashboardPage() {
   // Messages du client non lus, par projet (projets réels : compté en base, même conversation fermée)
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [messagesOpen, setMessagesOpen] = useState(false);
+  // Barre d'onglets du bas (téléphone) : section du tableau de bord affichée
+  const [dashSection, setDashSection] = useState<DashSection>("todo");
+  const [taskCount, setTaskCount] = useState(0);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState("");
   const [studioSettingsOpen, setStudioSettingsOpen] = useState(false);
@@ -2232,7 +2236,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => openNewProject()}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-pop text-jet text-sm font-bold hover:bg-popSoft transition"
+              className="hidden lg:inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-pop text-jet text-sm font-bold hover:bg-popSoft transition"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               Nouveau<span className="hidden sm:inline">projet</span>
@@ -2242,7 +2246,7 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      <main id="contenu" className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 ${view === "project" ? "pb-24" : "pb-10"}`}>
+      <main id="contenu" className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 ${view === "project" ? "pb-32 lg:pb-24" : "pb-28 lg:pb-10"}`}>
         {view === "dashboard" || !activeProject ? (
           <>
           {showOnboarding && (
@@ -2259,6 +2263,9 @@ export default function DashboardPage() {
             onOpen={openProject}
             onCopyLink={(p) => copyShareUrl(p)}
             onNew={() => openNewProject()}
+            section={dashSection}
+            onTaskCount={setTaskCount}
+            onOpenMessages={(id) => openProject(id, "messages")}
             studio={studio}
             onEditStudio={() => setStudioSettingsOpen(true)}
             onEditAlerts={() => setAlertsOpen(true)}
@@ -2500,13 +2507,28 @@ export default function DashboardPage() {
         )}
       </main>
 
+      <BottomNav
+        active={view === "project" ? "projects" : dashSection}
+        onSelect={(s) => {
+          // Dans un projet, « Messages » ouvre la conversation de ce projet
+          if (view === "project" && activeProject && s === "messages") return void openMessages(activeProject.id);
+          if (view === "project") backToDashboard();
+          setDashSection(s);
+          window.scrollTo({ top: 0 });
+        }}
+        onNew={() => openNewProject()}
+        todoCount={taskCount}
+        unreadCount={projects.reduce((n, p) => n + unreadFor(p.id), 0)}
+        showArtists={projects.length > 0 || artists.length > 0}
+      />
+
       {view === "project" && activeProject && (() => {
         const thread = messages[activeProject.id] || [];
         const clientName = [...thread].reverse().find((m) => m.author_role === "client")?.author_name || "Votre client";
         const emailOn = Boolean(activeProject.client_email) && activeProject.client_notify !== false && !activeProject.client_unsubscribed_at;
         return (
           <>
-            <MessagesButton unread={unreadFor(activeProject.id)} onClick={() => void openMessages(activeProject.id)} />
+            <MessagesButton raised unread={unreadFor(activeProject.id)} onClick={() => void openMessages(activeProject.id)} />
             <MessagesSheet
               open={messagesOpen}
               onClose={closeMessages}
