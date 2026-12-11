@@ -175,6 +175,9 @@ export default function InstallerPage() {
                       <SquarePlus className="w-6 h-6 shrink-0" aria-hidden="true" />
                       <span>
                         Dans le menu, faites défiler et touchez <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.
+                        <span className="block mt-1 text-sm text-jet/80">
+                          Vous ne le voyez pas ? Touchez <b>Ouvrir dans Safari</b>, puis à nouveau « Installer .wave ».
+                        </span>
                       </span>
                     </p>
                   )}
