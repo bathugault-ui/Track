@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import FullPlayer, { type PinDraft } from "@/components/FullPlayer";
 import { PickPin } from "@/components/PickPin";
+import QuickPin, { type Reaction } from "@/components/QuickPin";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { roundBadge, roundInfo } from "@/lib/rounds";
 import { CommentCategory, TrackComment, TrackProject, TrackSection } from "@/lib/types";
@@ -112,6 +113,8 @@ interface StudioPlayerProps {
   versionDialogRequest?: number;
   /** Change de valeur pour ouvrir le lecteur plein écran (ex : toucher le mini-lecteur). */
   fullPlayerRequest?: number;
+  /** Bouton flottant « Épingler » (faux quand le projet est caché derrière le tableau de bord). */
+  quickPinVisible?: boolean;
   /** Créateur : dépose (ou remplace) le master de livraison. */
   onUploadMaster?: (file: File, onProgress?: (message: string) => void) => Promise<string | void>;
   /** Créateur : change le prix du master (en centimes ; 0 = gratuit). Impossible une fois payé. */
@@ -231,6 +234,7 @@ export default function StudioPlayer({
   exposePlayer,
   versionDialogRequest,
   fullPlayerRequest,
+  quickPinVisible = true,
   onUploadMaster,
   onUpdatePrice,
   onCheckPayment,
@@ -1328,6 +1332,52 @@ export default function StudioPlayer({
     if (mode === "client") setClientNoteSent(true);
   };
 
+  // Épingler en un geste : réaction, note vocale (maintenir) ou texte
+  const quickComment = (at: number) => ({
+    project_id: project.id,
+    version_label: currentVersion?.label || "V1",
+    author_name: authorName.trim() || (mode === "creator" ? "Ingé Son" : "Client"),
+    author_role: mode,
+    timestamp_sec: at,
+    resolved: false,
+  });
+  const reactPin = async (at: number, r: Reaction) => {
+    await onAddComment({ ...quickComment(at), category: r.category, content: `${r.emoji} ${r.label}` });
+    if (mode === "client") setClientNoteSent(true);
+    setAnnounce(`${r.label} épinglé à ${formatTimecode(at)}.`);
+  };
+  const voicePin = async (at: number, draft: VoiceDraft) => {
+    const voice = await uploadVoice(draft);
+    await onAddComment({ ...quickComment(at), category: "mix", content: "", ...voice });
+    if (mode === "client") setClientNoteSent(true);
+    setAnnounce(`Note vocale épinglée à ${formatTimecode(at)}.`);
+  };
+  const writePinAt = (at: number) => {
+    setDraftTime(at);
+    setDraftEnd(null);
+    setTab("notes");
+    setNoteOpen(true);
+    requestAnimationFrame(() => {
+      const el = document.getElementById("note-content");
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      el?.focus({ preventScroll: true });
+    });
+  };
+  // Le bouton flottant s'efface pendant la saisie (clavier ouvert)
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const isField = (el: Element | null) =>
+      el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !["checkbox", "radio", "button", "range"].includes(el.type));
+    const on = () => setTyping(isField(document.activeElement));
+    const off = () => setTimeout(on, 0);
+    document.addEventListener("focusin", on);
+    document.addEventListener("focusout", off);
+    return () => {
+      document.removeEventListener("focusin", on);
+      document.removeEventListener("focusout", off);
+    };
+  }, []);
+
   // Écran verrouillé et centre de contrôle du téléphone : titre, version, lecture/pause, ±10 s,
   // version précédente/suivante. Les commandes passent par ce lecteur (mêmes réglages).
   const mediaRef = useRef({ toggle: togglePlay, seek: (_t: number) => {}, switchTo: (_i: number) => {}, index: 0, count: 1, playing: false, time: 0, duration: 0 });
@@ -1882,7 +1932,29 @@ export default function StudioPlayer({
         authorName={authorName}
         onAuthorName={setAuthorName}
         onPin={pinFromFull}
+        onReact={reactPin}
+        onVoice={onUploadVoice ? voicePin : undefined}
+        onPauseTrack={pauseTrack}
+        voiceSimulate={voiceDemo}
       />
+      {quickPinVisible && !fullOpen && !typing && effectiveAudioUrl && duration > 0 && (
+        <QuickPin
+          variant="floating"
+          currentTime={currentTime}
+          isPlaying={isPlaying}
+          sections={sections}
+          onReact={reactPin}
+          onVoice={onUploadVoice ? voicePin : undefined}
+          onWrite={writePinAt}
+          onPauseTrack={pauseTrack}
+          simulate={voiceDemo}
+          floatingClass={
+            mode === "creator"
+              ? "bottom-[calc(5.75rem+env(safe-area-inset-bottom))] lg:bottom-6"
+              : "bottom-[calc(1.25rem+env(safe-area-inset-bottom))]"
+          }
+        />
+      )}
 
       {/* Guide client : une seule ligne d'étapes */}
       {mode === "client" && (

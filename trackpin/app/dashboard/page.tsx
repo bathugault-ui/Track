@@ -2477,6 +2477,7 @@ export default function DashboardPage() {
           onDeleteVersion={handleDeleteVersion}
           exposePlayer={setPlayer}
           fullPlayerRequest={fullPlayerRequest}
+          quickPinVisible={view === "project"}
           versionDialogRequest={versionRequest}
           onUploadMaster={handleUploadMaster}
           onUpdatePrice={handleUpdatePrice}

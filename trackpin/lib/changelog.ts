@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-epingle-rapide",
+    date: "2026-12-11",
+    title: "Épingler en un geste",
+    items: [
+      "Un bouton « Épingler » reste à portée de pouce pendant l’écoute. Un toucher : 👍 J’aime, 🔥 Génial, ❓ Pas clair, 🔊 Plus fort, 🔉 Moins fort, sans rien écrire.",
+      "Maintenez le bouton pour parler, relâchez : la note vocale est épinglée (glissez loin du bouton pour annuler).",
+      "On réagit toujours un peu en retard : pendant la lecture, l’épingle se place 1,5 s avant votre toucher, au moment entendu (« Pile à… » pour revenir à l’instant exact).",
+      "Votre client a le même bouton sur sa page d’écoute.",
+    ],
+  },
+  {
     id: "2026-12-11-epingles-mediator",
     date: "2026-12-11",
     title: "Des épingles en forme de médiator",

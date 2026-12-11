@@ -16,7 +16,7 @@ const fmt = (s: number) => {
 };
 
 /** Format d'enregistrement lisible partout si possible (MP4/AAC), sinon WebM/Opus. */
-function pickMime(): string {
+export function pickMime(): string {
   if (typeof MediaRecorder === "undefined") return "";
   for (const m of ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"]) {
     if (MediaRecorder.isTypeSupported?.(m)) return m;
@@ -25,7 +25,7 @@ function pickMime(): string {
 }
 
 /** Démo sans micro : une courte phrase « parlée » synthétique, au format WAV. */
-function simulatedVoice(seconds = 3.6): Blob {
+export function simulatedVoice(seconds = 3.6): Blob {
   const rate = 16000;
   const n = Math.floor(seconds * rate);
   const data = new DataView(new ArrayBuffer(44 + n * 2));

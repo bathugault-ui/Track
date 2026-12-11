@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Pause, Play, RotateCcw, RotateCw, X } from "lucide-react";
 import { PickIcon, PickPin } from "@/components/PickPin";
+import QuickPin, { pinMoment, type Reaction } from "@/components/QuickPin";
+import type { VoiceDraft } from "@/components/VoiceNote";
 import type { CommentCategory, TrackComment, TrackSection } from "@/lib/types";
 import { sectionAt } from "@/lib/sections";
 
@@ -51,6 +53,11 @@ interface FullPlayerProps {
   authorName: string;
   onAuthorName: (name: string) => void;
   onPin: (pin: PinDraft) => Promise<void>;
+  /** Épingler en un geste : réaction ou note vocale (maintenir). */
+  onReact: (at: number, reaction: Reaction) => Promise<void>;
+  onVoice?: (at: number, draft: VoiceDraft) => Promise<void>;
+  onPauseTrack: () => void;
+  voiceSimulate?: boolean;
 }
 
 /**
@@ -60,6 +67,7 @@ interface FullPlayerProps {
 export default function FullPlayer(props: FullPlayerProps) {
   const { open, onClose, mode, title, studioName, logoUrl, versions, activeIndex, onSwitchVersion, isPlaying, canPlay, currentTime, duration } = props;
   const { onToggle, onSeek, peaks, sections, notes, freshIds, categories, authorName, onAuthorName, onPin } = props;
+  const { onReact, onVoice, onPauseTrack, voiceSimulate } = props;
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -190,10 +198,10 @@ export default function FullPlayer(props: FullPlayerProps) {
   });
   const shown = selected || hearing || null;
 
-  const startPin = () => {
+  const startPin = (at = pinMoment(currentTime, isPlaying)) => {
     setError("");
     setSelectedId(null);
-    setDraft({ at: Number(currentTime.toFixed(1)), end: null, category: "mix", content: "" });
+    setDraft({ at, end: null, category: "mix", content: "" });
     requestAnimationFrame(() => textRef.current?.focus({ preventScroll: true }));
   };
 
@@ -542,16 +550,18 @@ export default function FullPlayer(props: FullPlayerProps) {
 
           {/* Épingler */}
           {!draft ? (
-            <button
-              type="button"
-              onClick={startPin}
+            <QuickPin
+              variant="inline"
+              currentTime={currentTime}
+              isPlaying={isPlaying}
+              sections={sections}
+              onReact={onReact}
+              onVoice={onVoice}
+              onWrite={(at) => startPin(at)}
+              onPauseTrack={onPauseTrack}
+              simulate={voiceSimulate}
               disabled={duration <= 0}
-              data-full-pin-start=""
-              className="inline-flex items-center justify-center gap-2.5 w-full min-h-[56px] rounded-2xl bg-ink text-onInk text-base font-semibold active:scale-[0.98] transition disabled:opacity-40"
-            >
-              <PickIcon className="w-4 h-5" />
-              Épingler une note à <span className="font-mono tabular-nums">{short(currentTime)}</span>
-            </button>
+            />
           ) : (
             <form onSubmit={submit} aria-labelledby="pin-title" className="wv-in flex flex-col gap-3 p-4 rounded-2xl bg-surface ring-1 ring-stone shadow-card">
               <div className="flex flex-wrap items-center justify-between gap-2">
