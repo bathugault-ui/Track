@@ -9,7 +9,7 @@ import { CheckCircle2, Headphones, Link2, MessageCircle, Mail, Smartphone, Spark
 import ThemeToggle from "@/components/ThemeToggle";
 import { BrandLogo } from "@/components/BrandLogo";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import { isBetaCodeShape, saveBetaCode } from "@/lib/beta";
+import { installSkipped, isBetaCodeShape, saveBetaCode } from "@/lib/beta";
 import { LEGAL } from "@/lib/legal";
 import { ROUTES } from "@/lib/routes";
 
@@ -36,6 +36,9 @@ export default function BetaInvitePage() {
   // Déjà connecté sur cet appareil : l'inscription renverrait vers ce studio-là
   const [signedIn, setSignedIn] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  // Venu de « Continuer sans installer » : on ne repropose pas l'installation.
+  const [skipInstall, setSkipInstall] = useState(true);
+  useEffect(() => setSkipInstall(installSkipped()), []);
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
     supabase.auth.getSession().then(({ data }) => {
@@ -110,7 +113,7 @@ export default function BetaInvitePage() {
               <p className="mt-3 font-serif text-xl text-muted">
                 L’outil des ingés son et beatmakers pour faire valider leurs mixs et être payés avant de livrer.
               </p>
-              {!signedIn && <InstallApp variant="beta" autoGuide className="mt-6" />}
+              {!signedIn && !skipInstall && <InstallApp variant="beta" autoGuide className="mt-6" />}
               {signedIn ? (
                 <div role="status" className="mt-6 p-4 rounded-2xl bg-surface border border-stone">
                   <p className="text-base font-semibold text-ink">Vous êtes déjà connecté sur cet appareil</p>

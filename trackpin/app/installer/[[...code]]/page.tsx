@@ -14,7 +14,7 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { BrandLogo, BrandMark } from "@/components/BrandLogo";
 import IosInstallGuide from "@/components/IosInstallGuide";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import { isBetaCodeShape, saveBetaCode } from "@/lib/beta";
+import { isBetaCodeShape, saveBetaCode, skipInstallThisVisit } from "@/lib/beta";
 import { isIOS, isStandalone } from "@/lib/pushClient";
 import { LEGAL } from "@/lib/legal";
 import { ROUTES } from "@/lib/routes";
@@ -320,6 +320,7 @@ export default function InstallerPage() {
 
             <Link
               href={next}
+              onClick={skipInstallThisVisit}
               className="mt-8 inline-flex items-center min-h-[44px] text-sm font-semibold text-muted underline underline-offset-2 hover:text-ink"
             >
               Continuer sans installer

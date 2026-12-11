@@ -17,5 +17,22 @@ export function readBetaCode(): string | null {
   }
 }
 
+/** « Continuer sans installer » : l'invitation ne repropose pas l'installation pendant cette visite. */
+const SKIP_KEY = "wave-skip-install";
+export function skipInstallThisVisit() {
+  try {
+    sessionStorage.setItem(SKIP_KEY, "1");
+  } catch {
+    /* stockage indisponible */
+  }
+}
+export function installSkipped(): boolean {
+  try {
+    return sessionStorage.getItem(SKIP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** Lien d'invitation : uniquement lettres, chiffres et tirets. */
 export const isBetaCodeShape = (code: string) => /^[A-Za-z0-9-]{6,64}$/.test(code);
