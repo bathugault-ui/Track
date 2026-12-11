@@ -274,7 +274,6 @@ export default function CreatorDashboard({
         </div>
       </div>
 
-      <WhatsNew always={!isSupabaseConfigured} />
 
       {payoutBanner && (
         <section
@@ -298,7 +297,6 @@ export default function CreatorDashboard({
         </section>
       )}
 
-      <InstallApp />
       <GuideSlideshow open={guideOpen} onClose={() => setGuideOpen(false)} audience="studio" />
 
       {/* Chiffres clés */}
@@ -671,6 +669,10 @@ export default function CreatorDashboard({
           </section>
         )}
       </div>
+
+      {/* Nouveautés et installation : après l'essentiel (tâches, projets) */}
+      <WhatsNew always={!isSupabaseConfigured} />
+      <InstallApp />
     </div>
   );
 }

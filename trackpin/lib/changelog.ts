@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-prochaine-etape",
+    date: "2026-12-11",
+    title: "Plus clair au quotidien",
+    items: [
+      "Chaque projet affiche sa « Prochaine étape » en haut : une phrase, un bouton (lire, répondre, relancer…).",
+      "Le morceau passe en premier ; la session MAO se trouve sous le lecteur.",
+      "Tableau de bord : vos tâches et projets d’abord, les nouveautés ensuite.",
+    ],
+  },
+  {
     id: "2026-12-11-pour-qui",
     date: "2026-12-11",
     title: "Créer un projet en 10 secondes",

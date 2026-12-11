@@ -46,6 +46,7 @@ import SessionCard, { type SessionPayload } from "@/components/SessionCard";
 import FeedbackButton from "@/components/FeedbackButton";
 import ReferencePanel from "@/components/ReferencePanel";
 import StemsPanel from "@/components/StemsPanel";
+import NextStep from "@/components/NextStep";
 import ArtistPicker from "@/components/ArtistPicker";
 import FirstMixCard from "@/components/FirstMixCard";
 import { useProjectFiles } from "@/lib/projectFiles";
@@ -2046,19 +2047,6 @@ export default function DashboardPage() {
       <main id="contenu" className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 ${view === "project" ? "pb-24" : "pb-10"}`}>
         {view === "dashboard" || !activeProject ? (
           <>
-          {process.env.NEXT_PUBLIC_STUDIO_ONLY !== "on" && (!isSupabaseConfigured || isOwnerAccount(userId)) && (
-            <Link
-              href="/admin"
-              className="mb-5 flex items-center gap-3 min-h-[56px] px-4 py-3 rounded-2xl border border-stone bg-surface hover:border-stoneStrong transition"
-            >
-              <BarChart3 className="w-5 h-5 shrink-0 text-ink" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-bold text-ink">Suivi bêta</span>
-                <span className="block text-sm text-muted truncate">Vos testeurs, où ils en sont, et leurs avis</span>
-              </span>
-              <ChevronRight className="w-5 h-5 shrink-0 text-muted" aria-hidden="true" />
-            </Link>
-          )}
           {showOnboarding && (
             <OnboardingChecklist
               steps={onboardingSteps}
@@ -2098,6 +2086,19 @@ export default function DashboardPage() {
               ) : undefined
             }
           />
+          {process.env.NEXT_PUBLIC_STUDIO_ONLY !== "on" && (!isSupabaseConfigured || isOwnerAccount(userId)) && (
+            <Link
+              href="/admin"
+              className="mt-8 flex items-center gap-3 min-h-[56px] px-4 py-3 rounded-2xl border border-stone bg-surface hover:border-stoneStrong transition"
+            >
+              <BarChart3 className="w-5 h-5 shrink-0 text-ink" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-ink">Suivi bêta</span>
+                <span className="block text-sm text-muted truncate">Vos testeurs, où ils en sont, et leurs avis</span>
+              </span>
+              <ChevronRight className="w-5 h-5 shrink-0 text-muted" aria-hidden="true" />
+            </Link>
+          )}
           </>
         ) : (
         <>
@@ -2165,12 +2166,16 @@ export default function DashboardPage() {
             </button>
           </div>
         )}
-        {previewRole === "creator" && activeProject.id !== EXAMPLE_ID && (
-          <SessionCard
-            project={activeProject}
-            demo={!isSupabaseConfigured}
-            onSave={(changes) => handleSaveSession(activeProject, changes)}
-            onSendVersion={handleAddVersion}
+        {previewRole === "creator" && (
+          <NextStep
+            project={{ ...activeProject, unread_messages: unreadFor(activeProject.id) }}
+            artistName={artists.find((a) => a.id === activeProject.client_id)?.name}
+            onShare={() => setShare({ open: true, justCreated: false })}
+            onTask={(task) =>
+              task.kind === "collect" || task.kind === "reapprove"
+                ? setShare({ open: true, justCreated: false })
+                : openProject(activeProject.id, task.focus)
+            }
           />
         )}
         <div style={previewRole === "client" ? brandStyle(studio.accent) : undefined}>
@@ -2268,6 +2273,16 @@ export default function DashboardPage() {
         />
         )}
         </div>
+        {previewRole === "creator" && activeProject.id !== EXAMPLE_ID && (
+          <div className="mt-6">
+          <SessionCard
+            project={activeProject}
+            demo={!isSupabaseConfigured}
+            onSave={(changes) => handleSaveSession(activeProject, changes)}
+            onSendVersion={handleAddVersion}
+          />
+          </div>
+        )}
         </>
         )}
 
