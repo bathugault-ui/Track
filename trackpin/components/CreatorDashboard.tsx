@@ -34,6 +34,7 @@ import {
 import type { TrackProject } from "@/lib/types";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import { StudioLogo } from "@/components/StudioBrand";
+import { CountUp } from "@/components/Motion";
 import { sinceLabel, summarizeActivity } from "@/lib/activity";
 import { PAYOUT_STATE_LABELS, type PayoutState } from "@/lib/payouts";
 import { hiddenTaskKey, type StudioTodo } from "@/lib/studioTasks";
@@ -273,10 +274,10 @@ export default function CreatorDashboard({
       {(t.paidCents > 0 || t.pendingCents > 0) && (
         <p aria-label="Chiffres clés" className="!mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-ink">
           <span>
-            <span className="font-display text-2xl tabular-nums">{euros(t.paidCents)}</span> <span className="text-sm text-muted">encaissés</span>
+            <span className="font-display text-2xl tabular-nums"><CountUp value={t.paidCents} format={euros} /></span> <span className="text-sm text-muted">encaissés</span>
           </span>
           <span>
-            <span className="font-display text-2xl tabular-nums">{euros(t.pendingCents)}</span> <span className="text-sm text-muted">à encaisser</span>
+            <span className="font-display text-2xl tabular-nums"><CountUp value={t.pendingCents} format={euros} /></span> <span className="text-sm text-muted">à encaisser</span>
           </span>
         </p>
       )}
@@ -582,7 +583,7 @@ export default function CreatorDashboard({
             </p>
           ) : (
             <ul className="mt-3 grid grid-cols-1 gap-2 sm:gap-3 sm:grid-cols-2">
-              {visible.map((s) => {
+              {visible.map((s, idx) => {
                 const p = s.project;
                 // Une seule info, la plus urgente : le détail est dans le projet
                 const unread = p.unread_messages || 0;
@@ -600,7 +601,7 @@ export default function CreatorDashboard({
                     ? { text: "Lien jamais ouvert", urgent: false }
                     : null;
                 return (
-                  <li key={p.id} className="relative min-w-0">
+                  <li key={p.id} className="wv-in relative min-w-0" style={{ animationDelay: `${Math.min(idx, 8) * 60}ms` }}>
                     <button
                       type="button"
                       onClick={() => onOpen(p.id)}

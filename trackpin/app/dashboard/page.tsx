@@ -38,6 +38,7 @@ import { brandStyle, type StudioBrand } from "@/lib/brand";
 import type { FocusTarget } from "@/lib/dashboard";
 import Dialog from "@/components/Dialog";
 import { ClientActivity, ClientNotification, PreviewStatus, ProjectMessage, ProjectVersion, TrackComment, TrackProject, TrackSection } from "@/lib/types";
+import { prefersReducedMotion } from "@/lib/celebrate";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { BrandMark } from "@/components/BrandLogo";
 import ShareDialog from "@/components/ShareDialog";
@@ -454,6 +455,14 @@ export default function DashboardPage() {
   const [createStep, setCreateStep] = useState("");
   const [createError, setCreateError] = useState("");
   const [dragOver, setDragOver] = useState(false);
+  // La zone « aspire » le fichier déposé : petite secousse rejouée à chaque fichier
+  const [dropPulse, setDropPulse] = useState(0);
+  const dropZoneRef = useRef<HTMLLabelElement | null>(null);
+  useEffect(() => {
+    const el = dropZoneRef.current;
+    if (!dropPulse || !el?.animate || prefersReducedMotion()) return;
+    el.animate([{ scale: "1.04" }, { scale: "0.94", offset: 0.4 }, { scale: "1" }], { duration: 500, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
+  }, [dropPulse]);
   const [statusMessage, setStatusMessage] = useState("");
   // Choix du fichier : le titre (et le tempo s'il figure dans le nom) se remplissent tout seuls
   const pickNewFile = (file: File | null) => {
@@ -2574,6 +2583,7 @@ export default function DashboardPage() {
               Le mix <span className="font-normal text-muted">(facultatif : vous pourrez le déposer plus tard)</span>
             </span>
             <label
+              ref={dropZoneRef}
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragOver(true);
@@ -2583,10 +2593,13 @@ export default function DashboardPage() {
                 e.preventDefault();
                 setDragOver(false);
                 const file = e.dataTransfer.files?.[0];
-                if (file) pickNewFile(file);
+                if (file) {
+                  pickNewFile(file);
+                  setDropPulse((n) => n + 1);
+                }
               }}
               className={`flex flex-col items-center justify-center gap-1 p-4 rounded-2xl border-2 border-dashed cursor-pointer text-center transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vermilionDeep ${
-                dragOver ? "border-vermilionDeep bg-orange-50" : newFile ? "border-emerald-300 bg-emerald-50" : "border-stoneStrong/60 bg-alabaster hover:border-stoneStrong"
+                dragOver ? "wv-drop-on border-vermilionDeep bg-orange-50" : newFile ? "border-emerald-300 bg-emerald-50" : "border-stoneStrong/60 bg-alabaster hover:border-stoneStrong"
               }`}
             >
               {newFile ? (
@@ -2605,7 +2618,11 @@ export default function DashboardPage() {
                 accept=".wav,.mp3,audio/wav,audio/mpeg"
                 aria-labelledby="new-file-label"
                 className="sr-only"
-                onChange={(e) => pickNewFile(e.target.files?.[0] || null)}
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  pickNewFile(file);
+                  if (file) setDropPulse((n) => n + 1);
+                }}
               />
             </label>
           </div>

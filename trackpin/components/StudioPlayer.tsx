@@ -55,6 +55,8 @@ import Dialog from "@/components/Dialog";
 import { CARD_PAYMENTS } from "@/lib/paymentMode";
 import { useTheme } from "@/components/ThemeToggle";
 import { SOLO_EVENT, announceSolo } from "@/components/ReferencePanel";
+import { EqBars } from "@/components/Motion";
+import { flyPaperPlane, launchConfetti, prefersReducedMotion } from "@/lib/celebrate";
 
 interface StudioPlayerProps {
   project: TrackProject;
@@ -299,10 +301,12 @@ export default function StudioPlayer({
       return;
     }
     const label = versionLabel.trim().replace(/·\s*$/, "").trim() || `V${versionCount + 1}`;
+    const sendButton = (e.currentTarget as HTMLFormElement).querySelector("button[type=submit]");
     setAddingVersion(true);
     setVersionError("");
     try {
       const note = await onAddVersion(label, versionFile, setUploadStep);
+      flyPaperPlane(sendButton);
       setVersionDialogOpen(false);
       setAnnounce(`Version ${label} ajoutée.`);
       if (note) setUploadNotice(`Version ${label} ajoutée.${note}`);
@@ -559,6 +563,14 @@ export default function StudioPlayer({
 
   // Formes d'onde précises recalculées depuis le son (anciennes versions à 130 barres)
   const [hiResPeaks, setHiResPeaks] = useState<Record<string, number[]>>({});
+  // Notes ajoutées pendant la visite : leur repère « tombe » sur la forme d'onde
+  const knownNotesRef = useRef<{ project: string; ids: Set<string> } | null>(null);
+  if (knownNotesRef.current?.project !== project.id)
+    knownNotesRef.current = { project: project.id, ids: new Set(project.comments.map((c) => c.id)) };
+  const freshNotes = useMemo(() => {
+    const known = knownNotesRef.current!.ids;
+    return new Set(project.comments.filter((c) => !c.parent_id && !known.has(c.id)).map((c) => c.id));
+  }, [project.comments, project.id]);
   const peaks = useMemo(() => {
     const upgraded = currentVersion?.id ? hiResPeaks[currentVersion.id] : undefined;
     if (upgraded) return upgraded;
@@ -951,6 +963,17 @@ export default function StudioPlayer({
       ctx.rect(0, 0, playX, H);
       ctx.clip();
       paint(playedColor);
+      // Reflet lumineux qui suit la tête de lecture
+      const glowW = Math.min(playX, 90);
+      const glow = ctx.createLinearGradient(playX - glowW, 0, playX, 0);
+      glow.addColorStop(0, "rgba(255, 255, 255, 0)");
+      glow.addColorStop(1, theme === "dark" ? "rgba(255, 255, 255, 0.4)" : "rgba(255, 255, 255, 0.55)");
+      ctx.beginPath();
+      ctx.rect(playX - glowW, 0, glowW, H);
+      ctx.clip();
+      ctx.fillStyle = glow;
+      ctx.globalAlpha = 1;
+      shape(inner);
       ctx.restore();
     }
 
@@ -975,6 +998,19 @@ export default function StudioPlayer({
     ctx.fillStyle = headColor;
     ctx.fillRect(Math.min(W - 2, Math.max(0, playX - 1)), 2, 2, H - 4);
   }, [peaks, waveBody, currentTime, duration, isLocked, loopEnabled, loopA, loopB, project.studio?.accent, theme, zoom, waveWidth]);
+
+  // La forme d'onde se dessine de gauche à droite à l'arrivée d'un morceau ou d'une version
+  const revealedRef = useRef<string | null>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const key = currentVersion?.id || (peaks.length ? "peaks" : null);
+    if (!canvas || !key || revealedRef.current === key || !canvas.animate || prefersReducedMotion()) return;
+    revealedRef.current = key;
+    canvas.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }], {
+      duration: 650,
+      easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+    });
+  }, [currentVersion?.id, peaks.length]);
 
   // Zoom : la tête de lecture reste visible pendant l'écoute
   useEffect(() => {
@@ -1588,6 +1624,13 @@ export default function StudioPlayer({
   const isApproved = Boolean(project.approved_at);
   const approvedIdx = project.approved_version ? project.versions.findIndex((v) => v.label === project.approved_version) : -1;
   const newerSinceApproval = isApproved && approvedIdx >= 0 && approvedIdx < project.versions.length - 1;
+  // Célébration : confettis quand le mix vient d'être validé ou que le paiement vient d'arriver
+  const celebrateRef = useRef({ approved: isApproved, paid: project.is_paid, id: project.id });
+  useEffect(() => {
+    const prev = celebrateRef.current;
+    if (prev.id === project.id && ((!prev.approved && isApproved) || (!prev.paid && project.is_paid))) launchConfetti();
+    celebrateRef.current = { approved: isApproved, paid: project.is_paid, id: project.id };
+  }, [isApproved, project.is_paid, project.id]);
   const [approveConfirm, setApproveConfirm] = useState(false);
   const [approving, setApproving] = useState(false);
   const [approveError, setApproveError] = useState("");
@@ -1772,6 +1815,7 @@ export default function StudioPlayer({
       <section aria-labelledby="track-title" className="bg-surface border border-stone rounded-2xl p-4 sm:p-6">
         <h1 id="track-title" title={project.title} className="font-display uppercase text-3xl sm:text-5xl leading-[0.95] tracking-tight text-ink text-balance line-clamp-2">
           {project.title}
+          {isPlaying && <EqBars className="ml-2 align-baseline text-brandText" />}
         </h1>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
           <span className="font-mono">{project.bpm} BPM</span>
@@ -1926,7 +1970,7 @@ export default function StudioPlayer({
             onClick={togglePlay}
             disabled={!effectiveAudioUrl}
             aria-label={isPlaying ? "Mettre en pause" : "Lancer la lecture"}
-            className="w-14 h-14 rounded-full bg-brandStrong text-white grid place-items-center hover:bg-brandStrong/90 active:scale-95 disabled:opacity-40 transition shrink-0"
+            className={`w-14 h-14 rounded-full bg-brandStrong text-white grid place-items-center hover:bg-brandStrong/90 active:scale-95 disabled:opacity-40 transition shrink-0 ${isPlaying ? "wv-breathe" : ""}`}
           >
             {isPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6 ml-0.5" />}
           </button>
@@ -2074,9 +2118,12 @@ export default function StudioPlayer({
                     />
                     <span
                       aria-hidden="true"
+                      data-note-marker=""
                       style={{ left: `${Math.min(99, Math.max(1, leftPct))}%`, backgroundColor: color }}
-                      className="pointer-events-none absolute top-2 -translate-x-1/2 z-10 w-3.5 h-3.5 rounded-full ring-2 ring-surface shadow"
-                    />
+                      className={`pointer-events-none absolute top-2 -translate-x-1/2 z-10 grid place-items-center w-3.5 h-3.5 rounded-full ring-2 ring-surface shadow transition-colors duration-500 ${freshNotes.has(c.id) ? "wv-drop" : ""}`}
+                    >
+                      {c.resolved && <Check className="wv-check w-2.5 h-2.5 text-white" strokeWidth={4} />}
+                    </span>
                   </React.Fragment>
                 );
               }
@@ -2084,9 +2131,12 @@ export default function StudioPlayer({
                 <span
                   key={c.id}
                   aria-hidden="true"
+                  data-note-marker=""
                   style={{ left: `${Math.min(99, Math.max(1, leftPct))}%`, backgroundColor: c.resolved ? "#10B981" : meta.color }}
-                  className="pointer-events-none absolute top-2 -translate-x-1/2 z-10 w-3.5 h-3.5 rounded-full ring-2 ring-surface shadow"
-                />
+                  className={`pointer-events-none absolute top-2 -translate-x-1/2 z-10 grid place-items-center w-3.5 h-3.5 rounded-full ring-2 ring-surface shadow transition-colors duration-500 ${freshNotes.has(c.id) ? "wv-drop" : ""}`}
+                >
+                  {c.resolved && <Check className="wv-check w-2.5 h-2.5 text-white" strokeWidth={4} />}
+                </span>
               );
             })}
           </div>

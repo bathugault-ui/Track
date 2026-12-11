@@ -1,5 +1,6 @@
 "use client";
 
+import { launchConfetti } from "@/lib/celebrate";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { uploadVoiceNote } from "@/lib/voiceUpload";
 import { useParams } from "next/navigation";
@@ -150,6 +151,11 @@ export default function ShareClientPage() {
       window.history.replaceState(null, "", window.location.pathname);
     }
   }, []);
+
+  // Paiement confirmé au retour de Stripe : petite pluie de confettis
+  useEffect(() => {
+    if (paymentReturn === "done") launchConfetti();
+  }, [paymentReturn]);
 
   useEffect(() => {
     if (paymentReturn !== "waiting" || !project) return;

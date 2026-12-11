@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-animations",
+    date: "2026-12-11",
+    title: "Une interface plus vivante",
+    items: [
+      "La forme d’onde se dessine à l’ouverture d’un morceau, un reflet suit la tête de lecture, et le bouton lecture « respire » avec un petit égaliseur à côté du titre.",
+      "Les nouvelles notes tombent sur l’onde ; une note corrigée passe au vert avec une coche.",
+      "Confettis quand un mix est validé ou payé, petit avion en papier quand vous envoyez une nouvelle version.",
+      "Si « Réduire les animations » est activé sur votre téléphone, tout reste immobile.",
+    ],
+  },
+  {
     id: "2026-12-11-ecoute-ab",
     date: "2026-12-11",
     title: "Carte d’écoute du client et comparaison A/B",

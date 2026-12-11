@@ -5,6 +5,7 @@ import { ROUTES } from "@/lib/routes";
 import { LEGAL_ROUTES } from "@/lib/legal";
 import { ArrowRight, ArrowUpRight, BadgeCheck, Check, Lock, Play } from "lucide-react";
 import { BrandLogo, BrandMark } from "@/components/BrandLogo";
+import { Reveal } from "@/components/Motion";
 
 export const metadata: Metadata = {
   title: ".wave · Faites valider vos mixs, encaissez avant de livrer",
@@ -40,6 +41,18 @@ function Wave({ played = 0, className = "" }: { played?: number; className?: str
       {WAVE.map((h, i) => (
         <span key={i} className={`flex-1 rounded-full ${i < played ? "bg-[#0B0B0C]" : "bg-[#0B0B0C]/35"}`} style={{ height: `${h * 100}%` }} />
       ))}
+    </div>
+  );
+}
+
+/* Forme d'onde décorative qui ondule lentement derrière le titre (immobile si « Réduire les animations ») */
+function HeroWaveBackdrop() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-48 overflow-hidden opacity-[0.18]">
+      <svg className="wv-drift wv-swell h-full w-[200%]" viewBox="0 0 2400 200" preserveAspectRatio="none" fill="none">
+        <path d="M0 100.0 L10 111.1 L20 122.7 L30 133.4 L40 141.8 L50 146.5 L60 146.5 L70 141.3 L80 131.2 L90 116.9 L100 100.0 L110 82.2 L120 65.5 L130 51.9 L140 43.1 L150 40.0 L160 43.1 L170 51.9 L180 65.5 L190 82.2 L200 100.0 L210 116.9 L220 131.2 L230 141.3 L240 146.5 L250 146.5 L260 141.8 L270 133.4 L280 122.7 L290 111.1 L300 100.0 L310 90.7 L320 83.9 L330 80.1 L340 79.1 L350 80.5 L360 83.7 L370 87.9 L380 92.4 L390 96.6 L400 100.0 L410 102.6 L420 104.3 L430 105.3 L440 105.8 L450 106.0 L460 105.8 L470 105.3 L480 104.3 L490 102.6 L500 100.0 L510 96.6 L520 92.4 L530 87.9 L540 83.7 L550 80.5 L560 79.1 L570 80.1 L580 83.9 L590 90.7 L600 100.0 L610 111.1 L620 122.7 L630 133.4 L640 141.8 L650 146.5 L660 146.5 L670 141.3 L680 131.2 L690 116.9 L700 100.0 L710 82.2 L720 65.5 L730 51.9 L740 43.1 L750 40.0 L760 43.1 L770 51.9 L780 65.5 L790 82.2 L800 100.0 L810 116.9 L820 131.2 L830 141.3 L840 146.5 L850 146.5 L860 141.8 L870 133.4 L880 122.7 L890 111.1 L900 100.0 L910 90.7 L920 83.9 L930 80.1 L940 79.1 L950 80.5 L960 83.7 L970 87.9 L980 92.4 L990 96.6 L1000 100.0 L1010 102.6 L1020 104.3 L1030 105.3 L1040 105.8 L1050 106.0 L1060 105.8 L1070 105.3 L1080 104.3 L1090 102.6 L1100 100.0 L1110 96.6 L1120 92.4 L1130 87.9 L1140 83.7 L1150 80.5 L1160 79.1 L1170 80.1 L1180 83.9 L1190 90.7 L1200 100.0 L1210 111.1 L1220 122.7 L1230 133.4 L1240 141.8 L1250 146.5 L1260 146.5 L1270 141.3 L1280 131.2 L1290 116.9 L1300 100.0 L1310 82.2 L1320 65.5 L1330 51.9 L1340 43.1 L1350 40.0 L1360 43.1 L1370 51.9 L1380 65.5 L1390 82.2 L1400 100.0 L1410 116.9 L1420 131.2 L1430 141.3 L1440 146.5 L1450 146.5 L1460 141.8 L1470 133.4 L1480 122.7 L1490 111.1 L1500 100.0 L1510 90.7 L1520 83.9 L1530 80.1 L1540 79.1 L1550 80.5 L1560 83.7 L1570 87.9 L1580 92.4 L1590 96.6 L1600 100.0 L1610 102.6 L1620 104.3 L1630 105.3 L1640 105.8 L1650 106.0 L1660 105.8 L1670 105.3 L1680 104.3 L1690 102.6 L1700 100.0 L1710 96.6 L1720 92.4 L1730 87.9 L1740 83.7 L1750 80.5 L1760 79.1 L1770 80.1 L1780 83.9 L1790 90.7 L1800 100.0 L1810 111.1 L1820 122.7 L1830 133.4 L1840 141.8 L1850 146.5 L1860 146.5 L1870 141.3 L1880 131.2 L1890 116.9 L1900 100.0 L1910 82.2 L1920 65.5 L1930 51.9 L1940 43.1 L1950 40.0 L1960 43.1 L1970 51.9 L1980 65.5 L1990 82.2 L2000 100.0 L2010 116.9 L2020 131.2 L2030 141.3 L2040 146.5 L2050 146.5 L2060 141.8 L2070 133.4 L2080 122.7 L2090 111.1 L2100 100.0 L2110 90.7 L2120 83.9 L2130 80.1 L2140 79.1 L2150 80.5 L2160 83.7 L2170 87.9 L2180 92.4 L2190 96.6 L2200 100.0 L2210 102.6 L2220 104.3 L2230 105.3 L2240 105.8 L2250 106.0 L2260 105.8 L2270 105.3 L2280 104.3 L2290 102.6 L2300 100.0 L2310 96.6 L2320 92.4 L2330 87.9 L2340 83.7 L2350 80.5 L2360 79.1 L2370 80.1 L2380 83.9 L2390 90.7 L2400 100.0" stroke="#7DD3FC" strokeWidth="5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        <path d="M0 137.9 L10 139.0 L20 131.3 L30 116.6 L40 98.3 L50 80.6 L60 67.6 L70 62.1 L80 65.2 L90 75.6 L100 90.7 L110 106.7 L120 119.9 L130 127.6 L140 128.6 L150 123.3 L160 113.8 L170 102.6 L180 92.6 L190 85.7 L200 83.1 L210 84.6 L220 89.1 L230 94.9 L240 100.5 L250 104.6 L260 106.8 L270 106.9 L280 105.7 L290 103.6 L300 101.2 L310 99.2 L320 97.5 L330 96.3 L340 95.8 L350 96.0 L360 97.2 L370 99.3 L380 102.4 L390 105.8 L400 108.8 L410 110.3 L420 109.4 L430 105.7 L440 99.3 L450 91.5 L460 84.1 L470 79.2 L480 78.7 L490 83.3 L500 92.9 L510 105.6 L520 118.7 L530 128.8 L540 133.2 L550 130.1 L560 119.8 L570 104.2 L580 86.7 L590 71.4 L600 62.1 L610 61.0 L620 68.7 L630 83.4 L640 101.7 L650 119.4 L660 132.4 L670 137.9 L680 134.8 L690 124.4 L700 109.3 L710 93.3 L720 80.1 L730 72.4 L740 71.4 L750 76.7 L760 86.2 L770 97.4 L780 107.4 L790 114.3 L800 116.9 L810 115.4 L820 110.9 L830 105.1 L840 99.5 L850 95.4 L860 93.2 L870 93.1 L880 94.3 L890 96.4 L900 98.8 L910 100.8 L920 102.5 L930 103.7 L940 104.2 L950 104.0 L960 102.8 L970 100.7 L980 97.6 L990 94.2 L1000 91.2 L1010 89.7 L1020 90.6 L1030 94.3 L1040 100.7 L1050 108.5 L1060 115.9 L1070 120.8 L1080 121.3 L1090 116.7 L1100 107.1 L1110 94.4 L1120 81.3 L1130 71.2 L1140 66.8 L1150 69.9 L1160 80.2 L1170 95.8 L1180 113.3 L1190 128.6 L1200 137.9 L1210 139.0 L1220 131.3 L1230 116.6 L1240 98.3 L1250 80.6 L1260 67.6 L1270 62.1 L1280 65.2 L1290 75.6 L1300 90.7 L1310 106.7 L1320 119.9 L1330 127.6 L1340 128.6 L1350 123.3 L1360 113.8 L1370 102.6 L1380 92.6 L1390 85.7 L1400 83.1 L1410 84.6 L1420 89.1 L1430 94.9 L1440 100.5 L1450 104.6 L1460 106.8 L1470 106.9 L1480 105.7 L1490 103.6 L1500 101.2 L1510 99.2 L1520 97.5 L1530 96.3 L1540 95.8 L1550 96.0 L1560 97.2 L1570 99.3 L1580 102.4 L1590 105.8 L1600 108.8 L1610 110.3 L1620 109.4 L1630 105.7 L1640 99.3 L1650 91.5 L1660 84.1 L1670 79.2 L1680 78.7 L1690 83.3 L1700 92.9 L1710 105.6 L1720 118.7 L1730 128.8 L1740 133.2 L1750 130.1 L1760 119.8 L1770 104.2 L1780 86.7 L1790 71.4 L1800 62.1 L1810 61.0 L1820 68.7 L1830 83.4 L1840 101.7 L1850 119.4 L1860 132.4 L1870 137.9 L1880 134.8 L1890 124.4 L1900 109.3 L1910 93.3 L1920 80.1 L1930 72.4 L1940 71.4 L1950 76.7 L1960 86.2 L1970 97.4 L1980 107.4 L1990 114.3 L2000 116.9 L2010 115.4 L2020 110.9 L2030 105.1 L2040 99.5 L2050 95.4 L2060 93.2 L2070 93.1 L2080 94.3 L2090 96.4 L2100 98.8 L2110 100.8 L2120 102.5 L2130 103.7 L2140 104.2 L2150 104.0 L2160 102.8 L2170 100.7 L2180 97.6 L2190 94.2 L2200 91.2 L2210 89.7 L2220 90.6 L2230 94.3 L2240 100.7 L2250 108.5 L2260 115.9 L2270 120.8 L2280 121.3 L2290 116.7 L2300 107.1 L2310 94.4 L2320 81.3 L2330 71.2 L2340 66.8 L2350 69.9 L2360 80.2 L2370 95.8 L2380 113.3 L2390 128.6 L2400 137.9" stroke="#FF4D1C" strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      </svg>
     </div>
   );
 }
@@ -215,21 +228,22 @@ export default function LandingPage() {
         <div className="grid gap-px bg-stone border border-stone rounded-3xl overflow-hidden">
           {/* Accroche */}
           <section className="grid gap-px bg-stone lg:grid-cols-2" aria-labelledby="hero-title">
-            <div className={`${CELL} flex flex-col justify-center`}>
-              <p className="font-serif italic text-xl text-muted">Pour les ingés son, beatmakers et studios</p>
-              <h1 id="hero-title" className="mt-3 font-display uppercase text-ink text-[3.3rem] sm:text-7xl lg:text-[5.2rem] leading-[0.92] tracking-tight">
+            <div className={`${CELL} relative overflow-hidden flex flex-col justify-center`}>
+              <HeroWaveBackdrop />
+              <p className="relative font-serif italic text-xl text-muted">Pour les ingés son, beatmakers et studios</p>
+              <h1 id="hero-title" className="relative mt-3 font-display uppercase text-ink text-[3.3rem] sm:text-7xl lg:text-[5.2rem] leading-[0.92] tracking-tight">
                 Faites valider vos mixs. Encaissez avant de livrer.
               </h1>
-              <p className="mt-5 font-serif text-2xl leading-snug text-ink max-w-md">
+              <p className="relative mt-5 font-serif text-2xl leading-snug text-ink max-w-md">
                 Un lien, sans compte pour votre client : il écoute, note à la seconde et valide. Le master se débloque quand il a payé.
               </p>
-              <div className="mt-8 flex flex-col sm:flex-row gap-3">
+              <div className="relative mt-8 flex flex-col sm:flex-row gap-3">
                 <PrimaryCta>Créer mon studio</PrimaryCta>
                 <Link href={DEMO_CLIENT_HREF} className={PILL_GHOST}>
                   <Play className="w-5 h-5" aria-hidden="true" /> Voir la démo client
                 </Link>
               </div>
-              <p className="mt-4 text-sm text-muted">Gratuit pendant la bêta, sans carte bancaire.</p>
+              <p className="relative mt-4 text-sm text-muted">Gratuit pendant la bêta, sans carte bancaire.</p>
             </div>
             <div className="bg-canvas p-3">
               <HeroPhone />
@@ -237,7 +251,7 @@ export default function LandingPage() {
           </section>
 
           {/* Fonctionnement */}
-          <section id="fonctionnement" aria-labelledby="steps-title" className="grid gap-px bg-stone sm:grid-cols-2 lg:grid-cols-4 scroll-mt-20">
+          <Reveal as="section" id="fonctionnement" aria-labelledby="steps-title" className="grid gap-px bg-stone sm:grid-cols-2 lg:grid-cols-4 scroll-mt-20">
             <div className={`${CELL} sm:col-span-2 lg:col-span-4`}>
               <h2 id="steps-title" className={H2}>Du mix au paiement</h2>
             </div>
@@ -247,10 +261,10 @@ export default function LandingPage() {
                 <p className="mt-3 font-serif text-xl leading-snug text-muted">{text}</p>
               </div>
             ))}
-          </section>
+          </Reveal>
 
           {/* Fonctionnalités */}
-          <section id="fonctionnalites" aria-labelledby="features-title" className="grid gap-px bg-stone sm:grid-cols-2 lg:grid-cols-3 scroll-mt-20">
+          <Reveal as="section" id="fonctionnalites" aria-labelledby="features-title" className="grid gap-px bg-stone sm:grid-cols-2 lg:grid-cols-3 scroll-mt-20">
             <div className={`${CELL} sm:col-span-2 lg:col-span-3`}>
               <h2 id="features-title" className={H2}>Tout entre le mix et le paiement</h2>
             </div>
@@ -268,10 +282,10 @@ export default function LandingPage() {
             <div className={`${CELL} sm:col-span-2 lg:col-span-3`}>
               <p className="font-serif text-xl text-muted">Et aussi : page client à vos couleurs, tableau de bord des paiements, export des notes en marqueurs MIDI pour votre DAW.</p>
             </div>
-          </section>
+          </Reveal>
 
           {/* Tarifs */}
-          <section id="tarifs" aria-labelledby="pricing-title" className="grid gap-px bg-stone lg:grid-cols-2 scroll-mt-20">
+          <Reveal as="section" id="tarifs" aria-labelledby="pricing-title" className="grid gap-px bg-stone lg:grid-cols-2 scroll-mt-20">
             <div className={`${CELL} flex flex-col justify-between gap-6`}>
               <h2 id="pricing-title" className={H2}>Tarifs</h2>
               <p className="font-display text-ink text-[8rem] sm:text-[11rem] leading-[0.85]">
@@ -292,10 +306,10 @@ export default function LandingPage() {
               </div>
               <p className="mt-6 text-sm text-muted">Une offre Pro viendra ensuite (stockage étendu, plusieurs membres). Vous serez prévenu avant tout changement.</p>
             </div>
-          </section>
+          </Reveal>
 
           {/* Questions */}
-          <section id="questions" aria-labelledby="faq-title" className="grid gap-px bg-stone lg:grid-cols-[1fr_2fr] scroll-mt-20">
+          <Reveal as="section" id="questions" aria-labelledby="faq-title" className="grid gap-px bg-stone lg:grid-cols-[1fr_2fr] scroll-mt-20">
             <div className={CELL}>
               <h2 id="faq-title" className={H2}>Questions</h2>
             </div>
@@ -314,10 +328,10 @@ export default function LandingPage() {
                 ))}
               </div>
             </div>
-          </section>
+          </Reveal>
 
           {/* Appel final */}
-          <section aria-labelledby="final-title" className="grid gap-px bg-stone lg:grid-cols-[2fr_1fr]">
+          <Reveal as="section" aria-labelledby="final-title" className="grid gap-px bg-stone lg:grid-cols-[2fr_1fr]">
             <div className={CELL}>
               <h2 id="final-title" className="font-display uppercase text-ink text-6xl sm:text-8xl leading-[0.9] tracking-tight">
                 Votre prochain mix, validé et payé.
@@ -330,7 +344,7 @@ export default function LandingPage() {
                 Essayer côté client <ArrowUpRight className="w-5 h-5" aria-hidden="true" />
               </Link>
             </div>
-          </section>
+          </Reveal>
         </div>
       </main>
 
