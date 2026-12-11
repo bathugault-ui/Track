@@ -49,7 +49,7 @@ export default function StemsPanel({ mode, store, locked, shareToken }: Props) {
       try {
         if (f.size > MAX_STEM_BYTES) {
           const name = f.name;
-          f = (await fitForUpload(f, (pct) => setProgress(`${prefix}${name} : compression sans perte… ${pct} %`), MAX_STEM_BYTES)).file;
+          f = (await fitForUpload(f, (pct) => setProgress(`${prefix}${name} : compression en FLAC… ${pct} %`), MAX_STEM_BYTES)).file;
         }
         setProgress(`${prefix}${f.name}…`);
         await store.addFile("stem", f, labelFromName(f.name), (m) => setProgress(`${prefix}${f.name} : ${m.toLowerCase()}`));

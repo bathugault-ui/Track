@@ -14,13 +14,15 @@ export interface PcmInfo {
   bitsPerSample: number;
   frames: number;
   dataStart: number;
+  /** Échantillons en virgule flottante (32 ou 64 bits) ou entiers 32 bits : passés en 24 bits pour le FLAC. */
+  sampleKind: "int" | "float";
 }
 
 export class FlacUnsupportedError extends Error {}
 
 const ascii = (b: Uint8Array, at: number, len: number) => String.fromCharCode(...Array.from(b.subarray(at, at + len)));
 
-/** Lit l'en-tête d'un WAV PCM entier 16 ou 24 bits (les seuls convertibles en FLAC ici). */
+/** Lit l'en-tête d'un WAV PCM : entier 16/24/32 bits ou flottant 32/64 bits. */
 export function readWavInfo(bytes: Uint8Array): PcmInfo {
   if (bytes.length < 12 || ascii(bytes, 0, 4) !== "RIFF" || ascii(bytes, 8, 4) !== "WAVE") {
     throw new FlacUnsupportedError("Ce fichier n’est pas un WAV.");
@@ -46,14 +48,12 @@ export function readWavInfo(bytes: Uint8Array): PcmInfo {
     offset = body + size + (size % 2);
   }
   if (dataStart < 0 || !channels || !sampleRate) throw new FlacUnsupportedError("WAV illisible.");
-  if (format !== 1 || (bits !== 16 && bits !== 24)) {
-    throw new FlacUnsupportedError(
-      format === 3 ? "WAV en 32 bits flottants : exportez-le en 24 bits pour qu’il puisse être compressé." : `WAV ${bits} bits non pris en charge (16 ou 24 bits).`
-    );
-  }
+  const okInt = format === 1 && (bits === 16 || bits === 24 || bits === 32);
+  const okFloat = format === 3 && (bits === 32 || bits === 64);
+  if (!okInt && !okFloat) throw new FlacUnsupportedError(`WAV ${bits} bits non pris en charge (16, 24 ou 32 bits).`);
   if (channels > 8 || sampleRate > 655350) throw new FlacUnsupportedError("Format WAV non pris en charge.");
   const frames = Math.floor(dataLength / ((bits / 8) * channels));
-  return { channels, sampleRate, bitsPerSample: bits, frames, dataStart };
+  return { channels, sampleRate, bitsPerSample: bits, frames, dataStart, sampleKind: okFloat ? "float" : "int" };
 }
 
 /* ------------------------------------------------------------------ CRC */
@@ -311,12 +311,38 @@ export interface FlacProgress {
  * WAV PCM 16/24 bits → FLAC (sans perte). Rend la main au navigateur régulièrement
  * et signale l'avancement (0 → 1).
  */
-export async function wavToFlac(bytes: Uint8Array, onProgress?: FlacProgress): Promise<Uint8Array[]> {
+export interface FlacResult {
+  parts: Uint8Array[];
+  /** 32 bits (flottants ou entiers) ramenés en 24 bits : écart sous -140 dB, inaudible. */
+  to24: boolean;
+  /** Fichier flottant au-delà de 0 dBFS : gain appliqué (en dB, négatif) pour ne pas écrêter. */
+  gainDb: number;
+}
+
+export async function wavToFlac(bytes: Uint8Array, onProgress?: FlacProgress): Promise<FlacResult> {
   const info = readWavInfo(bytes);
-  const { channels: nch, sampleRate, bitsPerSample: bps, frames, dataStart } = info;
-  const bytesPer = bps / 8;
+  const { channels: nch, sampleRate, frames, dataStart, sampleKind } = info;
+  const srcBits = info.bitsPerSample;
+  const bytesPer = srcBits / 8;
+  // 32 bits (flottants ou entiers) : le FLAC est écrit en 24 bits, la norme des masters
+  const to24 = srcBits === 32 || srcBits === 64;
+  const bps = to24 ? 24 : srcBits;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const parts: Uint8Array[] = [];
+
+  // Flottant au-delà de 0 dBFS : on baisse le niveau juste assez pour ne rien écrêter
+  let gain = 1;
+  if (sampleKind === "float") {
+    let peak = 0;
+    const total = frames * nch;
+    for (let k = 0; k < total; k++) {
+      const p = dataStart + k * bytesPer;
+      const v = Math.abs(srcBits === 32 ? view.getFloat32(p, true) : view.getFloat64(p, true));
+      if (v > peak && Number.isFinite(v)) peak = v;
+    }
+    if (peak > 8388607 / 8388608) gain = (8388607 / 8388608) / peak;
+  }
+  const scaleF = 8388608 * gain;
 
   // En-tête et STREAMINFO
   const head = new BitWriter(64);
@@ -353,7 +379,11 @@ export async function wavToFlac(bytes: Uint8Array, onProgress?: FlacProgress): P
     for (let i = 0; i < n; i++) {
       for (let c = 0; c < nch; c++) {
         const p = dataStart + ((start + i) * nch + c) * bytesPer;
-        if (bps === 16) ch[c][i] = view.getInt16(p, true);
+        if (sampleKind === "float") {
+          const v = Math.round((srcBits === 32 ? view.getFloat32(p, true) : view.getFloat64(p, true)) * scaleF);
+          ch[c][i] = v > 8388607 ? 8388607 : v < -8388608 ? -8388608 : v || 0;
+        } else if (srcBits === 32) ch[c][i] = Math.min(8388607, Math.round(view.getInt32(p, true) / 256));
+        else if (bps === 16) ch[c][i] = view.getInt16(p, true);
         else {
           const x = bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16);
           ch[c][i] = x & 0x800000 ? x - 0x1000000 : x;
@@ -411,7 +441,7 @@ export async function wavToFlac(bytes: Uint8Array, onProgress?: FlacProgress): P
     }
   }
   onProgress?.(1);
-  return parts;
+  return { parts, to24, gainDb: gain < 1 ? 20 * Math.log10(gain) : 0 };
 }
 
 /* ------------------------------------------------------------------ décodeur */

@@ -17,6 +17,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     items: [
       "Un WAV de plus de 50 Mo (mix, version, master ou stem) est compressé en FLAC dans votre navigateur avant l’envoi : le son reste identique, le fichier pèse environ moitié moins.",
       "Un morceau de 5 à 6 minutes en 24 bits passe désormais, et l’envoi est plus rapide sur téléphone.",
+      "Un WAV en 32 bits (flottants) trop lourd est passé en 24 bits, la norme des masters : la différence est inaudible.",
     ],
   },
   {

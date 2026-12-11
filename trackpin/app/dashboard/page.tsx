@@ -1017,7 +1017,7 @@ export default function DashboardPage() {
         duration = extracted.duration;
         decoded = extracted.audio;
         try {
-          const fit = await fitForUpload(newFile, (pct) => setCreateStep(`Compression sans perte… ${pct} %`));
+          const fit = await fitForUpload(newFile, (pct) => setCreateStep(`Compression en FLAC… ${pct} %`));
           uploadFile = fit.file;
           fitNote = fitMessage(fit);
         } catch (err) {
@@ -1605,7 +1605,7 @@ export default function DashboardPage() {
     }
     const extracted = await extractPeaksFromFile(file);
     // Trop lourd pour le stockage : compression sans perte en FLAC (le son reste identique)
-    const fit = await fitForUpload(original, (pct) => onProgress?.(`Compression sans perte… ${pct} %`));
+    const fit = await fitForUpload(original, (pct) => onProgress?.(`Compression en FLAC… ${pct} %`));
     file = fit.file;
     if (fit.converted) onProgress?.("Envoi du fichier…");
     // Projet payant : copie d'écoute pour le client (bip incrusté seulement si activé)
@@ -1680,7 +1680,7 @@ export default function DashboardPage() {
       throw new Error("Le master doit être un fichier WAV, AIFF ou FLAC.");
     }
     // Trop lourd : compression sans perte en FLAC (le client télécharge un fichier de même qualité)
-    const fit = await fitForUpload(original, (pct) => onProgress?.(`Compression sans perte… ${pct} %`));
+    const fit = await fitForUpload(original, (pct) => onProgress?.(`Compression en FLAC… ${pct} %`));
     const file = fit.file;
     if (fit.converted) onProgress?.("Envoi du master…");
 
