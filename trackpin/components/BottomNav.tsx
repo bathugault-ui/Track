@@ -35,29 +35,36 @@ export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unre
   const left = items.slice(0, half);
   const right = items.slice(half);
 
+  // Colonnes : onglets de gauche, bouton « Nouveau », onglets de droite
+  const cols = items.length + 1;
+  const activeCol = (() => {
+    const i = items.findIndex((it) => it.id === active);
+    if (i < 0) return -1;
+    return i < half ? i : i + 1;
+  })();
+
   const tab = (it: (typeof items)[number]) => {
     const on = active === it.id;
     return (
-      <li key={it.id} className="min-w-0">
+      <li key={it.id} className="relative z-10 min-w-0">
         <button
           type="button"
           onClick={() => onSelect(it.id)}
           aria-current={on ? "page" : undefined}
           aria-label={it.badge ? `${it.label}, ${it.badge} ${it.urgent ? `non lu${it.badge > 1 ? "s" : ""}` : "à faire"}` : it.label}
           data-bottom-tab={it.id}
-          className={`w-full h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors ${on ? "text-ink" : "text-muted hover:text-ink"}`}
+          className={`w-full h-full flex flex-col items-center justify-center gap-0.5 rounded-full text-[10.5px] leading-none tracking-wide transition-colors duration-300 ${
+            on ? "text-jet font-bold" : "text-white/70 font-semibold hover:text-white"
+          }`}
         >
-          <span
-            key={on ? "on" : "off"}
-            className={`relative grid place-items-center w-14 h-8 rounded-full transition-colors ${on ? "bg-pop text-jet wv-tab-on" : ""}`}
-          >
-            <it.Icon className="w-5 h-5" aria-hidden="true" strokeWidth={on ? 2.4 : 2} />
+          <span className="relative grid place-items-center h-6">
+            <it.Icon className={`w-[22px] h-[22px] transition-transform duration-300 ${on ? "-translate-y-px" : ""}`} aria-hidden="true" strokeWidth={on ? 2.4 : 2} />
             {it.badge ? (
               <span
                 aria-hidden="true"
-                className={`absolute -top-1 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center text-[10px] font-bold ring-2 ring-surface ${
-                  it.urgent ? "bg-vermilionDeep text-white" : "bg-ink text-onInk"
-                }`}
+                className={`absolute -top-1.5 -right-3 min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center text-[10px] font-bold ring-2 ${
+                  on ? "ring-pop" : "ring-jet"
+                } ${it.urgent ? "bg-vermilionDeep text-white" : "bg-white text-jet"}`}
               >
                 {it.badge > 9 ? "9+" : it.badge}
               </span>
@@ -73,20 +80,34 @@ export default function BottomNav({ active, onSelect, onNew, todoCount = 0, unre
     <nav
       aria-label="Navigation du studio"
       data-bottom-nav=""
-      className={`lg:hidden fixed inset-x-0 bottom-0 z-40 bg-surface/95 backdrop-blur border-t border-stone pb-[env(safe-area-inset-bottom)] transition-transform duration-200 ${
-        keyboardOpen ? "translate-y-full" : ""
+      className={`lg:hidden fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 transition-transform duration-300 ease-out ${
+        keyboardOpen ? "translate-y-[calc(100%+2rem)]" : ""
       }`}
     >
-      <ul className={`grid ${items.length === 4 ? "grid-cols-5" : "grid-cols-4"} h-16 max-w-md mx-auto px-1`}>
+      <ul
+        className="relative grid h-16 max-w-md mx-auto p-1.5 rounded-[28px] bg-jet/90 backdrop-blur-xl ring-1 ring-white/10 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.45)]"
+        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+      >
+        {/* Pastille de l'onglet actif : elle glisse d'un onglet à l'autre */}
+        {activeCol >= 0 && (
+          <li
+            aria-hidden="true"
+            data-tab-indicator=""
+            className="absolute inset-y-1.5 left-1.5 z-0 transition-transform duration-[420ms] ease-[cubic-bezier(0.34,1.4,0.64,1)]"
+            style={{ width: `calc((100% - 0.75rem) / ${cols})`, transform: `translateX(${activeCol * 100}%)` }}
+          >
+            <span className="block h-full mx-0.5 rounded-[22px] bg-pop" />
+          </li>
+        )}
         {left.map(tab)}
-        <li className="grid place-items-center">
+        <li className="relative z-10 grid place-items-center">
           <button
             type="button"
             onClick={onNew}
             aria-label="Nouveau projet"
-            className="-mt-6 grid place-items-center w-14 h-14 rounded-full bg-pop text-jet shadow-lg shadow-black/20 ring-4 ring-surface hover:bg-popSoft"
+            className="grid place-items-center w-12 h-12 rounded-full bg-white text-jet shadow-md hover:bg-popSoft transition-[rotate,background-color] duration-300 hover:rotate-90"
           >
-            <Plus className="w-7 h-7" aria-hidden="true" strokeWidth={2.5} />
+            <Plus className="w-6 h-6" aria-hidden="true" strokeWidth={2.75} />
           </button>
         </li>
         {right.map(tab)}
