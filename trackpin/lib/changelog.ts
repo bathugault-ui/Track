@@ -15,8 +15,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-11",
     title: "Une barre d’onglets en bas, à portée de pouce",
     items: [
-      "Sur téléphone, Accueil, Projets, Artistes et Messages sont en bas de l’écran, chacun avec sa couleur ; le bouton + au centre crée un projet, une version ou un artiste.",
-      "Une fine onde court au-dessus de la barre pendant la lecture. Quand vous faites défiler, la barre se réduit pour laisser la place ; elle revient dès que vous remontez.",
+      "Sur téléphone, Accueil, Projets, Artistes et Messages sont en bas de l’écran ; le bouton + au centre crée un projet, une version ou un artiste.",
+      "Pendant l’écoute, une fine ligne sur le haut de la barre suit la progression du morceau. Quand vous faites défiler, la barre se réduit pour laisser la place ; elle revient dès que vous remontez.",
       "Quittez un projet pendant l’écoute : un mini-lecteur garde la musique et vous ramène au même instant.",
     ],
   },

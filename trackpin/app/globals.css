@@ -255,11 +255,7 @@ input[type="checkbox"]:checked { animation: tp-pop 0.28s cubic-bezier(0.34, 1.56
 :root[data-theme="dark"] .text-pink-800 { color: #F9A8D4; }
 :root[data-theme="dark"] .text-blue-800 { color: #93C5FD; }
 
-/* Barre du bas : onde aux couleurs des onglets, qui court pendant la lecture */
-.wv-navwave svg { position: absolute; inset: 0 auto 0 0; height: 100%; width: 200%; animation: wv-navdrift 3.2s linear infinite; animation-play-state: paused; transition: transform 0.5s ease; }
-@keyframes wv-navdrift { to { translate: -50% 0; } }
-.wv-navwave[data-nav-wave="on"] svg { animation-play-state: running; }
-.wv-navwave[data-nav-wave="off"] svg { transform: scaleY(0.12); }
-@media (prefers-reduced-motion: reduce) {
-  .wv-navwave svg { animation: none; }
-}
+/* Barre du bas « encre » : verre clair (ou anthracite), contour à peine visible, ombre douce */
+.wv-navbar { box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.09), 0 10px 30px -14px rgb(0 0 0 / 0.25), 0 2px 6px -3px rgb(0 0 0 / 0.12); }
+:root[data-theme="dark"] .wv-navbar { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -14px rgb(0 0 0 / 0.6); }
+.wv-navplus { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 2px 8px -3px rgb(3 105 161 / 0.35); }
