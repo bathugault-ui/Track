@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-ecoute-ab",
+    date: "2026-12-11",
+    title: "Carte d’écoute du client et comparaison A/B",
+    items: [
+      "Sur l’onde, une bande orange montre les passages que votre client a le plus réécoutés. Le résumé indique « Réécouté 6× : Refrain 1 » et ce qu’il n’a pas écouté ; touchez-le pour le mettre en boucle.",
+      "Bouton « A/B » à côté des versions : basculez entre deux versions au même instant, volume égalisé. L’autre version est préchargée pour une bascule quasi immédiate.",
+    ],
+  },
+  {
     id: "2026-12-11-flac",
     date: "2026-12-11",
     title: "Fichiers lourds : compression automatique sans perte",

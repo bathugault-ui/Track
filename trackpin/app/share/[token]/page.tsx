@@ -500,6 +500,14 @@ export default function ShareClientPage() {
       .then(() => undefined, () => undefined);
   };
 
+  /** Carte d'écoute : le temps réellement écouté par passage, envoyé par salves (jamais en démo). */
+  const handleListenHeat = (versionLabel: string, buckets: number[]) => {
+    if (!isLiveRef.current) return;
+    supabase!
+      .rpc("add_listen_heat", { p_token: token, p_version_label: versionLabel, p_buckets: buckets })
+      .then(() => undefined, () => undefined);
+  };
+
   const unreadFromStudio = messages.filter((m) => m.author_role === "creator" && !m.read_at).length;
 
   const handleAddComment = async (newComment: Omit<TrackComment, "id">) => {
@@ -726,6 +734,7 @@ export default function ShareClientPage() {
           onCheckPayment={isSupabaseConfigured ? () => confirmPayment(checkoutSessionRef.current) : undefined}
           onApprove={handleApprove}
           onListened={handleListened}
+          onListenHeat={handleListenHeat}
           onLiveActivity={room.setActivity}
           onNoteTyping={(on, at) => room.setTyping(on, "note", at)}
           belowPlayer={<ReferencePanel mode="client" store={files} mixLoudness={project.versions[project.versions.length - 1]?.lufs_integrated} />}

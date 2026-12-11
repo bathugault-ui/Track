@@ -32,6 +32,8 @@ import {
   ListMusic,
   Zap,
   ClipboardCheck,
+  Flame,
+  ArrowLeftRight,
 } from "lucide-react";
 import { VoiceClip, VoiceRecorder, type VoiceDraft } from "@/components/VoiceNote";
 import { roundBadge, roundInfo } from "@/lib/rounds";
@@ -106,6 +108,10 @@ interface StudioPlayerProps {
   belowPlayer?: React.ReactNode;
   /** Dans « Livraison », sous le master (ex. stems). */
   deliveryExtra?: React.ReactNode;
+  /** Client : temps d'écoute réelle par case (100 cases par version, en dixièmes de seconde), envoyé par salves. */
+  onListenHeat?: (versionLabel: string, buckets: number[]) => void;
+  /** Studio : carte d'écoute du client, par version (mêmes cases). */
+  listenHeat?: Record<string, number[]>;
   /** Client : appelé une fois par version, après 10 secondes d'écoute réelle (« Vu par le client »). */
   onListened?: (versionLabel: string) => void;
   /** Ouvre un onglet depuis l'extérieur (ex : tâche du tableau de bord) ; « at » distingue deux demandes identiques. */
@@ -189,6 +195,8 @@ export default function StudioPlayer({
   onToggleResolve,
   onUpdateSections,
   onToggleFixReady,
+  onListenHeat,
+  listenHeat,
   onUnlockPayment,
   onMarkPaid,
   onDeclarePaid,
@@ -227,6 +235,40 @@ export default function StudioPlayer({
   listenRef.current.label = currentVersion?.label || "";
   const onListenedRef = useRef(onListened);
   onListenedRef.current = onListened;
+  // Carte d'écoute (client) : secondes réellement écoutées par case, envoyées toutes les 20 s
+  const heatRef = useRef<Record<string, Float64Array>>({});
+  const onListenHeatRef = useRef(onListenHeat);
+  onListenHeatRef.current = onListenHeat;
+  const flushHeat = useCallback(() => {
+    const send = onListenHeatRef.current;
+    if (!send) return;
+    for (const [label, arr] of Object.entries(heatRef.current)) {
+      const out: number[] = [];
+      let total = 0;
+      for (let i = 0; i < 100; i++) {
+        const whole = Math.floor(arr[i]);
+        out.push(whole);
+        arr[i] -= whole; // on garde les fractions pour la salve suivante
+        total += whole;
+      }
+      if (total > 0) send(label, out);
+    }
+  }, []);
+  useEffect(() => {
+    if (!onListenHeat) return;
+    const timer = window.setInterval(flushHeat, 20000);
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flushHeat();
+    };
+    window.addEventListener("pagehide", flushHeat);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pagehide", flushHeat);
+      document.removeEventListener("visibilitychange", onHide);
+      flushHeat();
+    };
+  }, [Boolean(onListenHeat), flushHeat]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Changement de projet ou nouvelle version : on se place sur la plus récente
   const versionCount = project.versions.length;
@@ -301,6 +343,8 @@ export default function StudioPlayer({
   const [toolsOpen, setToolsOpen] = useState(false);
   // Structure du morceau (repères Intro / Couplet / Refrain…)
   const [structureOpen, setStructureOpen] = useState(false);
+  // A / B : deux versions comparées au même instant
+  const [abPair, setAbPair] = useState<{ a: number; b: number } | null>(null);
   // Tableau des corrections (studio) et « ce qui a changé » (client)
   const [fixOpen, setFixOpen] = useState(true);
   const [changesAll, setChangesAll] = useState(false);
@@ -554,6 +598,10 @@ export default function StudioPlayer({
   const effectiveAudioUrl = listeningCopy
     ? currentVersion?.preview_url || (isRealVersion ? undefined : shouldWatermark ? demoProtectedUrl : demoCleanUrl)
     : currentVersion?.audio_url || (isRealVersion ? undefined : demoCleanUrl);
+  const urlFor = (v: (typeof project.versions)[number] | undefined) =>
+    listeningCopy
+      ? v?.preview_url || (v?.preview_status ? undefined : shouldWatermark ? demoProtectedUrl : demoCleanUrl)
+      : v?.audio_url || (v?.preview_status ? undefined : demoCleanUrl);
   // Ancienne version (130 barres) : on recalcule une onde précise depuis le son, une seule fois.
   // Le créateur l'enregistre ; le client la calcule simplement pour lui.
   const upgradingRef = useRef<Set<string>>(new Set());
@@ -643,11 +691,15 @@ export default function StudioPlayer({
     if (!keepAB) stopAB();
     const savedTime = audioRef.current?.currentTime || currentTime;
     const wasPlaying = isPlaying;
+    // Le même instant dans l'autre version (appliqué dès que son fichier est prêt)
+    pendingSeekRef.current = savedTime;
     setActiveVersionIndex(idx);
 
     requestAnimationFrame(() => {
       if (audioRef.current) {
         audioRef.current.currentTime = savedTime;
+        // Même fichier ou déjà chargé : pas d'attente de « loadedmetadata »
+        if (audioRef.current.readyState >= 1) pendingSeekRef.current = null;
         if (wasPlaying) {
           audioRef.current.play().catch(() => {});
         }
@@ -716,6 +768,10 @@ export default function StudioPlayer({
           L.reported.add(L.label);
           onListenedRef.current?.(L.label);
         }
+        if (onListenHeatRef.current && el.duration && isFinite(el.duration)) {
+          const arr = (heatRef.current[L.label] ||= new Float64Array(100));
+          arr[Math.min(99, Math.max(0, Math.floor((L.lastT / el.duration) * 100)))] += delta * 10;
+        }
       }
       L.lastT = t;
 
@@ -750,9 +806,15 @@ export default function StudioPlayer({
     };
 
     // L'état du bouton suit le lecteur réel (changement de source, fin de piste...)
-    const onEnded = () => setIsPlaying(false);
+    const onEnded = () => {
+      setIsPlaying(false);
+      flushHeat();
+    };
     const onPlay = () => setIsPlaying(true);
-    const onPause = () => setIsPlaying(false);
+    const onPause = () => {
+      setIsPlaying(false);
+      flushHeat();
+    };
 
     el.addEventListener("timeupdate", onTimeUpdate);
     el.addEventListener("loadedmetadata", onLoadedMetadata);
@@ -1261,6 +1323,53 @@ export default function StudioPlayer({
           .filter((c) => c.resolved && c.fixed_in_version === lastVersion.label && c.version_label !== lastVersion.label && project.versions.some((v) => v.label === c.version_label))
           .sort((a, b) => a.timestamp_sec - b.timestamp_sec)
       : [];
+  // Carte d'écoute (studio) : où le client a réécouté, ce qu'il a sauté
+  const heat = mode === "creator" && currentVersion ? listenHeat?.[currentVersion.label] : undefined;
+  const heatInfo = (() => {
+    if (!heat || heat.length !== 100 || duration <= 0) return null;
+    const bucket = duration / 100;
+    const plays = heat.map((h) => h / 10 / bucket);
+    const totalSec = heat.reduce((a, b) => a + b, 0) / 10;
+    if (totalSec < Math.min(20, duration * 0.3)) return null;
+    const heard = plays.filter((x) => x > 0.05);
+    const avg = heard.length ? heard.reduce((a, b) => a + b, 0) / heard.length : 0;
+    const max = Math.max(...plays);
+    const runs = (test: (x: number) => boolean) => {
+      const out: { from: number; to: number; peak: number }[] = [];
+      let start = -1;
+      for (let i = 0; i <= 100; i++) {
+        if (i < 100 && test(plays[i])) {
+          if (start < 0) start = i;
+        } else if (start >= 0) {
+          out.push({ from: start, to: i, peak: Math.max(...plays.slice(start, i)) });
+          start = -1;
+        }
+      }
+      return out;
+    };
+    const hotLimit = Math.max(1.5, avg * 1.4);
+    const hot = runs((x) => x >= hotLimit)
+      .filter((r) => r.to - r.from >= 2)
+      .sort((a, b) => b.peak - a.peak)
+      .slice(0, 2);
+    const skipped =
+      avg >= 0.8
+        ? runs((x) => x < 0.15)
+            .filter((r) => r.to - r.from >= 4)
+            .sort((a, b) => b.to - b.from - (a.to - a.from))
+            .slice(0, 1)
+        : [];
+    const at = (i: number) => Number(((i / 100) * duration).toFixed(1));
+    return {
+      plays,
+      max,
+      listens: totalSec / duration,
+      hot: hot.map((r) => ({ a: at(r.from), b: at(r.to), times: Math.round(r.peak) })),
+      skipped: skipped.map((r) => ({ a: at(r.from), b: at(r.to) })),
+    };
+  })();
+  const shortTime = (t: number) => formatTimecode(t).replace(/^00:/, "0:").replace(/\.\d$/, "");
+  const zoneName = (a: number) => sectionAt(sections, a + 0.05)?.label;
   // Sous-titres : notes ouvertes de cette version qu'on entend en ce moment
   const subtitleNotes =
     subtitles && duration > 0
@@ -1706,6 +1815,24 @@ export default function StudioPlayer({
                 {ver.label}
               </button>
             ))}
+            {project.versions.length > 1 && (
+              <button
+                type="button"
+                aria-pressed={Boolean(abPair)}
+                aria-controls={abPair ? "ab-panel" : undefined}
+                onClick={() => {
+                  if (abPair) return setAbPair(null);
+                  const cur = activeVersionIndex;
+                  setAbPair(cur > 0 ? { a: cur - 1, b: cur } : { a: 0, b: 1 });
+                }}
+                className={`shrink-0 inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full text-sm font-semibold border transition ${
+                  abPair ? "bg-lime text-jet border-lime" : "bg-surface text-ink border-stone hover:border-stoneStrong"
+                }`}
+              >
+                <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
+                A/B
+              </button>
+            )}
             {mode === "creator" && onAddVersion && (
               <button
                 type="button"
@@ -1715,6 +1842,63 @@ export default function StudioPlayer({
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
               </button>
+            )}
+          </div>
+        )}
+
+        {abPair && project.versions[abPair.a] && project.versions[abPair.b] && (
+          <div id="ab-panel" role="group" aria-label="Comparer deux versions au même instant" className="mt-2 p-2 rounded-2xl bg-alabaster">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(["A", "B"] as const).map((side) => {
+                const idx = side === "A" ? abPair.a : abPair.b;
+                const on = activeVersionIndex === idx;
+                return (
+                  <button
+                    key={side}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => {
+                      if (!on) {
+                        handleSwitchVersion(idx);
+                        setAnnounce(`${side} : ${project.versions[idx].label}, même instant.`);
+                      }
+                    }}
+                    className={`flex items-center justify-center gap-2 min-h-[52px] px-3 rounded-xl text-base font-bold border transition ${
+                      on ? (side === "A" ? "bg-ink text-onInk border-ink" : "bg-lime text-jet border-lime") : "bg-surface text-ink border-stone hover:border-stoneStrong"
+                    }`}
+                  >
+                    <span className="text-xs font-black opacity-70">{side}</span>
+                    <span className="truncate">{shortLabel(project.versions[idx].label)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted">
+              {(["a", "b"] as const).map((k) => (
+                <label key={k} className="inline-flex items-center gap-1">
+                  <span className="font-semibold">{k.toUpperCase()}</span>
+                  <select
+                    value={abPair[k]}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      const other = k === "a" ? "b" : "a";
+                      setAbPair(abPair[other] === v ? { a: abPair.b, b: abPair.a } : { ...abPair, [k]: v });
+                    }}
+                    className="min-h-[36px] max-w-[9rem] px-2 rounded-lg bg-surface border border-stone text-ink text-xs"
+                  >
+                    {project.versions.map((v, i) => (
+                      <option key={v.id} value={i}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <span>Même instant{lufsMatch ? ", volume égalisé" : ""}</span>
+            </div>
+            {/* L'autre version est préchargée : la bascule est quasi immédiate */}
+            {urlFor(project.versions[activeVersionIndex === abPair.a ? abPair.b : abPair.a]) && (
+              <audio preload="auto" src={urlFor(project.versions[activeVersionIndex === abPair.a ? abPair.b : abPair.a])} hidden aria-hidden="true" />
             )}
           </div>
         )}
@@ -1840,6 +2024,18 @@ export default function StudioPlayer({
                 <span className={`flex-1 w-0.5 rounded-full ${livePeer.writing ? "bg-[#FF7A45]" : "bg-emerald-500"} opacity-80`} />
               </span>
             )}
+            {/* Carte d'écoute du client (studio) : plus c'est vif, plus le passage a été réécouté */}
+            {heatInfo && (
+              <span aria-hidden="true" data-heat-strip="" className="pointer-events-none absolute inset-x-0 top-0 z-[6] flex h-1.5">
+                {heatInfo.plays.map((x, i) => (
+                  <span
+                    key={i}
+                    className="flex-1 h-full"
+                    style={{ backgroundColor: "#FF7A45", opacity: x <= 0.05 ? 0 : 0.15 + 0.85 * Math.min(1, x / heatInfo.max) }}
+                  />
+                ))}
+              </span>
+            )}
             {/* Structure du morceau : un trait et un nom au début de chaque partie */}
             {duration > 0 &&
               sections.map((sec, i) => {
@@ -1943,6 +2139,52 @@ export default function StudioPlayer({
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
+          </div>
+        )}
+
+        {/* Résumé de l'écoute du client (studio) */}
+        {heatInfo && currentVersion && (
+          <div role="region" aria-labelledby="heat-title" className="mt-2 px-3 py-2.5 rounded-xl bg-alabaster">
+            <p id="heat-title" className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+              <Flame className="w-4 h-4 text-[#C2410C] dark:text-[#FF7A45]" aria-hidden="true" />
+              Écoute du client · {shortLabel(currentVersion.label)}
+              <span className="font-normal text-muted">
+                · {heatInfo.listens < 1.5 ? "environ 1 écoute" : `environ ${Math.round(heatInfo.listens)} écoutes`}
+              </span>
+            </p>
+            {(heatInfo.hot.length > 0 || heatInfo.skipped.length > 0) && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {heatInfo.hot.map((h) => (
+                  <button
+                    key={`h${h.a}`}
+                    type="button"
+                    onClick={() => {
+                      setLoopA(h.a);
+                      setLoopB(h.b);
+                      setLoopEnabled(true);
+                      seekTo(h.a);
+                      setAnnounce(`Passage réécouté ${h.times} fois, en boucle.`);
+                    }}
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-full bg-surface border border-stone text-xs font-semibold text-ink hover:border-stoneStrong"
+                  >
+                    <Repeat className="w-3.5 h-3.5" aria-hidden="true" />
+                    Réécouté {h.times}× : {zoneName(h.a) ? `${zoneName(h.a)} · ` : ""}
+                    {shortTime(h.a)}–{shortTime(h.b)}
+                  </button>
+                ))}
+                {heatInfo.skipped.map((h) => (
+                  <button
+                    key={`s${h.a}`}
+                    type="button"
+                    onClick={() => seekTo(h.a)}
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-full bg-surface border border-dashed border-stoneStrong text-xs font-semibold text-muted hover:text-ink"
+                  >
+                    Pas écouté : {zoneName(h.a) ? `${zoneName(h.a)} · ` : ""}
+                    {shortTime(h.a)}–{shortTime(h.b)}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

@@ -74,6 +74,12 @@ const isFreshDemo = () => typeof window !== "undefined" && (window as unknown as
 /** Projet d'exemple ouvert depuis « Bien démarrer » : local, jamais enregistré. */
 const EXAMPLE_ID = "demo-example";
 
+/** Démo : Lucas a réécouté le refrain plusieurs fois et n'est pas allé jusqu'à la fin (morceau de 12 s, cases de 0,12 s). */
+const DEMO_HEAT: number[] = Array.from({ length: 100 }, (_, i) => {
+  const plays = i < 42 ? 2 : i < 63 ? 6 : i < 88 ? 2 : 0;
+  return plays * 1.2;
+});
+
 const INITIAL_DEMO_PROJECT: TrackProject = {
   id: "demo-project-1",
   title: "Nuit Blanche — Mix Master V2 (Démo Studio)",
@@ -406,6 +412,10 @@ export default function DashboardPage() {
   const deepLinkRef = useRef<{ projet?: string; ouvrir?: string; reglages?: string } | null>(null);
   const closeStudioSettings = useCallback(() => setStudioSettingsOpen(false), []);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_DEMO_PROJECT.id);
+  // Carte d'écoute du client, par projet puis par version (100 cases, dixièmes de seconde)
+  const [listenHeat, setListenHeat] = useState<Record<string, Record<string, number[]>>>({
+    [INITIAL_DEMO_PROJECT.id]: { "V2 · Master Final": DEMO_HEAT },
+  });
   const [previewRole, setPreviewRole] = useState<"creator" | "client">("creator");
   // « Vue client » : réservée aux comptes listés dans NEXT_PUBLIC_CLIENT_PREVIEW_USERS (identifiants Supabase),
   // toujours visible dans la démo, jamais dans la démo bêta (NEXT_PUBLIC_STUDIO_ONLY=on)
@@ -1349,6 +1359,21 @@ export default function DashboardPage() {
   };
 
   // « Vu par le client » : visites et écoutes de tous les projets du studio (RLS : les siens seulement)
+  const loadListenHeat = async (projectId: string) => {
+    if (!supabase) return;
+    const { data } = await supabase.from("listen_heat").select("version_label, buckets").eq("project_id", projectId);
+    if (!data) return;
+    const byVersion: Record<string, number[]> = {};
+    for (const row of data as { version_label: string; buckets: number[] }[]) byVersion[row.version_label] = row.buckets;
+    setListenHeat((prev) => ({ ...prev, [projectId]: byVersion }));
+  };
+
+  useEffect(() => {
+    const p = projects.find((x) => x.id === selectedProjectId);
+    if (p && isLiveProject(p)) void loadListenHeat(p.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedProjectId]);
+
   const loadActivity = async () => {
     if (!supabase) return;
     const { data } = await supabase
@@ -2377,6 +2402,7 @@ export default function DashboardPage() {
           onUpdatePrice={handleUpdatePrice}
           onUpdateSections={handleUpdateSections}
           onToggleFixReady={handleToggleFixReady}
+          listenHeat={listenHeat[activeProject.id]}
           onUpdateRounds={handleUpdateRounds}
           onSendFeedback={handlePreviewSendFeedback}
           onApprove={handleApprove}
