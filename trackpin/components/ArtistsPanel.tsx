@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, ExternalLink, MessageCircle, MessageSquare, Pencil, Plus, RefreshCw, Trash2, UserPlus, Users } from "lucide-react";
 import Dialog from "@/components/Dialog";
@@ -18,6 +18,8 @@ interface Props {
   onNewProject?: (artistId: string) => void;
   /** « Nouvel artiste » : juste un nom (et un e-mail facultatif), lien partageable tout de suite. */
   onCreate?: (name: string, email: string | null) => Promise<StudioClient>;
+  /** Change de valeur pour ouvrir « Nouvel artiste » (raccourci du bouton + de la barre du bas). */
+  createRequest?: number;
 }
 
 const dateFr = (iso: string | null) =>
@@ -37,7 +39,7 @@ export function artistUrl(token: string) {
 export const spaceMessage = (name: string, url: string) =>
   `Salut ${name} ! Voici ton espace : ${url}\nTous nos projets y seront, prêts à écouter. Garde ce lien.`;
 
-export default function ArtistsPanel({ artists, projects, onOpenProject, onRename, onNewLink, onRemove, onNewProject, onCreate }: Props) {
+export default function ArtistsPanel({ artists, projects, onOpenProject, onRename, onNewLink, onRemove, onNewProject, onCreate, createRequest }: Props) {
   const [creatingOpen, setCreatingOpen] = useState(false);
   const [cName, setCName] = useState("");
   const [cEmail, setCEmail] = useState("");
@@ -83,6 +85,18 @@ export default function ArtistsPanel({ artists, projects, onOpenProject, onRenam
   const list = artists
     .map((a) => ({ a, s: artistSummary(a, projects) }))
     .sort((x, y) => (y.s.last || "").localeCompare(x.s.last || ""));
+
+  // Raccourci « Nouvel artiste » du bouton + (barre du bas)
+  const createRequestRef = useRef(0);
+  useEffect(() => {
+    if (!createRequest || createRequest === createRequestRef.current || !onCreate) return;
+    createRequestRef.current = createRequest;
+    setCName("");
+    setCEmail("");
+    setError("");
+    setJustCreated(null);
+    setCreatingOpen(true);
+  }, [createRequest, onCreate]);
 
   return (
     <div>

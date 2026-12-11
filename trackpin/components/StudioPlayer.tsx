@@ -103,6 +103,10 @@ interface StudioPlayerProps {
   onAddVersion?: (label: string, file: File, onProgress?: (message: string) => void) => Promise<string | void>;
   /** Supprime une version et ses fichiers (libère de la place). Refusé pour la dernière ou la version validée. */
   onDeleteVersion?: (versionId: string) => Promise<void>;
+  /** Mini-lecteur du studio : accès au son en cours pour continuer l'écoute hors du projet. */
+  exposePlayer?: (api: PlayerHandle | null) => void;
+  /** Change de valeur pour ouvrir « Ajouter une version » (raccourci du bouton +). */
+  versionDialogRequest?: number;
   /** Créateur : dépose (ou remplace) le master de livraison. */
   onUploadMaster?: (file: File, onProgress?: (message: string) => void) => Promise<string | void>;
   /** Créateur : change le prix du master (en centimes ; 0 = gratuit). Impossible une fois payé. */
@@ -190,6 +194,13 @@ function Switch({ checked, onChange, label, hint }: { checked: boolean; onChange
   );
 }
 
+/** Commandes du lecteur pour le mini-lecteur (studio). */
+export interface PlayerHandle {
+  audio: HTMLAudioElement;
+  toggle: () => Promise<void>;
+  versionLabel: () => string;
+}
+
 export default function StudioPlayer({
   project,
   mode,
@@ -212,6 +223,8 @@ export default function StudioPlayer({
   onRegeneratePreview,
   onAddVersion,
   onDeleteVersion,
+  exposePlayer,
+  versionDialogRequest,
   onUploadMaster,
   onUpdatePrice,
   onCheckPayment,
@@ -745,6 +758,26 @@ export default function StudioPlayer({
       setHasListened(true);
     }
   };
+
+  // Mini-lecteur : il pilote ce lecteur (même son, mêmes réglages) quand on quitte le projet
+  const toggleRef = useRef(togglePlay);
+  toggleRef.current = togglePlay;
+  const versionLabelRef = useRef("");
+  versionLabelRef.current = currentVersion?.label || "";
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!exposePlayer || !audio) return;
+    exposePlayer({ audio, toggle: () => toggleRef.current(), versionLabel: () => versionLabelRef.current });
+    return () => exposePlayer(null);
+  }, [exposePlayer]);
+  // Raccourci « Nouvelle version » du bouton + (barre du bas)
+  const versionRequestRef = useRef(0);
+  useEffect(() => {
+    if (!versionDialogRequest || versionDialogRequest === versionRequestRef.current) return;
+    versionRequestRef.current = versionDialogRequest;
+    if (mode === "creator" && onAddVersion) openVersionDialog();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versionDialogRequest]);
 
   const seekTo = (sec: number, pinNote = false) => {
     const target = Math.max(0, Math.min(duration, Number(sec.toFixed(1))));

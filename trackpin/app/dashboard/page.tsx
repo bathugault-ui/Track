@@ -25,7 +25,10 @@ import StudioPlayer, { type PlayerTab } from "@/components/StudioPlayer";
 import ClientNotifyPanel from "@/components/ClientNotifyPanel";
 import ClientActivityPanel from "@/components/ClientActivityPanel";
 import MessagesSheet, { MessagesButton } from "@/components/MessagesSheet";
-import BottomNav, { type DashSection } from "@/components/BottomNav";
+import BottomNav, { type DashSection, type NewAction } from "@/components/BottomNav";
+import MiniPlayer from "@/components/MiniPlayer";
+import type { PlayerHandle } from "@/components/StudioPlayer";
+import { ListMusic as NewProjectIcon, Upload as NewVersionIcon, UserPlus as NewArtistIcon } from "lucide-react";
 import { isEmailAddress, NOTIFICATION_LABELS, type NotificationKind } from "@/lib/emailTemplates";
 import ThemeToggle from "@/components/ThemeToggle";
 import CreatorDashboard from "@/components/CreatorDashboard";
@@ -402,6 +405,21 @@ export default function DashboardPage() {
   // Barre d'onglets du bas (téléphone) : section du tableau de bord affichée
   const [dashSection, setDashSection] = useState<DashSection>("todo");
   const [taskCount, setTaskCount] = useState(0);
+  // Mini-lecteur : le projet écouté reste ouvert en arrière-plan quand on revient au tableau de bord
+  const [player, setPlayer] = useState<PlayerHandle | null>(null);
+  const [miniActive, setMiniActive] = useState(false);
+  // Raccourcis du bouton + : ouvrir « Ajouter une version » ou « Nouvel artiste »
+  const [versionRequest, setVersionRequest] = useState(0);
+  const [artistRequest, setArtistRequest] = useState(0);
+  // Une demande ne sert qu'une fois : sinon elle se rejouerait à la prochaine ouverture
+  useEffect(() => {
+    if (!versionRequest && !artistRequest) return;
+    const t = window.setTimeout(() => {
+      setVersionRequest(0);
+      setArtistRequest(0);
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [versionRequest, artistRequest]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [messagesError, setMessagesError] = useState("");
   const [studioSettingsOpen, setStudioSettingsOpen] = useState(false);
@@ -631,6 +649,9 @@ export default function DashboardPage() {
   // Onglet du projet à ouvrir (une tâche « Répondre » ouvre les notes, « Déposer le master » la livraison…)
   const [playerTab, setPlayerTab] = useState<{ tab: PlayerTab; at: number }>();
   const openProject = (projectId: string, focus?: FocusTarget) => {
+    // Autre projet : le mini-lecteur s'arrête (le lecteur affiché prend le relais)
+    if (projectId !== selectedProjectId) player?.audio.pause();
+    setMiniActive(false);
     setSelectedProjectId(projectId);
     setPlayerTab({
       tab: focus === "client" ? "client" : focus === "master" || focus === "approval" ? "delivery" : "notes",
@@ -659,6 +680,8 @@ export default function DashboardPage() {
   }, [view, activeProject?.id]);
 
   const backToDashboard = () => {
+    // Un morceau joue : il continue dans le mini-lecteur
+    setMiniActive(Boolean(player && !player.audio.paused));
     setMessagesOpen(false);
     setView("dashboard");
     setPreviewRole("creator");
@@ -2246,8 +2269,8 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      <main id="contenu" className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 ${view === "project" ? "pb-32 lg:pb-24" : "pb-28 lg:pb-10"}`}>
-        {view === "dashboard" || !activeProject ? (
+      <main id="contenu" className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 ${view === "project" ? "pb-32 lg:pb-24" : miniActive ? "pb-44 lg:pb-28" : "pb-28 lg:pb-10"}`}>
+        {(view === "dashboard" || !activeProject) && (
           <>
           {showOnboarding && (
             <OnboardingChecklist
@@ -2287,6 +2310,7 @@ export default function DashboardPage() {
                   onRemove={removeArtist}
                   onNewProject={(id) => openNewProject(id)}
                   onCreate={createArtist}
+                  createRequest={artistRequest}
                 />
               ) : undefined
             }
@@ -2305,8 +2329,9 @@ export default function DashboardPage() {
             </Link>
           )}
           </>
-        ) : (
-        <>
+        )}
+        {activeProject && (view === "project" || miniActive) && (
+        <div hidden={view !== "project"} data-project-view="">
         <div className="mb-5 flex items-center justify-between gap-2">
           <button
             type="button"
@@ -2448,6 +2473,8 @@ export default function DashboardPage() {
           onRegeneratePreview={handleRegeneratePreview}
           onAddVersion={handleAddVersion}
           onDeleteVersion={handleDeleteVersion}
+          exposePlayer={setPlayer}
+          versionDialogRequest={versionRequest}
           onUploadMaster={handleUploadMaster}
           onUpdatePrice={handleUpdatePrice}
           onUpdateSections={handleUpdateSections}
@@ -2491,7 +2518,7 @@ export default function DashboardPage() {
           />
           </div>
         )}
-        </>
+        </div>
         )}
 
         {userEmail && supabase && (
@@ -2520,7 +2547,51 @@ export default function DashboardPage() {
         todoCount={taskCount}
         unreadCount={projects.reduce((n, p) => n + unreadFor(p.id), 0)}
         showArtists={projects.length > 0 || artists.length > 0}
+        newActions={(() => {
+          const actions: NewAction[] = [{ id: "project", label: "Nouveau projet", hint: "Un mix à faire écouter", Icon: NewProjectIcon, onClick: () => openNewProject() }];
+          const last = activeProject && activeProject.versions.length > 0 ? activeProject : null;
+          if (last)
+            actions.push({
+              id: "version",
+              label: "Nouvelle version",
+              hint: last.title,
+              Icon: NewVersionIcon,
+              onClick: () => {
+                if (view !== "project") openProject(last.id);
+                setVersionRequest(Date.now());
+              },
+            });
+          if (projects.length > 0 || artists.length > 0)
+            actions.push({
+              id: "artist",
+              label: "Nouvel artiste",
+              hint: "Un espace et un lien pour un client",
+              Icon: NewArtistIcon,
+              onClick: () => {
+                if (view === "project") backToDashboard();
+                setDashSection("artists");
+                setArtistRequest(Date.now());
+              },
+            });
+          return actions;
+        })()}
       />
+
+      {view === "dashboard" && miniActive && player && activeProject && (
+        <MiniPlayer
+          player={player}
+          title={activeProject.title}
+          onOpen={() => {
+            setMiniActive(false);
+            setView("project");
+            window.scrollTo({ top: 0 });
+          }}
+          onClose={() => {
+            player.audio.pause();
+            setMiniActive(false);
+          }}
+        />
+      )}
 
       {view === "project" && activeProject && (() => {
         const thread = messages[activeProject.id] || [];
