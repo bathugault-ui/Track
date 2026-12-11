@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-annuler",
+    date: "2026-12-11",
+    title: "« Annuler » partout",
+    items: [
+      "Après une suppression ou une note corrigée, un bouton « Annuler » reste quelques secondes, au lieu des fenêtres de confirmation.",
+      "Références repliées en une ligne : vos notes et celles du client restent juste sous le lecteur.",
+    ],
+  },
+  {
     id: "2026-12-11-prochaine-etape",
     date: "2026-12-11",
     title: "Plus clair au quotidien",

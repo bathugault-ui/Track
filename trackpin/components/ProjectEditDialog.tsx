@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import Dialog from "@/components/Dialog";
 import type { TrackProject } from "@/lib/types";
 
@@ -21,12 +21,11 @@ interface Props {
 const field =
   "mt-1 w-full min-h-[48px] px-4 rounded-xl bg-canvas border border-stoneStrong/70 text-base text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-ink";
 
-/** « Modifier le projet » : nom, BPM, e-mail du client, et suppression définitive (avec confirmation). */
+/** « Modifier le projet » : nom, BPM, e-mail du client, et suppression définitive (avec « Annuler » pendant quelques secondes). */
 export default function ProjectEditDialog({ project, onClose, onSave, onDelete }: Props) {
   const [title, setTitle] = useState("");
   const [bpm, setBpm] = useState("120");
   const [email, setEmail] = useState("");
-  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
   const [error, setError] = useState("");
 
@@ -35,7 +34,6 @@ export default function ProjectEditDialog({ project, onClose, onSave, onDelete }
     setTitle(project.title);
     setBpm(String(project.bpm || 120));
     setEmail(project.client_email || "");
-    setConfirming(false);
     setBusy(null);
     setError("");
   }, [project]);
@@ -70,50 +68,9 @@ export default function ProjectEditDialog({ project, onClose, onSave, onDelete }
     }
   };
 
-  const versions = project.versions.length;
-  const notes = project.comments.length;
-
   return (
-    <Dialog open onClose={onClose} title={confirming ? "Supprimer ?" : "Modifier le projet"}>
-      {confirming ? (
-        <div>
-          <p className="text-base text-ink">
-            <strong className="font-semibold">« {project.title} »</strong> sera supprimé définitivement.
-          </p>
-          <ul className="mt-3 space-y-1.5 text-sm text-muted list-disc pl-5">
-            <li>
-              {versions} version{versions > 1 ? "s" : ""}, {notes} note{notes > 1 ? "s" : ""}, les messages et tous les fichiers audio.
-            </li>
-            <li>Le lien du client ne fonctionnera plus.</li>
-            {project.is_paid && <li className="text-vermilionInk font-semibold">Ce projet est payé : le client ne pourra plus télécharger son master.</li>}
-          </ul>
-          <p className="mt-3 text-sm font-semibold text-ink">Cette action est irréversible.</p>
-          {error && (
-            <p role="alert" className="mt-3 text-sm font-semibold text-vermilionInk">
-              {error}
-            </p>
-          )}
-          <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setConfirming(false)}
-              disabled={busy !== null}
-              className="min-h-[48px] px-5 rounded-full border border-stone text-sm font-semibold text-ink hover:bg-alabaster"
-            >
-              Annuler
-            </button>
-            <button
-              type="button"
-              onClick={remove}
-              disabled={busy !== null}
-              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-full bg-vermilionInk text-white text-sm font-bold hover:opacity-90 disabled:opacity-60"
-            >
-              <Trash2 className="w-4 h-4" aria-hidden="true" />
-              {busy === "delete" ? "Suppression…" : "Supprimer définitivement"}
-            </button>
-          </div>
-        </div>
-      ) : (
+    <Dialog open onClose={onClose} title="Modifier le projet">
+      {(
         <form onSubmit={save} noValidate>
           <label className="block text-sm font-semibold text-ink">
             Nom du projet
@@ -143,13 +100,11 @@ export default function ProjectEditDialog({ project, onClose, onSave, onDelete }
           <div className="mt-6 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
             <button
               type="button"
-              onClick={() => {
-                setError("");
-                setConfirming(true);
-              }}
+              onClick={() => void remove()}
+              disabled={busy !== null}
               className="inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-full text-sm font-semibold text-vermilionInk hover:bg-alabaster"
             >
-              <AlertTriangle className="w-4 h-4" aria-hidden="true" /> Supprimer le projet
+              <Trash2 className="w-4 h-4" aria-hidden="true" /> Supprimer le projet
             </button>
             <button
               type="submit"

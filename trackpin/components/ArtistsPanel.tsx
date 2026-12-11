@@ -48,7 +48,6 @@ export default function ArtistsPanel({ artists, projects, onOpenProject, onRenam
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const copy = async (a: StudioClient) => {
     const url = artistUrl(a.token);
@@ -66,7 +65,6 @@ export default function ArtistsPanel({ artists, projects, onOpenProject, onRenam
     setEditing(a);
     setName(a.name);
     setError("");
-    setConfirmDelete(false);
   };
 
   const run = async (fn: () => Promise<void>, close = true) => {
@@ -359,29 +357,11 @@ export default function ArtistsPanel({ artists, projects, onOpenProject, onRenam
               >
                 <RefreshCw className="w-4 h-4" aria-hidden="true" /> Nouveau lien (l’ancien ne marchera plus)
               </button>
-              {confirmDelete ? (
-                <div className="rounded-2xl border border-red-300 p-3 space-y-2">
-                  <p className="text-sm text-ink">
-                    Supprimer l’espace de {editing.name} ? Ses projets restent intacts, seul le regroupement disparaît.
-                  </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => setConfirmDelete(false)} className="min-h-[44px] rounded-full border border-stone text-sm font-semibold text-ink">
-                      Annuler
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => run(() => onRemove(editing.id))}
-                      className="min-h-[44px] rounded-full bg-red-700 text-white text-sm font-semibold"
-                    >
-                      Supprimer
-                    </button>
-                  </div>
-                </div>
-              ) : (
+              {(
                 <button
                   type="button"
-                  onClick={() => setConfirmDelete(true)}
+                  onClick={() => run(() => onRemove(editing.id))}
+                  disabled={busy}
                   className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] rounded-full text-sm font-semibold text-red-700"
                 >
                   <Trash2 className="w-4 h-4" aria-hidden="true" /> Supprimer l’espace

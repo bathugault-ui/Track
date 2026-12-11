@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Disc3, ExternalLink, Link2, Pause, Play, Plus, Upload, X } from "lucide-react";
+import { showUndo } from "@/components/Undo";
+import { ChevronDown, Disc3, ExternalLink, Link2, Pause, Play, Plus, Upload, X } from "lucide-react";
 import { formatTimecode } from "@/lib/audioUtils";
 import { linkSource, MAX_REFERENCE_BYTES, normalizeLink, REFERENCE_EXT, type ProjectFile, type ProjectFilesStore } from "@/lib/projectFiles";
 
@@ -26,13 +27,16 @@ interface Props {
 }
 
 export default function ReferencePanel({ mode, store, mixLoudness }: Props) {
-  const refs = store.references;
+  const [hidden, setHidden] = useState<string[]>([]);
+  const refs = store.references.filter((r) => !hidden.includes(r.id));
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [matched, setMatched] = useState(true);
+  // Replié par défaut : une ligne, pour garder les notes près du lecteur
+  const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState<null | "file" | "link">(null);
   const [pickedFile, setPickedFile] = useState<File | null>(null);
   const [label, setLabel] = useState("");
@@ -128,11 +132,17 @@ export default function ReferencePanel({ mode, store, mixLoudness }: Props) {
       currentIdRef.current = null;
       setCurrent(null);
     }
-    try {
-      await store.remove(r.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Retrait impossible.");
-    }
+    setHidden((h) => [...h, r.id]);
+    const unhide = () => setHidden((h) => h.filter((id) => id !== r.id));
+    showUndo({
+      message: "Référence retirée",
+      onUndo: unhide,
+      onCommit: async () => {
+        await store.remove(r.id);
+        unhide();
+      },
+      failMessage: "La référence n’a pas pu être retirée.",
+    });
   };
 
   const canRemove = (r: ProjectFile) => mode === "creator" || r.added_by === "client";
@@ -149,17 +159,36 @@ export default function ReferencePanel({ mode, store, mixLoudness }: Props) {
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
       />
-      <div className="flex items-start gap-3">
-        <Disc3 className="mt-0.5 w-5 h-5 shrink-0 text-ink" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <h2 id="ref-title" className="text-base font-bold text-ink">
-            Références{refs.length ? ` · ${refs.length}` : ""}
-          </h2>
-          <p className="text-sm text-muted">
-            {mode === "client" ? "Montrez au studio le son que vous visez : un fichier ou un lien." : "Le son que vise votre client, à écouter au même volume que le mix."}
-          </p>
-        </div>
-      </div>
+      <h2 id="ref-title" className="text-base font-bold text-ink">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="ref-body"
+          onClick={() => {
+            if (open && audioRef.current && !audioRef.current.paused) audioRef.current.pause();
+            setOpen(!open);
+          }}
+          className="-m-2 p-2 w-[calc(100%+1rem)] flex items-center gap-3 text-left rounded-xl min-h-[48px]"
+        >
+          <Disc3 className="w-5 h-5 shrink-0 text-ink" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block">Références{refs.length ? ` · ${refs.length}` : ""}</span>
+            <span className="block text-sm font-normal text-muted truncate">
+              {open
+                ? mode === "client"
+                  ? "Montrez au studio le son que vous visez : un fichier ou un lien."
+                  : "Le son que vise votre client, à écouter au même volume que le mix."
+                : refs.length
+                ? refs.map((r) => r.label).join(" · ")
+                : mode === "client"
+                ? "Ajoutez le son que vous visez (fichier ou lien)"
+                : "Votre client n’en a pas encore ajouté"}
+            </span>
+          </span>
+          <ChevronDown className={`w-5 h-5 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+        </button>
+      </h2>
+      <div id="ref-body" hidden={!open}>
 
       {refs.length === 0 && !adding && (
         <p className="mt-3 text-sm text-muted">
@@ -323,6 +352,7 @@ export default function ReferencePanel({ mode, store, mixLoudness }: Props) {
         </div>
       )}
 
+      </div>
       {error && (
         <p role="alert" className="mt-2 text-sm font-semibold text-vermilionInk">
           {error}

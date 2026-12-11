@@ -47,6 +47,7 @@ import FeedbackButton from "@/components/FeedbackButton";
 import ReferencePanel from "@/components/ReferencePanel";
 import StemsPanel from "@/components/StemsPanel";
 import NextStep from "@/components/NextStep";
+import { showUndo, UndoHost } from "@/components/Undo";
 import ArtistPicker from "@/components/ArtistPicker";
 import FirstMixCard from "@/components/FirstMixCard";
 import { useProjectFiles } from "@/lib/projectFiles";
@@ -1860,12 +1861,24 @@ export default function DashboardPage() {
   };
 
   const removeArtist = async (id: string) => {
-    if (supabase) {
-      const { error } = await supabase.from("studio_clients").delete().eq("id", id);
-      if (error) throw new Error("L’espace n’a pas pu être supprimé.");
-    }
+    const artist = artists.find((a) => a.id === id);
+    if (!artist) return;
+    const linked = projects.filter((p) => p.client_id === id).map((p) => p.id);
     setArtists((prev) => prev.filter((a) => a.id !== id));
     setProjects((prev) => prev.map((p) => (p.client_id === id ? { ...p, client_id: null } : p)));
+    showUndo({
+      message: `Espace de ${artist.name} supprimé`,
+      onUndo: () => {
+        setArtists((prev) => (prev.some((a) => a.id === id) ? prev : [...prev, artist]));
+        setProjects((prev) => prev.map((p) => (linked.includes(p.id) ? { ...p, client_id: id } : p)));
+      },
+      onCommit: async () => {
+        if (!supabase) return;
+        const { error } = await supabase.from("studio_clients").delete().eq("id", id);
+        if (error) throw error;
+      },
+      failMessage: `L’espace de ${artist.name} n’a pas pu être supprimé.`,
+    });
   };
 
   const copyShareUrl = async (project: TrackProject | undefined = activeProject) => {
@@ -1940,7 +1953,22 @@ export default function DashboardPage() {
     setStatusMessage(`« ${project.title} » marqué comme payé : le client peut télécharger le master.`);
   };
 
+  /** Suppression : retirée de l'écran tout de suite, effacée en base après le délai « Annuler ». */
   const handleDeleteProject = async (project: TrackProject) => {
+    const index = projects.findIndex((p) => p.id === project.id);
+    setProjects((prev) => prev.filter((p) => p.id !== project.id));
+    if (activeProject?.id === project.id) backToDashboard();
+    showUndo({
+      message: "Projet supprimé",
+      onUndo: () =>
+        setProjects((prev) => (prev.some((p) => p.id === project.id) ? prev : [...prev.slice(0, Math.max(0, index)), project, ...prev.slice(Math.max(0, index))])),
+      onCommit: () => deleteProjectForGood(project),
+      failMessage: `« ${project.title} » n’a pas pu être supprimé : il est rétabli.`,
+      duration: 8000,
+    });
+  };
+
+  const deleteProjectForGood = async (project: TrackProject) => {
     if (isRealProject(project)) {
       const { data } = await supabase!.auth.getSession();
       const token = data.session?.access_token;
@@ -1956,9 +1984,6 @@ export default function DashboardPage() {
       }
     }
     taskStore.forgetProject(project.id);
-    setProjects((prev) => prev.filter((p) => p.id !== project.id));
-    if (activeProject?.id === project.id) backToDashboard();
-    setStatusMessage(`Projet « ${project.title} » supprimé.`);
   };
 
   const closeNewModal = useCallback(() => {
@@ -2229,7 +2254,13 @@ export default function DashboardPage() {
             isLiveProject(activeProject) ? uploadVoiceNote(activeProject.share_token, blob, sec) : Promise.resolve(URL.createObjectURL(blob))
           }
           voiceDemo={!isLiveProject(activeProject)}
-          onToggleResolve={handleToggleResolve}
+          onToggleResolve={async (id, resolved, fixed) => {
+            await handleToggleResolve(id, resolved, fixed);
+            showUndo({
+              message: resolved ? "Note marquée corrigée" : "Note rouverte",
+              onUndo: () => handleToggleResolve(id, !resolved, null),
+            });
+          }}
           onUnlockPayment={handleUnlockPayment}
           onMarkPaid={() => handleMarkPaid(activeProject)}
           paymentInfo={studio.payment_info}
@@ -2357,6 +2388,7 @@ export default function DashboardPage() {
         {statusMessage}
       </p>
 
+      <UndoHost />
       <ProjectEditDialog project={editProject} onClose={closeEditProject} onSave={handleSaveProject} onDelete={handleDeleteProject} />
       <ShareDialog
         project={activeProject}

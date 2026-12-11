@@ -20,6 +20,7 @@ import { useLiveRoom } from "@/lib/liveRoom";
 import { useProjectFiles } from "@/lib/projectFiles";
 import ReferencePanel from "@/components/ReferencePanel";
 import FirstMixCard from "@/components/FirstMixCard";
+import { UndoHost } from "@/components/Undo";
 import StemsPanel from "@/components/StemsPanel";
 
 type SharedVersionRow = Omit<ProjectVersion, "audio_url" | "preview_url" | "file_path">;
@@ -667,6 +668,7 @@ export default function ShareClientPage() {
         )}
       </main>
       <StudioFooter studio={studio} />
+      <UndoHost />
       <GuideSlideshow open={guideOpen} onClose={() => setGuideOpen(false)} audience="client" studioName={studio.name} />
       <div aria-live="polite" className="fixed z-[60] left-4 right-4 bottom-24 flex justify-center pointer-events-none">
         {pingToast && (

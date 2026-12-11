@@ -1,6 +1,7 @@
 "use client";
 
 import InstallApp from "@/components/InstallApp";
+import { showUndo } from "@/components/Undo";
 import GuideSlideshow from "@/components/GuideSlideshow";
 import WhatsNew from "@/components/WhatsNew";
 import { isSupabaseConfigured } from "@/lib/supabase";
@@ -134,6 +135,11 @@ export default function CreatorDashboard({
     [projects]
   );
   const allTasks = useMemo(() => buildTasks(projects), [projects]);
+  const removeTodoWithUndo = async (todo: { id: string; title: string; project_id?: string | null }, message: string) => {
+    if (!taskStore) return;
+    if (await attempt(() => taskStore.removeTodo(todo.id)))
+      showUndo({ message, onUndo: () => attempt(() => taskStore.addTodo(todo.title, todo.project_id || null)) });
+  };
   const hiddenSet = useMemo(() => new Set(taskStore?.hidden || []), [taskStore?.hidden]);
   const autoTasks = allTasks.filter((task) => !hiddenSet.has(hiddenTaskKey(task)));
   const hiddenNow = allTasks.filter((task) => hiddenSet.has(hiddenTaskKey(task))).map(hiddenTaskKey);
@@ -393,7 +399,11 @@ export default function CreatorDashboard({
                         {taskStore && (
                           <button
                             type="button"
-                            onClick={() => attempt(() => taskStore.hideTask(hiddenTaskKey(task)))}
+                            onClick={async () => {
+                              const key = hiddenTaskKey(task);
+                              if (await attempt(() => taskStore.hideTask(key)))
+                                showUndo({ message: "Tâche masquée", onUndo: () => attempt(() => taskStore.showAll([key])) });
+                            }}
                             aria-label={`Masquer : ${task.title} (${task.projectTitle})`}
                             title="Masquer"
                             className="shrink-0 w-11 h-11 grid place-items-center rounded-full text-muted hover:text-ink hover:bg-alabaster"
@@ -448,7 +458,7 @@ export default function CreatorDashboard({
                     <li key={todo.id} className="flex items-center gap-1 pl-1.5 pr-1.5 py-2 sm:pl-2">
                       <button
                         type="button"
-                        onClick={() => taskStore && attempt(() => taskStore.removeTodo(todo.id))}
+                        onClick={() => removeTodoWithUndo(todo, "Tâche faite")}
                         aria-label={`Marquer comme fait : ${todo.title}`}
                         title="C’est fait"
                         className="group shrink-0 w-11 h-11 grid place-items-center rounded-full hover:bg-alabaster"
@@ -481,7 +491,7 @@ export default function CreatorDashboard({
                       </button>
                       <button
                         type="button"
-                        onClick={() => taskStore && attempt(() => taskStore.removeTodo(todo.id))}
+                        onClick={() => removeTodoWithUndo(todo, "Tâche supprimée")}
                         aria-label={`Supprimer : ${todo.title}`}
                         title="Supprimer"
                         className="shrink-0 w-11 h-11 grid place-items-center rounded-full text-muted hover:text-vermilionInk hover:bg-alabaster"

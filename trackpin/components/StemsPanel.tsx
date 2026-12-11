@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { Download, FileAudio, Layers, Lock, Plus, X } from "lucide-react";
+import { showUndo } from "@/components/Undo";
 import { formatBytes, MAX_STEM_BYTES, STEM_EXT, type ProjectFile, type ProjectFilesStore } from "@/lib/projectFiles";
 
 /** Nom lisible tiré du fichier : « Nuit_Blanche_ACAPELLA.wav » → « Nuit Blanche ACAPELLA ». */
@@ -18,7 +19,9 @@ interface Props {
 
 /** Stems livrés avec le master (instru, voix, a cappella…), débloqués au règlement. */
 export default function StemsPanel({ mode, store, locked, shareToken }: Props) {
-  const stems = store.stems;
+  // Retrait en attente (« Annuler ») : masqué tout de suite, effacé après le délai
+  const [hidden, setHidden] = useState<string[]>([]);
+  const stems = store.stems.filter((s) => !hidden.includes(s.id));
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
@@ -64,13 +67,19 @@ export default function StemsPanel({ mode, store, locked, shareToken }: Props) {
     }
   };
 
-  const remove = async (s: ProjectFile) => {
+  const remove = (s: ProjectFile) => {
     setError("");
-    try {
-      await store.remove(s.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Retrait impossible.");
-    }
+    setHidden((h) => [...h, s.id]);
+    const unhide = () => setHidden((h) => h.filter((id) => id !== s.id));
+    showUndo({
+      message: `Stem « ${s.label} » retiré`,
+      onUndo: unhide,
+      onCommit: async () => {
+        await store.remove(s.id);
+        unhide();
+      },
+      failMessage: `« ${s.label} » n’a pas pu être retiré.`,
+    });
   };
 
   return (
@@ -103,7 +112,7 @@ export default function StemsPanel({ mode, store, locked, shareToken }: Props) {
               {mode === "creator" ? (
                 <button
                   type="button"
-                  onClick={() => void remove(s)}
+                  onClick={() => remove(s)}
                   aria-label={`Retirer le stem : ${s.label}`}
                   className="inline-flex w-11 h-11 shrink-0 items-center justify-center rounded-full text-muted hover:text-ink hover:bg-canvas"
                 >
