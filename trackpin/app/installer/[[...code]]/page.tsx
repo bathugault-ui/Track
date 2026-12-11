@@ -116,7 +116,7 @@ export default function InstallerPage() {
 
       <main
         id="contenu"
-        className="flex-1 max-w-xl w-full mx-auto px-4 py-8"
+        className={`flex-1 max-w-xl w-full mx-auto px-4 pt-8 ${device === "ios" ? "pb-40" : "pb-8"}`}
         data-installer
       >
         {state === "checking" || !device ? (
@@ -205,7 +205,6 @@ export default function InstallerPage() {
                       />
                     </p>
                   </div>
-                  <div className="h-20" aria-hidden="true" />
                 </>
               ) : done ? (
                 <div
