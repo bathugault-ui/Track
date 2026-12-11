@@ -18,6 +18,8 @@ import {
   ShieldCheck,
   ArrowLeft,
   Pencil,
+  BarChart3,
+  ChevronRight,
 } from "lucide-react";
 import StudioPlayer, { type PlayerTab } from "@/components/StudioPlayer";
 import ClientNotifyPanel from "@/components/ClientNotifyPanel";
@@ -41,6 +43,8 @@ import { BrandMark } from "@/components/BrandLogo";
 import ShareDialog from "@/components/ShareDialog";
 import ProjectEditDialog, { type ProjectEditPayload } from "@/components/ProjectEditDialog";
 import SessionCard, { type SessionPayload } from "@/components/SessionCard";
+import FeedbackButton from "@/components/FeedbackButton";
+import { isOwnerAccount } from "@/lib/owner";
 import { useStudioTasks } from "@/lib/studioTasks";
 import { CARD_PAYMENTS } from "@/lib/paymentMode";
 import {
@@ -1767,8 +1771,13 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <div className="ml-auto flex items-center gap-0.5 sm:gap-2">
             <ThemeToggle />
+            <FeedbackButton
+              demo={!isSupabaseConfigured}
+              getToken={async () => (supabase ? (await supabase.auth.getSession()).data.session?.access_token ?? null : null)}
+              context={{ vue: view === "project" ? "projet" : "tableau de bord", projet: view === "project" ? activeProject?.title : undefined }}
+            />
             {view === "project" && activeProject && (
             <>
             <button
@@ -1806,6 +1815,20 @@ export default function DashboardPage() {
 
       <main id="contenu" className={`flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10 ${view === "project" ? "pb-24" : "pb-10"}`}>
         {view === "dashboard" || !activeProject ? (
+          <>
+          {process.env.NEXT_PUBLIC_STUDIO_ONLY !== "on" && (!isSupabaseConfigured || isOwnerAccount(userId)) && (
+            <Link
+              href="/admin"
+              className="mb-5 flex items-center gap-3 min-h-[56px] px-4 py-3 rounded-2xl border border-stone bg-surface hover:border-stoneStrong transition"
+            >
+              <BarChart3 className="w-5 h-5 shrink-0 text-ink" aria-hidden="true" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-ink">Suivi bêta</span>
+                <span className="block text-sm text-muted truncate">Vos testeurs, où ils en sont, et leurs avis</span>
+              </span>
+              <ChevronRight className="w-5 h-5 shrink-0 text-muted" aria-hidden="true" />
+            </Link>
+          )}
           <CreatorDashboard
             projects={projects.map((p) => ({ ...p, unread_messages: unreadFor(p.id) }))}
             onOpen={openProject}
@@ -1820,6 +1843,7 @@ export default function DashboardPage() {
             onEditProject={setEditProject}
             taskStore={taskStore}
           />
+          </>
         ) : (
         <>
         <div className="mb-5 flex items-center justify-between gap-2">

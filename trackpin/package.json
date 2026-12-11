@@ -11,9 +11,11 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
     "eslint-config-next": "^15.5.29",
+    "html-to-image": "^1.11.13",
     "lucide-react": "^0.475.0",
     "mpg123-decoder": "^1.0.3",
     "next": "^15.5.29",
+    "nodemailer": "^10.6.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
@@ -22,6 +24,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/web-push": "^3.6.4",

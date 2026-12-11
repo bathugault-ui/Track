@@ -1,0 +1,470 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft, Check, ExternalLink, Mail, RefreshCw, RotateCcw } from "lucide-react";
+import { BrandMark } from "@/components/BrandLogo";
+import ThemeToggle from "@/components/ThemeToggle";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { ROUTES, loginUrl } from "@/lib/routes";
+import { FEEDBACK_KINDS } from "@/lib/feedback";
+import { NUDGES, STAGES, type AdminFeedback, type AdminOverview, type AdminTester } from "@/lib/adminTypes";
+
+const H = 3600_000;
+
+function since(iso: string | null) {
+  if (!iso) return "jamais";
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return "à l’instant";
+  if (min < 60) return `il y a ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `il y a ${h} h`;
+  const d = Math.round(h / 24);
+  if (d === 1) return "hier";
+  if (d < 30) return `il y a ${d} j`;
+  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
+
+/* ---------- Données de démonstration (aperçu sans compte) ---------- */
+
+function demoOverview(): AdminOverview {
+  const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * H).toISOString();
+  const t = (o: Partial<AdminTester> & Pick<AdminTester, "id" | "email" | "stage">): AdminTester => ({
+    created_at: at(72),
+    last_sign_in_at: at(5),
+    beta: true,
+    studio_name: "",
+    is_admin: false,
+    projects: 0,
+    versions: 0,
+    client_opens: 0,
+    client_notes: 0,
+    client_messages: 0,
+    studio_replies: 0,
+    approved: 0,
+    paid: 0,
+    last_activity: at(5),
+    nudge: null,
+    ...o,
+  });
+  return {
+    generated_at: new Date().toISOString(),
+    feedback_ready: true,
+    testers: [
+      t({ id: "1", email: "lea.mix@exemple.fr", studio_name: "Studio Lumen", stage: "valide", projects: 3, versions: 7, client_opens: 14, client_notes: 9, client_messages: 4, studio_replies: 11, approved: 2, paid: 1, last_activity: at(1), created_at: at(120) }),
+      t({ id: "2", email: "karim.beats@exemple.fr", studio_name: "KB Prod", stage: "retours", projects: 2, versions: 3, client_opens: 5, client_notes: 6, studio_replies: 3, last_activity: at(6), created_at: at(96) }),
+      t({ id: "3", email: "nina.son@exemple.fr", stage: "client", projects: 1, versions: 1, client_opens: 2, last_activity: at(30), created_at: at(80) }),
+      t({ id: "4", email: "theo.studio@exemple.fr", studio_name: "Théo Rec", stage: "projet", projects: 1, versions: 1, last_activity: at(100), created_at: at(110), nudge: "sans-client" }),
+      t({ id: "5", email: "maxime.ing@exemple.fr", stage: "inscrit", last_activity: at(70), created_at: at(70), last_sign_in_at: at(70), nudge: "sans-projet" }),
+      t({ id: "6", email: "sarah.voc@exemple.fr", stage: "retours", projects: 1, versions: 2, client_opens: 3, client_notes: 2, last_activity: at(200), created_at: at(260), nudge: "inactif" }),
+      t({ id: "0", email: "vous@exemple.fr", studio_name: "Votre studio", is_admin: true, stage: "valide", projects: 9, versions: 14, client_opens: 30, client_notes: 12, approved: 3, paid: 2, beta: false, last_activity: at(0.2), created_at: at(900) }),
+    ],
+    feedback: [
+      {
+        id: "f1", user_id: "2", email: "karim.beats@exemple.fr", kind: "bug", status: "new", created_at: at(2), page: "/dashboard",
+        message: "Sur iPhone, quand j’enregistre une note vocale longue, la barre de temps sort de l’écran.",
+        context: { appareil: "mobile", écran: "390×844", vue: "projet", projet: "Freestyle 3" }, screenshot_url: null,
+      },
+      {
+        id: "f2", user_id: "1", email: "lea.mix@exemple.fr", kind: "idea", status: "new", created_at: at(20), page: "/dashboard",
+        message: "Ce serait top de pouvoir comparer la V2 et la V3 au même endroit du morceau, en un clic.",
+        context: { appareil: "ordinateur", écran: "1440×900", vue: "projet", projet: "Nuit Blanche" }, screenshot_url: null,
+      },
+      {
+        id: "f3", user_id: "1", email: "lea.mix@exemple.fr", kind: "love", status: "done", created_at: at(50), page: "/dashboard",
+        message: "Mon client a adoré pouvoir laisser ses notes en vocal. Fini les WhatsApp de 3 minutes !",
+        context: { appareil: "mobile", vue: "tableau de bord" }, screenshot_url: null,
+      },
+    ],
+  };
+}
+
+/* ---------- Page ---------- */
+
+type Load = { state: "loading" } | { state: "login" } | { state: "denied" } | { state: "error"; message: string } | { state: "ready"; data: AdminOverview };
+
+export default function AdminPage() {
+  const demo = !isSupabaseConfigured;
+  const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [tab, setTab] = useState<"testeurs" | "avis">("testeurs");
+  const [filter, setFilter] = useState<"tous" | "relancer" | "actifs">("tous");
+  const [fbFilter, setFbFilter] = useState<"new" | "all">("new");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const token = useCallback(async () => (supabase ? (await supabase.auth.getSession()).data.session?.access_token ?? null : null), []);
+
+  const fetchData = useCallback(async () => {
+    if (demo) {
+      setLoad((prev) => (prev.state === "ready" ? prev : { state: "ready", data: demoOverview() }));
+      return;
+    }
+    const tk = await token();
+    if (!tk) return setLoad({ state: "login" });
+    try {
+      const res = await fetch("/api/admin/overview", { headers: { Authorization: `Bearer ${tk}` }, cache: "no-store" });
+      if (res.status === 401) return setLoad({ state: "login" });
+      if (res.status === 403) return setLoad({ state: "denied" });
+      const body = await res.json();
+      if (!res.ok) return setLoad({ state: "error", message: body.error || "Chargement impossible." });
+      setLoad({ state: "ready", data: body as AdminOverview });
+    } catch {
+      setLoad({ state: "error", message: "Connexion impossible. Réessayez." });
+    }
+  }, [demo, token]);
+
+  useEffect(() => {
+    void fetchData();
+  }, [fetchData]);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await fetchData();
+    setRefreshing(false);
+  };
+
+  const setStatus = async (f: AdminFeedback, status: "new" | "done") => {
+    if (load.state !== "ready") return;
+    const prev = load.data;
+    setLoad({ state: "ready", data: { ...prev, feedback: prev.feedback.map((x) => (x.id === f.id ? { ...x, status } : x)) } });
+    if (demo) return;
+    const tk = await token();
+    const res = await fetch("/api/admin/feedback", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
+      body: JSON.stringify({ id: f.id, status }),
+    }).catch(() => null);
+    if (!res?.ok) setLoad({ state: "ready", data: prev });
+  };
+
+  return (
+    <div className="min-h-screen bg-canvas text-ink">
+      <header className="border-b border-stone bg-canvas/90 backdrop-blur md:sticky md:top-0 z-30">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
+          <Link
+            href={ROUTES.dashboard}
+            aria-label="Retour au studio"
+            className="inline-flex items-center justify-center w-11 h-11 -ml-2 rounded-full text-muted hover:text-ink hover:bg-alabaster"
+          >
+            <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+          </Link>
+          <BrandMark size={32} />
+          <div className="leading-tight min-w-0">
+            <h1 className="font-display text-2xl leading-none">Suivi bêta</h1>
+            <p className="text-xs text-muted truncate">{demo ? "Exemple de démonstration" : "Visible par vous seul"}</p>
+          </div>
+          <div className="ml-auto flex items-center gap-1">
+            {load.state === "ready" && (
+              <button
+                type="button"
+                onClick={refresh}
+                aria-label="Actualiser"
+                className="inline-flex items-center justify-center w-11 h-11 rounded-full text-muted hover:text-ink hover:bg-alabaster"
+              >
+                <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
+              </button>
+            )}
+            <ThemeToggle />
+          </div>
+        </div>
+      </header>
+
+      <main id="contenu" className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+        {load.state === "loading" && <p className="text-muted">Chargement…</p>}
+        {load.state === "login" && (
+          <p className="text-base">
+            Connectez-vous pour voir le suivi.{" "}
+            <Link href={loginUrl("/admin")} className="font-semibold underline underline-offset-2">
+              Se connecter
+            </Link>
+          </p>
+        )}
+        {load.state === "denied" && <p className="text-base">Cette page est réservée au propriétaire de .wave.</p>}
+        {load.state === "error" && (
+          <p role="alert" className="text-base text-vermilionInk font-semibold">
+            {load.message}
+          </p>
+        )}
+        {load.state === "ready" && (
+          <Overview
+            data={load.data}
+            tab={tab}
+            setTab={setTab}
+            filter={filter}
+            setFilter={setFilter}
+            fbFilter={fbFilter}
+            setFbFilter={setFbFilter}
+            onStatus={setStatus}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Overview({
+  data,
+  tab,
+  setTab,
+  filter,
+  setFilter,
+  fbFilter,
+  setFbFilter,
+  onStatus,
+}: {
+  data: AdminOverview;
+  tab: "testeurs" | "avis";
+  setTab: (t: "testeurs" | "avis") => void;
+  filter: "tous" | "relancer" | "actifs";
+  setFilter: (f: "tous" | "relancer" | "actifs") => void;
+  fbFilter: "new" | "all";
+  setFbFilter: (f: "new" | "all") => void;
+  onStatus: (f: AdminFeedback, s: "new" | "done") => void;
+}) {
+  const testers = data.testers.filter((t) => !t.is_admin);
+  const me = data.testers.filter((t) => t.is_admin);
+  const order = STAGES.map((s) => s.id);
+  const reached = (stage: AdminTester["stage"]) => testers.filter((t) => order.indexOf(t.stage) >= order.indexOf(stage)).length;
+  const active7 = testers.filter((t) => t.last_activity && Date.now() - new Date(t.last_activity).getTime() < 7 * 24 * H).length;
+  const toNudge = testers.filter((t) => t.nudge).length;
+  const newFb = data.feedback.filter((f) => f.status === "new").length;
+
+  const list = useMemo(() => {
+    const base = filter === "relancer" ? testers.filter((t) => t.nudge) : filter === "actifs" ? testers.filter((t) => t.last_activity && Date.now() - new Date(t.last_activity).getTime() < 7 * 24 * H) : testers;
+    return [...base, ...(filter === "tous" ? me : [])];
+  }, [filter, testers, me]);
+
+  const fbList = fbFilter === "new" ? data.feedback.filter((f) => f.status === "new") : data.feedback;
+
+  return (
+    <>
+      <section aria-labelledby="funnel-title">
+        <h2 id="funnel-title" className="text-sm font-bold uppercase tracking-wide text-muted">
+          Parcours des testeurs
+        </h2>
+        <ol className="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-2">
+          {STAGES.map((s, i) => {
+            const n = reached(s.id);
+            const pct = testers.length ? Math.round((n / testers.length) * 100) : 0;
+            return (
+              <li key={s.id} className={`rounded-2xl border border-stone bg-surface p-3 ${i === 0 ? "col-span-2 sm:col-span-1" : ""}`}>
+                <p className="font-display text-3xl leading-none">{n}</p>
+                <p className="mt-1 text-sm font-semibold leading-snug">{s.label}</p>
+                {i > 0 && (
+                  <div className="mt-2 h-1.5 rounded-full bg-stone overflow-hidden" aria-hidden="true">
+                    <div className="h-full rounded-full bg-ink" style={{ width: `${pct}%` }} />
+                  </div>
+                )}
+                {i > 0 && <p className="mt-1 text-xs text-muted">{pct} % des inscrits</p>}
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-3 text-sm text-muted">
+          {active7} actif{active7 > 1 ? "s" : ""} ces 7 derniers jours · {toNudge} à relancer · votre compte n’est pas compté
+        </p>
+      </section>
+
+      <div role="tablist" aria-label="Sections" className="mt-8 flex gap-1 rounded-full border border-stone bg-surface p-1 w-full sm:w-auto sm:inline-flex">
+        {(
+          [
+            ["testeurs", `Testeurs (${testers.length})`],
+            ["avis", `Avis${newFb ? ` · ${newFb} nouveau${newFb > 1 ? "x" : ""}` : ""}`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            type="button"
+            id={`tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`panel-${id}`}
+            onClick={() => setTab(id)}
+            className={`flex-1 sm:flex-none min-h-[44px] px-4 rounded-full text-sm font-semibold transition ${tab === id ? "bg-ink text-onInk" : "text-muted hover:text-ink"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "testeurs" ? (
+        <section id="panel-testeurs" role="tabpanel" aria-labelledby="tab-testeurs" className="mt-4">
+          <div role="group" aria-label="Filtrer les testeurs" className="flex flex-wrap gap-2">
+            {(
+              [
+                ["tous", "Tous"],
+                ["relancer", `À relancer (${toNudge})`],
+                ["actifs", `Actifs 7 j (${active7})`],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={filter === id}
+                onClick={() => setFilter(id)}
+                className={`min-h-[40px] px-3.5 rounded-full border text-sm font-semibold ${filter === id ? "border-ink bg-ink text-onInk" : "border-stone text-ink hover:border-stoneStrong"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {list.length === 0 ? (
+            <p className="mt-4 text-muted">{filter === "relancer" ? "Personne à relancer pour l’instant." : "Aucun testeur pour l’instant : partagez votre lien d’invitation."}</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {list.map((t) => (
+                <TesterCard key={t.id} t={t} />
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : (
+        <section id="panel-avis" role="tabpanel" aria-labelledby="tab-avis" className="mt-4">
+          {!data.feedback_ready && <p className="text-sm text-vermilionInk font-semibold">La table des avis n’existe pas encore dans la base.</p>}
+          <div role="group" aria-label="Filtrer les avis" className="flex gap-2">
+            {(
+              [
+                ["new", `À traiter (${newFb})`],
+                ["all", `Tous (${data.feedback.length})`],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={fbFilter === id}
+                onClick={() => setFbFilter(id)}
+                className={`min-h-[40px] px-3.5 rounded-full border text-sm font-semibold ${fbFilter === id ? "border-ink bg-ink text-onInk" : "border-stone text-ink hover:border-stoneStrong"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {fbList.length === 0 ? (
+            <p className="mt-4 text-muted">{fbFilter === "new" ? "Tout est traité 🎉" : "Aucun avis pour l’instant."}</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {fbList.map((f) => (
+                <FeedbackCard key={f.id} f={f} onStatus={onStatus} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+function Stat({ n, label }: { n: number; label: string }) {
+  return (
+    <span className={n ? "text-ink" : "text-muted"}>
+      <strong className="font-semibold">{n}</strong> {label}
+    </span>
+  );
+}
+
+function TesterCard({ t }: { t: AdminTester }) {
+  const stage = STAGES.find((s) => s.id === t.stage)!;
+  const nudge = t.nudge ? NUDGES[t.nudge] : null;
+  const mailto = nudge ? `mailto:${t.email}?subject=${encodeURIComponent(nudge.subject)}&body=${encodeURIComponent(nudge.body)}` : `mailto:${t.email}`;
+  return (
+    <li className="rounded-2xl border border-stone bg-surface p-4">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-base font-semibold" title={t.email}>
+            {t.email}
+            {t.is_admin && <span className="ml-2 text-xs font-semibold text-muted">(vous)</span>}
+          </p>
+          <p className="text-sm text-muted truncate">
+            {t.studio_name || "Studio sans nom"} · inscrit {since(t.created_at)}
+            {!t.beta && !t.is_admin ? " · hors invitation" : ""}
+          </p>
+        </div>
+        <span className="shrink-0 rounded-full border border-stone bg-canvas px-2.5 py-1 text-xs font-bold">
+          {STAGES.indexOf(stage) + 1}/5 · {stage.short}
+        </span>
+      </div>
+      <p className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-sm">
+        <Stat n={t.projects} label={t.projects > 1 ? "projets" : "projet"} />
+        <Stat n={t.versions} label={t.versions > 1 ? "versions" : "version"} />
+        <Stat n={t.client_opens} label={t.client_opens > 1 ? "visites client" : "visite client"} />
+        <Stat n={t.client_notes + t.client_messages} label="retours client" />
+        {t.paid > 0 && <Stat n={t.paid} label="payé" />}
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-sm text-muted">Dernière activité {since(t.last_activity)}</span>
+        {nudge && (
+          <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-800">{nudge.label}</span>
+        )}
+        {!t.is_admin && (
+          <a
+            href={mailto}
+            className={`ml-auto inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full text-sm font-bold ${
+              nudge ? "bg-ink text-onInk hover:opacity-90" : "border border-stone text-ink hover:bg-canvas"
+            }`}
+          >
+            <Mail className="w-4 h-4" aria-hidden="true" />
+            {nudge ? "Relancer" : "Écrire"}
+            <span className="sr-only"> {t.email}</span>
+          </a>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function FeedbackCard({ f, onStatus }: { f: AdminFeedback; onStatus: (f: AdminFeedback, s: "new" | "done") => void }) {
+  const kind = FEEDBACK_KINDS.find((k) => k.id === f.kind) || FEEDBACK_KINDS[3];
+  const ctx = [f.context["projet"], f.context["vue"], f.context["appareil"], f.context["écran"]].filter(Boolean).join(" · ");
+  const reply = `mailto:${f.email}?subject=${encodeURIComponent(`Ton avis sur .wave`)}&body=${encodeURIComponent(`Salut ! Merci pour ton retour :\n\n« ${f.message.slice(0, 300)} »\n\n`)}`;
+  return (
+    <li className={`rounded-2xl border border-stone bg-surface p-4 ${f.status === "done" ? "opacity-70" : ""}`}>
+      <div className="flex items-center gap-2">
+        <span className="text-lg" aria-hidden="true">
+          {kind.emoji}
+        </span>
+        <p className="min-w-0 flex-1 truncate text-sm">
+          <strong className="font-semibold">{kind.label}</strong> <span className="text-muted">· {f.email || "testeur"} · {since(f.created_at)}</span>
+        </p>
+        {f.status === "done" && (
+          <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-muted">
+            <Check className="w-3.5 h-3.5" aria-hidden="true" /> Traité
+          </span>
+        )}
+      </div>
+      <p className="mt-2 whitespace-pre-wrap text-base">{f.message}</p>
+      {ctx && <p className="mt-2 text-xs text-muted">{ctx}</p>}
+      {f.screenshot_url && (
+        <a href={f.screenshot_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-start gap-2 text-sm font-semibold underline underline-offset-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={f.screenshot_url} alt="Capture d’écran jointe à l’avis" className="h-28 w-auto rounded-lg border border-stone" />
+          <span className="inline-flex items-center gap-1">
+            Agrandir <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          </span>
+        </a>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {f.email && (
+          <a href={reply} className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full border border-stone text-sm font-bold hover:bg-canvas">
+            <Mail className="w-4 h-4" aria-hidden="true" /> Répondre
+          </a>
+        )}
+        {f.status === "new" ? (
+          <button
+            type="button"
+            onClick={() => onStatus(f, "done")}
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-ink text-onInk text-sm font-bold hover:opacity-90"
+          >
+            <Check className="w-4 h-4" aria-hidden="true" /> Marquer traité
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onStatus(f, "new")}
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full border border-stone text-sm font-semibold hover:bg-canvas"
+          >
+            <RotateCcw className="w-4 h-4" aria-hidden="true" /> Rouvrir
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}

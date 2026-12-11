@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: "2026-12-11-avis",
+    date: "2026-12-11",
+    title: "Donnez votre avis en 2 clics",
+    items: [
+      "Nouveau bouton « Mon avis » en haut de l’écran : un bug, une idée, un coup de cœur ?",
+      "Une capture de l’écran est jointe pour nous aider (vous pouvez la retirer).",
+    ],
+  },
+  {
     id: "2026-12-11-session-mao",
     date: "2026-12-11",
     title: "Session MAO",

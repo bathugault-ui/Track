@@ -159,13 +159,13 @@ export async function GET(req: Request) {
     id: "email-provider", group: "E-mails", label: "Envoi des e-mails",
     status: isEmailConfigured() ? "ok" : "warn",
     detail: isEmailConfigured()
-      ? "Configuré : e-mails au client et alertes au studio."
-      : mail.apiKey
+      ? `Configuré via ${mail.provider === "gmail" ? `Gmail (${mail.gmailUser})` : "Resend"} : e-mails au client et alertes au studio.`
+      : mail.apiKey || mail.gmailUser
       ? "Adresse d'expédition absente ou invalide : aucun e-mail ne part."
       : "Non configuré : l'application fonctionne, mais ni le client ni le studio ne sont prévenus par e-mail.",
     fix: isEmailConfigured()
       ? undefined
-      : "Créez un compte resend.com, vérifiez votre domaine, puis ajoutez RESEND_API_KEY et EMAIL_FROM (ex : .wave <notifications@votre-domaine.fr>).",
+      : "Gratuit : ajoutez GMAIL_USER et GMAIL_APP_PASSWORD (mot de passe d'application Google). Ou, avec un domaine : RESEND_API_KEY et EMAIL_FROM.",
   });
   if (isAdminConfigured && supabaseAdmin) {
     const [{ error: logError }, { error: alertError }, { error: msgError }] = await Promise.all([

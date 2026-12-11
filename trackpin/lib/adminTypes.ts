@@ -1,0 +1,78 @@
+import type { FeedbackKind } from "@/lib/feedback";
+
+/** Étape la plus avancée atteinte par un testeur. */
+export type TesterStage = "inscrit" | "projet" | "client" | "retours" | "valide";
+
+export interface AdminTester {
+  id: string;
+  email: string;
+  created_at: string;
+  last_sign_in_at: string | null;
+  /** Inscrit avec le lien d'invitation bêta. */
+  beta: boolean;
+  studio_name: string;
+  /** Compte propriétaire (exclu des statistiques). */
+  is_admin: boolean;
+  projects: number;
+  versions: number;
+  client_opens: number;
+  client_notes: number;
+  client_messages: number;
+  studio_replies: number;
+  approved: number;
+  paid: number;
+  last_activity: string | null;
+  stage: TesterStage;
+  /** Pourquoi le relancer (null : rien à faire). */
+  nudge: "sans-projet" | "sans-client" | "inactif" | null;
+}
+
+export interface AdminFeedback {
+  id: string;
+  user_id: string | null;
+  email: string;
+  kind: FeedbackKind;
+  message: string;
+  page: string;
+  context: Record<string, string | number>;
+  screenshot_url: string | null;
+  status: "new" | "done";
+  created_at: string;
+}
+
+export interface AdminOverview {
+  generated_at: string;
+  testers: AdminTester[];
+  feedback: AdminFeedback[];
+  /** La table des avis existe (migration appliquée). */
+  feedback_ready: boolean;
+}
+
+export const STAGES: { id: TesterStage; label: string; short: string }[] = [
+  { id: "inscrit", label: "Inscrits", short: "Inscrit" },
+  { id: "projet", label: "Ont créé un projet", short: "Projet créé" },
+  { id: "client", label: "Lien ouvert par un client", short: "Client venu" },
+  { id: "retours", label: "Retours client reçus", short: "Retours reçus" },
+  { id: "valide", label: "Projet validé ou payé", short: "Validé" },
+];
+
+export const NUDGES: Record<NonNullable<AdminTester["nudge"]>, { label: string; subject: string; body: string }> = {
+  "sans-projet": {
+    label: "Pas encore de projet",
+    subject: "Ton accès .wave",
+    body:
+      "Salut ! Tu as eu le temps de jeter un œil à .wave ? Le plus simple pour tester : dépose un mix en cours avec « + Nouveau », puis envoie le lien à ton client. Si tu bloques quelque part, dis-le-moi, ça m’aide énormément 🙏",
+  },
+  "sans-client": {
+    label: "Lien jamais ouvert par un client",
+    subject: ".wave : envoie le lien à ton client",
+    body:
+      "Salut ! J’ai vu que tu as créé un projet sur .wave, merci ! L’étape qui fait la différence : envoyer le lien à ton client (bouton « Partager »). Il écoute et laisse ses notes sans créer de compte. Tu me diras ce qu’il en pense ?",
+  },
+  inactif: {
+    label: "Inactif depuis 7 jours",
+    subject: "Ton avis sur .wave",
+    body:
+      "Salut ! Ça fait quelques jours que tu n’es pas repassé sur .wave. Trois petites questions, deux minutes max :\n1. Qu’est-ce qui t’a bloqué ou agacé ?\n2. Ton client a-t-il compris tout seul comment laisser ses notes ?\n3. Si c’était payant, tu paierais combien par mois, et pourquoi ?",
+  },
+};

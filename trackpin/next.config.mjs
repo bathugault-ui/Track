@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Codecs audio WebAssembly utilisés par /api/previews : chargés tels quels par Node, sans bundling
-  serverExternalPackages: ["mpg123-decoder", "wasm-media-encoders"],
+  serverExternalPackages: ["mpg123-decoder", "wasm-media-encoders", "nodemailer"],
   images: {
     unoptimized: true,
   },
