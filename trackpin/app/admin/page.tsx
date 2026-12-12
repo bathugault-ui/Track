@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Archive, ArrowLeft, Check, Copy, ExternalLink, Mail, RefreshCw, RotateCcw } from "lucide-react";
+import { Archive, ArrowLeft, Check, Copy, ExternalLink, Loader2, Mail, RefreshCw, RotateCcw, Send } from "lucide-react";
 import { BrandMark } from "@/components/BrandLogo";
 import ThemeToggle from "@/components/ThemeToggle";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
@@ -263,6 +263,31 @@ export default function AdminPage() {
     if (!res?.ok) setLoad({ state: "ready", data: prev });
   };
 
+  const sendInvite = async (a: AdminApplication): Promise<{ ok: true } | { ok: false; error: string }> => {
+    if (load.state !== "ready") return { ok: false, error: "Rechargez la page." };
+    let invited_at = new Date().toISOString();
+    if (demo) {
+      await new Promise((r) => setTimeout(r, 900));
+    } else {
+      const tk = await token();
+      const res = await fetch("/api/admin/applications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
+        body: JSON.stringify({ id: a.id }),
+      }).catch(() => null);
+      if (!res) return { ok: false, error: "Connexion impossible. Réessayez." };
+      const body = (await res.json().catch(() => ({}))) as { error?: string; invited_at?: string };
+      if (!res.ok) return { ok: false, error: body.error || "Envoi impossible." };
+      invited_at = body.invited_at || invited_at;
+    }
+    setLoad((cur) =>
+      cur.state === "ready"
+        ? { state: "ready", data: { ...cur.data, applications: (cur.data.applications || []).map((x) => (x.id === a.id ? { ...x, status: "invited", invited_at } : x)) } }
+        : cur,
+    );
+    return { ok: true };
+  };
+
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <header className="border-b border-stone bg-canvas/90 backdrop-blur md:sticky md:top-0 z-30">
@@ -322,6 +347,7 @@ export default function AdminPage() {
             setFbFilter={setFbFilter}
             onStatus={setStatus}
             onAppStatus={setAppStatus}
+            onSendInvite={sendInvite}
           />
         )}
       </main>
@@ -339,6 +365,7 @@ function Overview({
   setFbFilter,
   onStatus,
   onAppStatus,
+  onSendInvite,
 }: {
   data: AdminOverview;
   tab: Tab;
@@ -349,6 +376,7 @@ function Overview({
   setFbFilter: (f: "new" | "all") => void;
   onStatus: (f: AdminFeedback, s: "new" | "done") => void;
   onAppStatus: (a: AdminApplication, s: AdminApplication["status"]) => void;
+  onSendInvite: SendInvite;
 }) {
   const apps = data.applications || [];
   const newApps = apps.filter((a) => a.status === "new").length;
@@ -422,7 +450,7 @@ function Overview({
       </div>
 
       {tab === "candidatures" ? (
-        <Applications apps={apps} ready={data.applications_ready !== false} inviteUrl={data.invite_url || null} onStatus={onAppStatus} />
+        <Applications apps={apps} ready={data.applications_ready !== false} inviteUrl={data.invite_url || null} onStatus={onAppStatus} onSend={onSendInvite} />
       ) : tab === "testeurs" ? (
         <section id="panel-testeurs" role="tabpanel" aria-labelledby="tab-testeurs" className="mt-4">
           <div role="group" aria-label="Filtrer les testeurs" className="flex flex-wrap gap-2">
@@ -492,19 +520,30 @@ function Overview({
 
 /* ---------- Candidatures (/testeur) ---------- */
 
+type SendInvite = (a: AdminApplication) => Promise<{ ok: true } | { ok: false; error: string }>;
+
 function Applications({
   apps,
   ready,
   inviteUrl,
   onStatus,
+  onSend,
 }: {
   apps: AdminApplication[];
   ready: boolean;
   inviteUrl: string | null;
   onStatus: (a: AdminApplication, s: AdminApplication["status"]) => void;
+  onSend: SendInvite;
 }) {
   const [filter, setFilter] = useState<AdminApplication["status"]>("new");
   const [copied, setCopied] = useState<string | null>(null);
+  const [sending, setSending] = useState<Record<string, "sending" | "sent" | { error: string }>>({});
+
+  const send = async (a: AdminApplication) => {
+    setSending((s) => ({ ...s, [a.id]: "sending" }));
+    const r = await onSend(a);
+    setSending((s) => ({ ...s, [a.id]: r.ok ? "sent" : { error: r.error } }));
+  };
   const count = (s: AdminApplication["status"]) => apps.filter((a) => a.status === s).length;
   const list = apps.filter((a) => a.status === filter);
   const formUrl =
@@ -563,6 +602,7 @@ function Applications({
         <ul className="mt-4 space-y-3">
           {list.map((a) => {
             const msg = inviteUrl ? inviteMessage(a.name, inviteUrl) : null;
+            const st = sending[a.id];
             const mailto = msg ? `mailto:${a.email}?subject=${encodeURIComponent(msg.subject)}&body=${encodeURIComponent(msg.body)}` : `mailto:${a.email}`;
             const handleUrl = /^https?:\/\//i.test(a.handle)
               ? a.handle
@@ -575,7 +615,7 @@ function Applications({
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <p className="font-semibold text-base">{a.name}</p>
                   <p className="text-xs text-muted">{since(a.created_at)}</p>
-                  {a.joined && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">Inscrit</span>}
+                  {a.joined && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-700 text-white">Inscrit</span>}
                 </div>
                 <p className="mt-0.5 text-sm text-muted">{details}</p>
                 <p className="mt-1 text-sm break-all">
@@ -596,14 +636,25 @@ function Applications({
                 {a.message && <p className="mt-2 text-sm text-ink border-l-2 border-stoneStrong pl-3">{a.message}</p>}
                 {a.status === "invited" && a.invited_at && <p className="mt-2 text-xs text-muted">Invité {since(a.invited_at)}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {a.status !== "invited" && (
-                    <a
-                      href={mailto}
-                      onClick={() => onStatus(a, "invited")}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-ink text-onInk text-sm font-semibold hover:bg-ink/90"
+                  {inviteUrl && (
+                    <button
+                      type="button"
+                      onClick={() => void send(a)}
+                      disabled={st === "sending"}
+                      data-send-invite
+                      className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full text-sm font-semibold disabled:opacity-70 ${
+                        a.status === "invited" ? "border border-stone hover:border-stoneStrong" : "bg-ink text-onInk hover:bg-ink/90"
+                      }`}
                     >
-                      <Mail className="w-4 h-4" aria-hidden="true" /> Inviter par e-mail
-                    </a>
+                      {st === "sending" ? (
+                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      ) : st === "sent" ? (
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Send className="w-4 h-4" aria-hidden="true" />
+                      )}
+                      {st === "sending" ? "Envoi…" : st === "sent" ? "Invitation envoyée" : a.status === "invited" ? "Renvoyer l’invitation" : "Envoyer l’invitation"}
+                    </button>
                   )}
                   {msg && (
                     <button
@@ -636,6 +687,17 @@ function Applications({
                     </button>
                   )}
                 </div>
+                <p aria-live="polite" className="text-sm">
+                  {st === "sent" && <span className="mt-2 block text-muted">E-mail envoyé à {a.email} depuis .wave.</span>}
+                  {st && typeof st === "object" && (
+                    <span className="mt-2 block text-vermilionInk font-semibold">
+                      {st.error}{" "}
+                      <a href={mailto} onClick={() => a.status === "new" && onStatus(a, "invited")} className="underline underline-offset-2">
+                        Ouvrir dans mon app Mail
+                      </a>
+                    </span>
+                  )}
+                </p>
               </li>
             );
           })}
