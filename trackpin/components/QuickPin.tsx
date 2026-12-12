@@ -10,6 +10,7 @@ import { pickMime, simulatedVoice, type VoiceDraft } from "@/components/VoiceNot
 
 /** On réagit toujours un peu après avoir entendu : l'épingle se place 1,5 s plus tôt pendant la lecture. */
 export const REACTION_DELAY = 1.5;
+const HINT_KEY = "wv-voice-hint";
 
 export interface Reaction {
   id: string;
@@ -69,6 +70,32 @@ export default function QuickPin({ variant, currentTime, isPlaying, sections, on
   const [rec, setRec] = useState<{ state: "asking" | "recording"; elapsed: number; level: number; cancel: boolean } | null>(null);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // D'où vient l'enregistrement : « Épingler » maintenu, micro maintenu, ou micro touché (toucher à nouveau pour envoyer)
+  const [origin, setOrigin] = useState<"pin" | "mic-hold" | "mic-tap">("pin");
+  const micStart = useRef<{ x: number; y: number; at: number; exact: number; held: boolean } | null>(null);
+  const micTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bulle d'explication du micro : une seule fois
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    if (!onVoice || variant !== "floating") return;
+    let seen = false;
+    try {
+      seen = localStorage.getItem(HINT_KEY) === "1";
+    } catch {
+      /* stockage indisponible */
+    }
+    if (seen) return;
+    const t = setTimeout(() => setHint(true), 1200);
+    return () => clearTimeout(t);
+  }, [onVoice, variant]);
+  const dismissHint = () => {
+    setHint(false);
+    try {
+      localStorage.setItem(HINT_KEY, "1");
+    } catch {
+      /* stockage indisponible */
+    }
+  };
 
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
@@ -241,6 +268,7 @@ export default function QuickPin({ variant, currentTime, isPlaying, sections, on
     holdTimer.current = setTimeout(() => {
       if (!holdStart.current) return;
       holdStart.current.held = true;
+      setOrigin("pin");
       setOpen(false);
       setMoment({ at: holdStart.current.at, exact: holdStart.current.exact });
       void startRecording(holdStart.current.at);
@@ -279,6 +307,132 @@ export default function QuickPin({ variant, currentTime, isPlaying, sections, on
   const at = moment?.at ?? pinMoment(currentTime, isPlaying);
   const section = sectionAt(sections, at);
   const recording = rec?.state === "recording";
+  const pinRec = recording && origin === "pin";
+  const micRec = recording && origin !== "pin";
+
+  // Bouton micro : maintenir = parler puis relâcher ; toucher = démarrer, toucher encore = envoyer
+  const onMicDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (disabled || sending || e.button !== 0) return;
+    if (hint) dismissHint();
+    if (rec) return; // déjà en cours (mode toucher) : on arrête au relâcher
+    const m = capture();
+    micStart.current = { x: e.clientX, y: e.clientY, ...m, held: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    micTimer.current = setTimeout(() => {
+      if (!micStart.current) return;
+      micStart.current.held = true;
+      setOrigin("mic-hold");
+      setOpen(false);
+      setMoment({ at: micStart.current.at, exact: micStart.current.exact });
+      void startRecording(micStart.current.at);
+    }, 260);
+  };
+  const onMicMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const h = micStart.current;
+    if (!h?.held || !rec) return;
+    const far = Math.hypot(e.clientX - h.x, e.clientY - h.y) > 90;
+    if (far !== rec.cancel) setRec({ ...rec, cancel: far });
+  };
+  const onMicUp = () => {
+    if (micTimer.current) clearTimeout(micTimer.current);
+    micTimer.current = null;
+    const h = micStart.current;
+    micStart.current = null;
+    if (h?.held) {
+      recRef.current?.stop(Boolean(rec?.cancel));
+      return;
+    }
+    if (rec && origin === "mic-tap") {
+      recRef.current?.stop(false);
+      return;
+    }
+    if (!h) return;
+    // Simple toucher : on démarre, un second toucher envoie
+    setOrigin("mic-tap");
+    setOpen(false);
+    setMoment({ at: h.at, exact: h.exact });
+    void startRecording(h.at);
+  };
+  const onMicKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    if (hint) dismissHint();
+    if (rec) return void recRef.current?.stop(false);
+    const m = capture();
+    setOrigin("mic-tap");
+    setMoment(m);
+    void startRecording(m.at);
+  };
+
+  const mic = onVoice && (
+    <div className={`flex items-center gap-2 ${variant === "floating" ? "justify-end" : ""}`}>
+      {micRec && origin === "mic-tap" && (
+        <button
+          type="button"
+          onClick={() => recRef.current?.stop(true)}
+          aria-label="Annuler la note vocale"
+          className="grid place-items-center w-11 h-11 rounded-full bg-surface text-ink ring-1 ring-stone shadow-md"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={disabled}
+        onPointerDown={onMicDown}
+        onPointerMove={onMicMove}
+        onPointerUp={onMicUp}
+        onPointerCancel={() => {
+          if (micTimer.current) clearTimeout(micTimer.current);
+          const h = micStart.current;
+          micStart.current = null;
+          if (h?.held) recRef.current?.stop(true);
+        }}
+        onKeyDown={onMicKey}
+        onContextMenu={(e) => e.preventDefault()}
+        aria-label={
+          micRec
+            ? origin === "mic-tap"
+              ? `Envoyer la note vocale (${short(rec?.elapsed || 0)})`
+              : "Enregistrement : relâchez pour épingler"
+            : `Note vocale à ${short(pinMoment(currentTime, isPlaying))} : touchez pour parler, ou maintenez`
+        }
+        data-quick-mic=""
+        className={`relative select-none touch-none [-webkit-touch-callout:none] inline-flex items-center justify-center gap-2 font-semibold transition active:scale-95 disabled:opacity-40 shadow-[0_10px_28px_-10px_rgb(0_0_0/0.55)] ${
+          micRec ? "min-h-[56px] pl-4 pr-5 rounded-full" : variant === "floating" ? "w-14 h-14 rounded-full" : "w-14 min-h-[56px] rounded-2xl"
+        } ${micRec ? (rec?.cancel ? "bg-stoneStrong text-white" : "bg-vermilionDeep text-white") : "bg-pop text-jet"}`}
+      >
+        {hint && !rec && <span aria-hidden="true" className="absolute inset-0 rounded-full ring-2 ring-pop animate-ping opacity-60 motion-reduce:hidden" />}
+        {micRec ? (
+          <>
+            <span aria-hidden="true" className="relative grid place-items-center w-6 h-6">
+              <span className="absolute inset-0 rounded-full bg-white/40" style={{ transform: `scale(${1 + (rec?.level || 0.4) * 0.9})` }} />
+              {origin === "mic-tap" ? <Square className="relative w-3.5 h-3.5" fill="currentColor" /> : <Mic className="relative w-4 h-4" />}
+            </span>
+            <span className="font-mono tabular-nums">{short(rec?.elapsed || 0)}</span>
+            <span className="text-sm font-medium">
+              {origin === "mic-tap" ? "Touchez pour envoyer" : rec?.cancel ? "Relâchez pour annuler" : "Relâchez pour épingler"}
+            </span>
+          </>
+        ) : rec?.state === "asking" && origin !== "pin" ? (
+          <Mic className="w-6 h-6 animate-pulse" aria-hidden="true" />
+        ) : (
+          <Mic className="relative w-6 h-6" aria-hidden="true" />
+        )}
+      </button>
+    </div>
+  );
+
+  const bubble = hint && !rec && !open && (
+    <div role="note" data-voice-hint="" className="wv-in relative w-[min(17rem,calc(100vw-1.5rem))] p-3.5 rounded-2xl bg-ink text-onInk shadow-[0_18px_40px_-14px_rgb(0_0_0/0.55)]">
+      <p className="text-sm font-bold">🎙 Dites-le à voix haute</p>
+      <p className="mt-1 text-sm text-onInk/80">Touchez le micro et parlez : votre retour s’épingle au bon moment du morceau.</p>
+      <button type="button" onClick={dismissHint} className="mt-2 min-h-[36px] px-3 rounded-full bg-onInk text-ink text-sm font-semibold">
+        Compris
+      </button>
+      <span aria-hidden="true" className="absolute -bottom-1.5 right-6 w-3 h-3 rotate-45 bg-ink" />
+    </div>
+  );
 
   const button = (
     <button
@@ -303,9 +457,9 @@ export default function QuickPin({ variant, currentTime, isPlaying, sections, on
         variant === "floating"
           ? "min-h-[52px] pl-4 pr-5 rounded-full shadow-[0_10px_28px_-10px_rgb(0_0_0/0.55)]"
           : "w-full min-h-[56px] rounded-2xl text-base"
-      } ${recording ? (rec?.cancel ? "bg-stoneStrong text-white" : "bg-vermilionDeep text-white") : "bg-ink text-onInk"}`}
+      } ${pinRec ? (rec?.cancel ? "bg-stoneStrong text-white" : "bg-vermilionDeep text-white") : "bg-ink text-onInk"}`}
     >
-      {recording ? (
+      {pinRec ? (
         <>
           <span aria-hidden="true" className="relative grid place-items-center w-5 h-5">
             <span className="absolute inset-0 rounded-full bg-white/40" style={{ transform: `scale(${1 + (rec?.level || 0.4) * 0.9})` }} />
@@ -314,7 +468,7 @@ export default function QuickPin({ variant, currentTime, isPlaying, sections, on
           <span className="font-mono tabular-nums">{short(rec?.elapsed || 0)}</span>
           <span className="text-sm font-medium">{rec?.cancel ? "Relâchez pour annuler" : "Relâchez pour épingler"}</span>
         </>
-      ) : rec?.state === "asking" ? (
+      ) : rec?.state === "asking" && origin === "pin" ? (
         <>
           <Mic className="w-4 h-4" aria-hidden="true" /> Micro…
         </>
@@ -410,7 +564,7 @@ export default function QuickPin({ variant, currentTime, isPlaying, sections, on
           <PenLine className="w-4 h-4" aria-hidden="true" /> Écrire
         </button>
       </div>
-      {onVoice && <p className="mt-2 text-center text-[11px] text-muted">Astuce : maintenez « Épingler » pour parler, relâchez pour épingler.</p>}
+      {onVoice && <p className="mt-2 text-center text-[11px] text-muted">Astuce : le bouton micro 🎙 enregistre directement votre voix.</p>}
       {error && (
         <p role="alert" className="mt-2 text-sm text-vermilionInk">
           {error}
@@ -429,7 +583,10 @@ export default function QuickPin({ variant, currentTime, isPlaying, sections, on
     return (
       <div className="relative">
         {sheet}
-        {button}
+        <div className="flex items-stretch gap-2">
+          <div className="flex-1 min-w-0">{micRec ? null : button}</div>
+          {mic}
+        </div>
         {status}
       </div>
     );
@@ -438,9 +595,11 @@ export default function QuickPin({ variant, currentTime, isPlaying, sections, on
   // Rendu à la racine de la page : un parent animé (transform) ne doit pas décaler le bouton fixe
   return createPortal(
     <>
-      <aside aria-label="Épingle rapide" className={`fixed right-3 z-[45] ${floatingClass}`}>
+      <aside aria-label="Épingle rapide" className={`fixed right-3 z-[45] flex flex-col items-end gap-2.5 ${floatingClass}`}>
         {sheet}
-        {button}
+        {bubble}
+        {mic}
+        {!micRec && button}
       </aside>
       {status}
     </>,
