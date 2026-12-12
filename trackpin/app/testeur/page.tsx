@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CheckCircle2, Gift, Lock, MessageSquareText, Send } from "lucide-react";
 import ThemeToggle from "@/components/ThemeToggle";
 import { BrandLogo } from "@/components/BrandLogo";
-import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { isSupabaseConfigured } from "@/lib/supabase";
 import { LEGAL, LEGAL_ROUTES } from "@/lib/legal";
 import { APPLY_CURRENT, APPLY_ROLES, APPLY_VOLUMES, type ApplyRole, type ApplyVolume } from "@/lib/betaApply";
 
@@ -45,22 +45,19 @@ export default function TesteurPage() {
     if (!role) return setError("Dites-nous si vous êtes ingé son, beatmaker ou artiste.");
     if (!agree) return setError("Cochez la case pour qu’on puisse vous recontacter.");
     setSending(true);
-    if (!demo && supabase) {
-      const { error: err } = await supabase.rpc("submit_beta_application", {
-        p_name: name.trim(),
-        p_email: email.trim(),
-        p_role: role,
-        p_handle: handle.trim(),
-        p_volume: volume,
-        p_current: current,
-        p_message: message.trim(),
-      });
-      if (err) {
+    if (!demo) {
+      const res = await fetch("/api/testeur", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), role, handle: handle.trim(), volume, current, message: message.trim() }),
+      }).catch(() => null);
+      const body = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
+      if (!res?.ok) {
         setSending(false);
         return setError(
-          /rate_limited/.test(err.message)
+          body?.error === "rate_limited"
             ? "Beaucoup de candidatures en ce moment : réessayez dans une heure."
-            : /invalid_email/.test(err.message)
+            : body?.error === "invalid_email"
             ? "Cette adresse e-mail ne semble pas valide."
             : "L’envoi n’a pas marché. Réessayez dans un instant."
         );
