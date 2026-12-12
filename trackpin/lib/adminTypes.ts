@@ -91,7 +91,30 @@ export interface AdminOverview {
   applications_ready?: boolean;
   /** Lien d'installation à envoyer aux candidats retenus (/installer/<code>). */
   invite_url?: string | null;
+  /** Relances automatiques des testeurs (absent tant que la migration n'est pas appliquée). */
+  nudges?: { ready: boolean; enabled: boolean; log: AdminNudge[] };
 }
+
+export type NudgeKind = NonNullable<AdminTester["nudge"]>;
+
+/** Relance envoyée (ou tentée) à un testeur. « stop » : le testeur a demandé à ne plus en recevoir. */
+export interface AdminNudge {
+  user_id: string;
+  kind: NudgeKind | "stop";
+  status: "sent" | "failed" | "stop";
+  error: string | null;
+  sent_at: string;
+}
+
+/** Une relance par étape et par testeur, au plus. Le propriétaire n'est jamais relancé. */
+export function pendingNudges(testers: AdminTester[], log: AdminNudge[]) {
+  const done = new Set(log.filter((n) => n.status !== "failed").map((n) => `${n.user_id}:${n.kind}`));
+  const stopped = new Set(log.filter((n) => n.kind === "stop").map((n) => n.user_id));
+  return testers.filter((t) => t.nudge && !t.is_admin && t.email && !stopped.has(t.id) && !done.has(`${t.id}:${t.nudge}`)) as (AdminTester & { nudge: NudgeKind })[];
+}
+
+/** Nombre maximum de relances par passage (Brevo gratuit : 300 e-mails par jour pour tout .wave). */
+export const NUDGES_PER_RUN = 20;
 
 export const STAGES: { id: TesterStage; label: string; short: string }[] = [
   { id: "inscrit", label: "Inscrits", short: "Inscrit" },

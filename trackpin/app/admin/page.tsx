@@ -8,8 +8,9 @@ import ThemeToggle from "@/components/ThemeToggle";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import { ROUTES, loginUrl } from "@/lib/routes";
 import { FEEDBACK_KINDS } from "@/lib/feedback";
-import { NUDGES, STAGES, STORAGE_KINDS, storageLevel, type AdminApplication, type AdminFeedback, type AdminOverview, type AdminStorage, type AdminTester } from "@/lib/adminTypes";
+import { NUDGES, NUDGES_PER_RUN, pendingNudges, STAGES, STORAGE_KINDS, storageLevel, type AdminApplication, type AdminFeedback, type AdminNudge, type AdminOverview, type AdminStorage, type AdminTester } from "@/lib/adminTypes";
 import { inviteMessage, roleLabel, volumeLabel } from "@/lib/betaApply";
+import { nudgeEmail } from "@/lib/betaNudgeEmail";
 
 const H = 3600_000;
 
@@ -76,6 +77,11 @@ function demoOverview(): AdminOverview {
       t({ id: "0", email: "vous@exemple.fr", studio_name: "Votre studio", is_admin: true, stage: "valide", projects: 9, versions: 14, client_opens: 30, client_notes: 12, approved: 3, paid: 2, beta: false, last_activity: at(0.2), created_at: at(900) }),
     ],
     invite_url: "https://trackpin-seven.vercel.app/installer/exemple",
+    nudges: {
+      ready: true,
+      enabled: false,
+      log: [{ user_id: "4", kind: "sans-projet", status: "sent", error: null, sent_at: at(60) }],
+    },
     applications_ready: true,
     applications: [
       { id: "a1", created_at: at(1), name: "Yanis Prod", email: "yanis.prod@exemple.fr", role: "beatmaker", handle: "@yanisprod", volume: "4-10", current_tool: "Vocaux WhatsApp", message: "Mes clients m’envoient des vocaux de 5 min, je perds tout.", status: "new", invited_at: null, joined: false },
@@ -263,6 +269,45 @@ export default function AdminPage() {
     if (!res?.ok) setLoad({ state: "ready", data: prev });
   };
 
+  type NudgeResult = { ok: true; text: string } | { ok: false; text: string };
+  const setNudges = (fn: (n: NonNullable<AdminOverview["nudges"]>) => NonNullable<AdminOverview["nudges"]>) =>
+    setLoad((cur) => (cur.state === "ready" && cur.data.nudges ? { state: "ready", data: { ...cur.data, nudges: fn(cur.data.nudges) } } : cur));
+
+  const toggleNudges = async (enabled: boolean): Promise<NudgeResult> => {
+    setNudges((n) => ({ ...n, enabled }));
+    if (demo) return { ok: true, text: enabled ? "Relances activées." : "Relances coupées." };
+    const tk = await token();
+    const res = await fetch("/api/admin/nudges", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${tk}` },
+      body: JSON.stringify({ enabled }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setNudges((n) => ({ ...n, enabled: !enabled }));
+      return { ok: false, text: "Réglage impossible. Réessayez." };
+    }
+    return { ok: true, text: enabled ? "Relances activées : prochain passage vers 18 h." : "Relances coupées." };
+  };
+
+  const runNudgesNow = async (): Promise<NudgeResult> => {
+    if (load.state !== "ready") return { ok: false, text: "Rechargez la page." };
+    if (demo) {
+      await new Promise((r) => setTimeout(r, 900));
+      const todo = pendingNudges(load.data.testers, load.data.nudges?.log || []).slice(0, NUDGES_PER_RUN);
+      const now = new Date().toISOString();
+      setNudges((n) => ({ ...n, log: [...todo.map((t) => ({ user_id: t.id, kind: t.nudge, status: "sent" as const, error: null, sent_at: now })), ...n.log] }));
+      return { ok: true, text: `${todo.length} relance${todo.length > 1 ? "s" : ""} envoyée${todo.length > 1 ? "s" : ""}.` };
+    }
+    const tk = await token();
+    const res = await fetch("/api/admin/nudges", { method: "POST", headers: { Authorization: `Bearer ${tk}` } }).catch(() => null);
+    const body = (await res?.json().catch(() => ({}))) as { sent?: number; failed?: number; errors?: string[]; error?: string } | undefined;
+    await fetchData();
+    if (!res?.ok || !body) return { ok: false, text: body?.error || "Envoi impossible. Réessayez." };
+    const sent = body.sent || 0;
+    if (body.failed) return { ok: false, text: `${sent} envoyée${sent > 1 ? "s" : ""}, ${body.failed} en échec : ${body.errors?.[0] || "erreur"}` };
+    return { ok: true, text: sent ? `${sent} relance${sent > 1 ? "s" : ""} envoyée${sent > 1 ? "s" : ""}.` : "Personne à relancer pour l’instant." };
+  };
+
   const sendInvite = async (a: AdminApplication): Promise<{ ok: true } | { ok: false; error: string }> => {
     if (load.state !== "ready") return { ok: false, error: "Rechargez la page." };
     let invited_at = new Date().toISOString();
@@ -348,6 +393,8 @@ export default function AdminPage() {
             onStatus={setStatus}
             onAppStatus={setAppStatus}
             onSendInvite={sendInvite}
+            onToggleNudges={toggleNudges}
+            onRunNudges={runNudgesNow}
           />
         )}
       </main>
@@ -366,6 +413,8 @@ function Overview({
   onStatus,
   onAppStatus,
   onSendInvite,
+  onToggleNudges,
+  onRunNudges,
 }: {
   data: AdminOverview;
   tab: Tab;
@@ -377,6 +426,8 @@ function Overview({
   onStatus: (f: AdminFeedback, s: "new" | "done") => void;
   onAppStatus: (a: AdminApplication, s: AdminApplication["status"]) => void;
   onSendInvite: SendInvite;
+  onToggleNudges: (enabled: boolean) => Promise<{ ok: boolean; text: string }>;
+  onRunNudges: () => Promise<{ ok: boolean; text: string }>;
 }) {
   const apps = data.applications || [];
   const newApps = apps.filter((a) => a.status === "new").length;
@@ -453,7 +504,8 @@ function Overview({
         <Applications apps={apps} ready={data.applications_ready !== false} inviteUrl={data.invite_url || null} onStatus={onAppStatus} onSend={onSendInvite} />
       ) : tab === "testeurs" ? (
         <section id="panel-testeurs" role="tabpanel" aria-labelledby="tab-testeurs" className="mt-4">
-          <div role="group" aria-label="Filtrer les testeurs" className="flex flex-wrap gap-2">
+          {data.nudges && <AutoNudges nudges={data.nudges} testers={testers} onToggle={onToggleNudges} onRun={onRunNudges} />}
+          <div role="group" aria-label="Filtrer les testeurs" className="mt-4 flex flex-wrap gap-2">
             {(
               [
                 ["tous", "Tous"],
@@ -477,7 +529,7 @@ function Overview({
           ) : (
             <ul className="mt-4 space-y-3">
               {list.map((t) => (
-                <TesterCard key={t.id} t={t} />
+                <TesterCard key={t.id} t={t} sent={(data.nudges?.log || []).find((n) => n.user_id === t.id && n.status === "sent")} />
               ))}
             </ul>
           )}
@@ -715,7 +767,131 @@ function Stat({ n, label }: { n: number; label: string }) {
   );
 }
 
-function TesterCard({ t }: { t: AdminTester }) {
+const NUDGE_SHORT: Record<string, string> = { "sans-projet": "Pas de projet", "sans-client": "Lien pas envoyé", inactif: "Inactif 7 j", stop: "Ne veut plus de rappels" };
+
+function AutoNudges({
+  nudges,
+  testers,
+  onToggle,
+  onRun,
+}: {
+  nudges: NonNullable<AdminOverview["nudges"]>;
+  testers: AdminTester[];
+  onToggle: (enabled: boolean) => Promise<{ ok: boolean; text: string }>;
+  onRun: () => Promise<{ ok: boolean; text: string }>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const pending = pendingNudges(testers, nudges.log);
+  const emailOf = new Map(testers.map((t) => [t.id, t.email]));
+  const done = nudges.log;
+  const demoStop = "https://trackpin-seven.vercel.app/api/beta-nudges/stop?…";
+  const appUrl = typeof window !== "undefined" && /^https?:$/.test(window.location.protocol) ? window.location.origin : "https://trackpin-seven.vercel.app";
+
+  const act = async (fn: () => Promise<{ ok: boolean; text: string }>) => {
+    setBusy(true);
+    setResult(null);
+    setResult(await fn());
+    setBusy(false);
+  };
+
+  return (
+    <div className="rounded-2xl border border-stone bg-surface p-4" data-auto-nudges>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 id="nudges-title" className="text-base font-bold">Relances automatiques</h2>
+          <p className="mt-0.5 text-sm text-muted">
+            Chaque jour vers 18 h, .wave écrit aux testeurs bloqués. Une seule relance par étape, jamais à vous, et un lien pour ne plus en recevoir.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={nudges.enabled}
+          aria-labelledby="nudges-title"
+          disabled={!nudges.ready || busy}
+          onClick={() => void act(() => onToggle(!nudges.enabled))}
+          className={`relative shrink-0 w-14 h-8 rounded-full transition disabled:opacity-50 ${nudges.enabled ? "bg-emeraldDeep" : "bg-stoneStrong"}`}
+        >
+          <span aria-hidden="true" className={`absolute top-1 left-1 w-6 h-6 rounded-full bg-white shadow transition-transform ${nudges.enabled ? "translate-x-6" : ""}`} />
+        </button>
+      </div>
+      {!nudges.ready && <p className="mt-2 text-sm font-semibold text-vermilionInk">La table des relances n’existe pas encore dans la base.</p>}
+      <p className={`mt-2 text-sm font-semibold ${nudges.enabled ? "text-emeraldDeep" : "text-muted"}`}>{nudges.enabled ? "Activées" : "Coupées : rien ne part tout seul"}</p>
+
+      <h3 className="mt-4 text-sm font-bold">
+        {pending.length ? `${pending.length} relance${pending.length > 1 ? "s" : ""} en attente` : "Personne à relancer pour l’instant"}
+      </h3>
+      {pending.length > 0 && (
+        <ul className="mt-2 space-y-1.5">
+          {pending.map((t) => {
+            const mail = nudgeEmail(t.nudge, appUrl, demoStop);
+            const open = preview === t.id;
+            return (
+              <li key={t.id} className="rounded-xl bg-canvas px-3 py-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">{t.email}</span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">{NUDGE_SHORT[t.nudge]}</span>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    onClick={() => setPreview(open ? null : t.id)}
+                    className="min-h-[36px] px-2 text-sm font-semibold underline underline-offset-2"
+                  >
+                    {open ? "Masquer" : "Voir l’e-mail"}
+                  </button>
+                </div>
+                {open && (
+                  <div className="mt-2 rounded-lg border border-stone bg-surface p-3 text-sm">
+                    <p className="font-bold">{mail.subject}</p>
+                    <p className="mt-1 whitespace-pre-line text-ink">{mail.text.split("\n—\n")[0].trim()}</p>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {pending.length > 0 && (
+          <button
+            type="button"
+            disabled={busy || !nudges.ready}
+            onClick={() => void act(onRun)}
+            data-run-nudges
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-ink text-onInk text-sm font-bold disabled:opacity-60"
+          >
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Send className="w-4 h-4" aria-hidden="true" />}
+            {busy ? "Envoi…" : `Envoyer maintenant (${Math.min(pending.length, NUDGES_PER_RUN)})`}
+          </button>
+        )}
+        <p aria-live="polite" className={`text-sm font-semibold ${result && !result.ok ? "text-vermilionInk" : "text-emeraldDeep"}`}>
+          {result?.text}
+        </p>
+      </div>
+
+      {done.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer min-h-[40px] flex items-center text-sm font-semibold">Historique ({done.length})</summary>
+          <ul className="mt-1 space-y-1">
+            {done.map((n: AdminNudge, i) => (
+              <li key={`${n.user_id}-${n.kind}-${i}`} className="flex flex-wrap gap-x-2 text-sm">
+                <span className="min-w-0 truncate font-semibold">{emailOf.get(n.user_id) || "Compte supprimé"}</span>
+                <span className="text-muted">
+                  {NUDGE_SHORT[n.kind]} · {since(n.sent_at)}
+                </span>
+                {n.status === "failed" && <span className="font-semibold text-vermilionInk">échec{n.error ? ` : ${n.error}` : ""}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function TesterCard({ t, sent }: { t: AdminTester; sent?: AdminNudge }) {
   const stage = STAGES.find((s) => s.id === t.stage)!;
   const nudge = t.nudge ? NUDGES[t.nudge] : null;
   const mailto = nudge ? `mailto:${t.email}?subject=${encodeURIComponent(nudge.subject)}&body=${encodeURIComponent(nudge.body)}` : `mailto:${t.email}`;
@@ -745,6 +921,7 @@ function TesterCard({ t }: { t: AdminTester }) {
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <span className="text-sm text-muted">Dernière activité {since(t.last_activity)}</span>
+        {sent && <span className="text-xs font-semibold text-emeraldDeep">Relancé {since(sent.sent_at)}</span>}
         {nudge && (
           <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-800">{nudge.label}</span>
         )}
