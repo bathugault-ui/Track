@@ -24,6 +24,7 @@ export async function POST(req: Request) {
     volume: str(b.volume, 5),
     current: str(b.current, 60),
     message: str(b.message, 600),
+    source: /^[a-z0-9-]{1,40}$/.test(str(b.source, 40)) ? str(b.source, 40) : "",
   };
   const { error } = await supabaseAdmin.rpc("submit_beta_application", {
     p_name: app.name,
@@ -39,6 +40,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: code }, { status: code === "failed" ? 500 : 400 });
   }
 
+  if (app.source) {
+    await supabaseAdmin.from("beta_applications").update({ source: app.source }).ilike("email", app.email.replace(/[%_\\]/g, "\\$&")).eq("source", "");
+  }
+
   // Prévenir le propriétaire : l'échec d'une alerte ne doit pas faire échouer la candidature
   const adminUrl = `${(process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin).replace(/\/$/, "")}/admin`;
   const details = [roleLabel(app.role), app.volume && `${volumeLabel(app.volume)} projets/mois`, app.current && `retours : ${app.current}`].filter(Boolean).join(" · ");
@@ -49,6 +54,7 @@ export async function POST(req: Request) {
     `E-mail : ${app.email}`,
     app.handle && `Réseaux : ${app.handle}`,
     app.message && `Message : « ${app.message} »`,
+    app.source === "client" && "Venu via « Envoyé avec .wave » (page d’écoute d’un client)",
   ].filter(Boolean) as string[];
   const text = [...lines, "", `Inviter depuis l’admin : ${adminUrl}`, "Ou répondez directement à cet e-mail pour lui écrire."].join("\n");
   const html = `<!doctype html><html lang="fr"><body style="margin:0;padding:0;background:#f5f3ee">

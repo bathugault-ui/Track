@@ -84,7 +84,7 @@ function demoOverview(): AdminOverview {
     },
     applications_ready: true,
     applications: [
-      { id: "a1", created_at: at(1), name: "Yanis Prod", email: "yanis.prod@exemple.fr", role: "beatmaker", handle: "@yanisprod", volume: "4-10", current_tool: "Vocaux WhatsApp", message: "Mes clients m’envoient des vocaux de 5 min, je perds tout.", status: "new", invited_at: null, joined: false },
+      { id: "a1", created_at: at(1), name: "Yanis Prod", email: "yanis.prod@exemple.fr", role: "beatmaker", handle: "@yanisprod", volume: "4-10", current_tool: "Vocaux WhatsApp", message: "Mes clients m’envoient des vocaux de 5 min, je perds tout.", status: "new", invited_at: null, joined: false, source: "client" },
       { id: "a2", created_at: at(6), name: "Sarah Mix", email: "sarah.mix@exemple.fr", role: "inge", handle: "https://instagram.com/sarahmix", volume: "10+", current_tool: "Messages (Insta, SMS…)", message: "", status: "new", invited_at: null, joined: false },
       { id: "a3", created_at: at(30), name: "DJ Malik", email: "malik@exemple.fr", role: "les-deux", handle: "", volume: "1-3", current_tool: "E-mail", message: "", status: "invited", invited_at: at(26), joined: true },
       { id: "a4", created_at: at(80), name: "Tom", email: "tom@exemple.fr", role: "artiste", handle: "", volume: "", current_tool: "", message: "Je suis rappeur, pas ingé.", status: "archived", invited_at: null, joined: false },
@@ -668,6 +668,7 @@ function Applications({
                   <p className="font-semibold text-base">{a.name}</p>
                   <p className="text-xs text-muted">{since(a.created_at)}</p>
                   {a.joined && <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-700 text-white">Inscrit</span>}
+                  {a.source === "client" && <span className="text-xs font-bold px-2 py-0.5 rounded-full border border-stoneStrong text-ink">Via une page client</span>}
                 </div>
                 <p className="mt-0.5 text-sm text-muted">{details}</p>
                 <p className="mt-1 text-sm break-all">

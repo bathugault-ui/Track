@@ -76,6 +76,8 @@ export interface AdminApplication {
   invited_at: string | null;
   /** Déjà inscrit avec cet e-mail. */
   joined: boolean;
+  /** Provenance : « client » = bouton « Envoyé avec .wave » d'une page d'écoute. */
+  source?: string;
 }
 
 export interface AdminOverview {

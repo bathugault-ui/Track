@@ -25,6 +25,12 @@ export default function TesteurPage() {
   const [handle, setHandle] = useState("");
   const [volume, setVolume] = useState<ApplyVolume>("");
   const [current, setCurrent] = useState("");
+  // Provenance (ex : ?via=client depuis « Envoyé avec .wave »)
+  const [via, setVia] = useState("");
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get("via") || "";
+    if (/^[a-z0-9-]{1,40}$/.test(v)) setVia(v);
+  }, []);
   const [message, setMessage] = useState("");
   const [agree, setAgree] = useState(false);
   const [sending, setSending] = useState(false);
@@ -49,7 +55,7 @@ export default function TesteurPage() {
       const res = await fetch("/api/testeur", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), email: email.trim(), role, handle: handle.trim(), volume, current, message: message.trim() }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), role, handle: handle.trim(), volume, current, message: message.trim(), source: via }),
       }).catch(() => null);
       const body = (await res?.json().catch(() => ({}))) as { error?: string } | undefined;
       if (!res?.ok) {

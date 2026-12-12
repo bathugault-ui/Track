@@ -12,7 +12,7 @@ import GuideSlideshow from "@/components/GuideSlideshow";
 import StudioPlayer from "@/components/StudioPlayer";
 import EmailPreferenceBanner from "@/components/EmailPreferenceBanner";
 import MessagesSheet, { MessagesButton } from "@/components/MessagesSheet";
-import { StudioFooter, StudioHeader } from "@/components/StudioBrand";
+import { StudioFooter, SentWithWave, StudioHeader } from "@/components/StudioBrand";
 import { brandStyle, type StudioBrand } from "@/lib/brand";
 import { ProjectMessage, ProjectVersion, TrackComment, TrackProject } from "@/lib/types";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
@@ -798,7 +798,9 @@ export default function ShareClientPage() {
         )}
         {hasListened && <InstallApp variant="client" compact appLabel={project.title} demo={!isLive} className="mt-5" />}
       </main>
-      <StudioFooter studio={studio} />
+      <SentWithWave />
+      {/* Place pour les boutons flottants (micro, Épingler, Écrire) : le pied de page reste lisible */}
+      <StudioFooter studio={studio} className="pb-28" />
       <UndoHost />
       <GuideSlideshow open={guideOpen} onClose={() => setGuideOpen(false)} audience="client" studioName={studio.name} />
       <div aria-live="polite" className="fixed z-[60] left-4 right-4 bottom-24 flex justify-center pointer-events-none">

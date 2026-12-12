@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { Mail, UserX } from "lucide-react";
+import { ArrowRight, Mail, UserX } from "lucide-react";
+import { BrandMark } from "@/components/BrandLogo";
 import { contactHref, initials, type StudioBrand } from "@/lib/brand";
 import Link from "next/link";
 import { LEGAL_ROUTES } from "@/lib/legal";
@@ -46,10 +47,32 @@ export function StudioHeader({ studio, actions }: { studio: StudioBrand; actions
 }
 
 /** Pied de page client : contact du studio et mention discrète de .wave. */
-export function StudioFooter({ studio }: { studio: StudioBrand }) {
+/** « Envoyé avec .wave » : invitation discrète, en bas de la page d'écoute, à essayer .wave (vers /testeur). */
+export function SentWithWave() {
+  return (
+    <aside aria-label="Envoyé avec .wave" data-sent-with-wave="" className="max-w-5xl mx-auto px-4 sm:px-6 pt-2 pb-6">
+      <Link
+        href="/testeur?via=client"
+        className="group flex items-center gap-3 p-4 rounded-2xl border border-stone bg-surface hover:border-stoneStrong transition"
+      >
+        <BrandMark size={40} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs font-semibold uppercase tracking-wide text-muted">Envoyé avec .wave</span>
+          <span className="block text-sm font-semibold text-ink">Tu es ingé son ou beatmaker ? Reçois les retours de tes clients à la seconde près.</span>
+        </span>
+        <span className="shrink-0 inline-flex items-center gap-1 min-h-[40px] px-3 rounded-full bg-ink text-onInk text-sm font-bold">
+          Essayer
+          <ArrowRight className="tp-arrow w-4 h-4" aria-hidden="true" />
+        </span>
+      </Link>
+    </aside>
+  );
+}
+
+export function StudioFooter({ studio, className = "" }: { studio: StudioBrand; className?: string }) {
   const href = contactHref(studio.contact);
   return (
-    <footer className="border-t border-stone bg-surface">
+    <footer className={`border-t border-stone bg-surface ${className}`}>
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-3 text-sm">
         {studio.contact ? (
           <p className="flex items-center gap-2 text-ink min-w-0">

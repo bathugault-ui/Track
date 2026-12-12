@@ -32,7 +32,7 @@ export async function GET(req: Request) {
     admin.rpc("admin_storage_usage"),
     admin
       .from("beta_applications")
-      .select("id, created_at, name, email, role, handle, volume, current_tool, message, status, invited_at")
+      .select("*")
       .order("created_at", { ascending: false })
       .limit(500),
     admin.from("beta_settings").select("*").maybeSingle(),
@@ -95,6 +95,7 @@ export async function GET(req: Request) {
       status: a.status as "new" | "invited" | "archived",
       invited_at: (a.invited_at as string) || null,
       joined: emails.has(String(a.email).toLowerCase()),
+      source: ((a as { source?: string }).source as string) || "",
     })),
     applications_ready: !applicationsRes.error,
     invite_url,
