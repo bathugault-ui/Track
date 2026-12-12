@@ -69,7 +69,7 @@ export async function POST(req: Request) {
   const sent = await sendEmail({ to: app.email, ...mail, studioName: "", replyTo: LEGAL.contactEmail });
   if (!sent.ok) {
     return NextResponse.json(
-      { error: sent.notConfigured ? "L’envoi d’e-mails n’est pas encore activé (variables GMAIL_USER et GMAIL_APP_PASSWORD à ajouter dans Vercel)." : sent.error, notConfigured: !!sent.notConfigured },
+      { error: sent.notConfigured ? "L’envoi d’e-mails n’est pas encore activé (réglages SMTP Brevo à ajouter dans Vercel)." : sent.error, notConfigured: !!sent.notConfigured },
       { status: 502 },
     );
   }
