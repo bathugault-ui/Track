@@ -36,6 +36,8 @@ import {
   ArrowLeftRight,
   Trash2,
   Maximize2,
+  Car,
+  ChevronRight,
 } from "lucide-react";
 import FullPlayer, { type PinDraft } from "@/components/FullPlayer";
 import { PickPin } from "@/components/PickPin";
@@ -68,6 +70,7 @@ import { SOLO_EVENT, announceSolo } from "@/components/ReferencePanel";
 import { EqBars } from "@/components/Motion";
 import { flyPaperPlane, launchConfetti, prefersReducedMotion } from "@/lib/celebrate";
 import { uploadLabel, type PreparedUpload, type UploadState } from "@/lib/audioUpload";
+import CarMode, { type CarHandle } from "@/components/CarMode";
 
 interface StudioPlayerProps {
   project: TrackProject;
@@ -983,6 +986,9 @@ export default function StudioPlayer({
 
   // Lecteur plein écran : écouter en grand et épingler sans couper la musique
   const [fullOpen, setFullOpen] = useState(false);
+  // Test voiture : écran de conduite, la touche « suivant » marque un moment
+  const [carOpen, setCarOpen] = useState(false);
+  const carRef = useRef<CarHandle | null>(null);
   const fullRequestRef = useRef(0);
   useEffect(() => {
     if (!fullPlayerRequest || fullPlayerRequest === fullRequestRef.current) return;
@@ -1653,13 +1659,15 @@ export default function StudioPlayer({
     set("seekbackward", (d) => m().seek(Math.max(0, m().time - (d.seekOffset || 10))));
     set("seekforward", (d) => m().seek(Math.min(m().duration, m().time + (d.seekOffset || 10))));
     set("seekto", (d) => d.seekTime != null && m().seek(d.seekTime));
-    set("previoustrack", project.versions.length > 1 ? () => m().index > 0 && m().switchTo(m().index - 1) : null);
-    set("nexttrack", project.versions.length > 1 ? () => m().index < m().count - 1 && m().switchTo(m().index + 1) : null);
+    // En test voiture : « suivant » marque le moment, « précédent » recule de 10 s
+    const many = project.versions.length > 1;
+    set("previoustrack", many || carOpen ? () => (carRef.current ? carRef.current.back() : m().index > 0 && m().switchTo(m().index - 1)) : null);
+    set("nexttrack", many || carOpen ? () => (carRef.current ? carRef.current.mark() : m().index < m().count - 1 && m().switchTo(m().index + 1)) : null);
     return () => {
       (["play", "pause", "seekbackward", "seekforward", "seekto", "previoustrack", "nexttrack"] as MediaSessionAction[]).forEach((a) => set(a, null));
       ms.metadata = null;
     };
-  }, [project.title, project.studio?.name, project.studio?.logo_url, currentVersion?.label, project.versions.length]);
+  }, [project.title, project.studio?.name, project.studio?.logo_url, currentVersion?.label, project.versions.length, carOpen]);
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
     navigator.mediaSession.playbackState = isPlaying ? "playing" : "paused";
@@ -2175,7 +2183,26 @@ export default function StudioPlayer({
         canMove={canMovePin}
         onMove={(c, t) => movePin(c.id, c.timestamp_sec, c.end_sec ?? null, t)}
       />
-      {quickPinVisible && !fullOpen && !typing && effectiveAudioUrl && duration > 0 && (
+      {carOpen && (
+        <CarMode
+          title={project.title}
+          versionLabel={currentVersion?.label || "V1"}
+          artist={[currentVersion?.label, project.studio?.name].filter(Boolean).join(" · ")}
+          isPlaying={isPlaying}
+          currentTime={currentTime}
+          duration={duration}
+          sections={sections}
+          handleRef={carRef}
+          onToggle={() => void togglePlay()}
+          onSeek={(t) => seekTo(t)}
+          onPause={pauseTrack}
+          onReact={reactPin}
+          onVoice={onUploadVoice ? voicePin : undefined}
+          voiceSimulate={voiceDemo}
+          onClose={() => setCarOpen(false)}
+        />
+      )}
+      {quickPinVisible && !fullOpen && !carOpen && !typing && effectiveAudioUrl && duration > 0 && (
         <QuickPin
           variant="floating"
           currentTime={currentTime}
@@ -2503,6 +2530,22 @@ export default function StudioPlayer({
             <span className="max-sm:sr-only">Plein écran</span>
           </button>
         </div>
+
+        {effectiveAudioUrl && (
+          <button
+            type="button"
+            onClick={() => setCarOpen(true)}
+            data-open-car-mode=""
+            className="mt-3 w-full flex items-center gap-3 min-h-[56px] px-4 rounded-2xl bg-ink text-onInk text-left hover:opacity-95 transition"
+          >
+            <Car className="w-6 h-6 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">Test voiture</span>
+              <span className="block text-sm text-onInk/80">Écoutez au volant, marquez les moments d’une touche</span>
+            </span>
+            <ChevronRight className="w-5 h-5 shrink-0" aria-hidden="true" />
+          </button>
+        )}
 
         {livePeer && (
           <p role="status" className="mt-3 inline-flex items-center gap-2 max-w-full px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-sm font-semibold text-ink">
