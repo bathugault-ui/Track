@@ -21,6 +21,10 @@ import {
   EyeOff,
   Link2,
   Check,
+  Hourglass,
+  Eye,
+  MessageSquareText,
+  Disc3,
   Mail,
   MessageCircle,
   Pencil,
@@ -39,7 +43,7 @@ import type { DashSection } from "@/components/BottomNav";
 import { sinceLabel, summarizeActivity } from "@/lib/activity";
 import { PAYOUT_STATE_LABELS, type PayoutState } from "@/lib/payouts";
 import { hiddenTaskKey, type StudioTodo } from "@/lib/studioTasks";
-import { buildTasks, summarize, totals, type DashboardTask, type FocusTarget, type Stage, type TaskKind } from "@/lib/dashboard";
+import { buildTasks, byTurn, projectStatus, summarize, totals, type DashboardTask, type FocusTarget, type ProjectStatus, type Stage, type TaskKind } from "@/lib/dashboard";
 
 interface CreatorDashboardProps {
   projects: TrackProject[];
@@ -113,7 +117,7 @@ const TASK_META: Record<TaskKind, { Icon: typeof AlertTriangle; tone: string }> 
 // Pastille d'état : aplat vif, texte noir (lisible dans les deux thèmes)
 const STAGE_CHIP: Record<Stage, string> = { review: "bg-pop", approved: "bg-sun", paid: "bg-lime" };
 
-type Filter = "all" | Stage;
+type Filter = "all" | "mine" | Stage;
 
 export default function CreatorDashboard({
   projects,
@@ -145,6 +149,8 @@ export default function CreatorDashboard({
     () => projects.map(summarize).sort((a, b) => b.lastActivity.localeCompare(a.lastActivity)),
     [projects]
   );
+  // Cartes projet : « à toi de jouer » d'abord, puis chez le client, puis terminés
+  const cards = useMemo(() => summaries.map((summary) => ({ summary, status: projectStatus(summary) })).sort(byTurn), [summaries]);
   const allTasks = useMemo(() => buildTasks(projects), [projects]);
   const removeTodoWithUndo = async (todo: { id: string; title: string; project_id?: string | null }, message: string) => {
     if (!taskStore) return;
@@ -188,8 +194,9 @@ export default function CreatorDashboard({
     if (await attempt(() => taskStore.updateTodo(editing.id, { title: editing.title, project_id: editing.projectId || null }))) setEditing(null);
   };
   const t = useMemo(() => totals(projects), [projects]);
-  const visible = summaries.filter((s) => filter === "all" || s.stage === filter);
-  const count = (f: Filter) => (f === "all" ? summaries.length : summaries.filter((s) => s.stage === f).length);
+  const keep = (c: (typeof cards)[number], f: Filter) => f === "all" || (f === "mine" ? c.status.turn === "studio" : c.summary.stage === f);
+  const visible = cards.filter((c) => keep(c, filter));
+  const count = (f: Filter) => cards.filter((c) => keep(c, f)).length;
 
   const runTask = (task: DashboardTask) => {
     const project = projects.find((p) => p.id === task.projectId);
@@ -569,6 +576,7 @@ export default function CreatorDashboard({
               {(
                 [
                   ["all", "Tous"],
+                  ["mine", "À toi"],
                   ["review", "En révision"],
                   ["approved", "À encaisser"],
                   ["paid", "Terminés"],
@@ -595,30 +603,24 @@ export default function CreatorDashboard({
             </p>
           ) : (
             <ul className="mt-3 grid grid-cols-1 gap-2 sm:gap-3 sm:grid-cols-2">
-              {visible.map((s, idx) => {
+              {visible.map(({ summary: s, status: st }, idx) => {
                 const p = s.project;
-                // Une seule info, la plus urgente : le détail est dans le projet
-                const unread = p.unread_messages || 0;
-                const seen = p.activity ? summarizeActivity(p) : null;
-                const flag =
-                  unread > 0
-                    ? { text: `${unread} message${unread > 1 ? "s" : ""} non lu${unread > 1 ? "s" : ""}`, urgent: true }
-                    : s.awaitingReply > 0
-                    ? { text: `${s.awaitingReply} réponse${s.awaitingReply > 1 ? "s" : ""} attendue${s.awaitingReply > 1 ? "s" : ""}`, urgent: true }
-                    : p.price_cents > 0 && p.has_master === false && p.versions.length > 0 && s.stage !== "review"
-                    ? { text: "Master à déposer", urgent: true }
-                    : s.openNotes > 0
-                    ? { text: `${s.openNotes} note${s.openNotes > 1 ? "s" : ""} à corriger`, urgent: false }
-                    : seen && !seen.lastSeen && p.versions.length > 0
-                    ? { text: "Lien jamais ouvert", urgent: false }
-                    : null;
+                const mine = st.turn === "studio";
+                const notes = s.openNotes;
                 return (
-                  <li key={p.id} className="wv-in relative min-w-0" style={{ animationDelay: `${Math.min(idx, 8) * 60}ms` }}>
+                  <li key={p.id} className="wv-in relative min-w-0" style={{ animationDelay: `${Math.min(idx, 8) * 60}ms` }} data-project-card={st.turn}>
                     <button
                       type="button"
                       onClick={() => onOpen(p.id)}
-                      className="w-full h-full text-left flex flex-col gap-3 p-4 sm:p-5 rounded-2xl bg-surface border border-stone hover:border-stoneStrong transition"
+                      className={`relative w-full h-full text-left flex flex-col gap-3 p-4 sm:p-5 rounded-2xl bg-surface border transition overflow-hidden ${
+                        mine ? "border-vermilion/60 hover:border-vermilion" : "border-stone hover:border-stoneStrong"
+                      }`}
                     >
+                      {mine && <span aria-hidden="true" className="absolute left-0 top-0 bottom-0 w-1.5 bg-vermilion" />}
+                      <span className="flex flex-wrap items-center gap-1.5 pr-10">
+                        <TurnBadge turn={st.turn} />
+                        <span className={`px-2.5 py-1 rounded-full text-xs font-bold text-jet ${STAGE_CHIP[s.stage]}`}>{s.stageLabel}</span>
+                      </span>
                       <span className="min-w-0 w-full">
                         <span className="block font-display uppercase text-[1.7rem] leading-[1.05] text-ink truncate">{p.title}</span>
                         <span className="mt-1 block text-sm text-muted truncate">
@@ -626,19 +628,40 @@ export default function CreatorDashboard({
                           {p.price_cents === 0 ? "Gratuit" : euros(p.price_cents)}
                           {s.lastActivity && ` · ${relativeDay(s.lastActivity)}`}
                         </span>
-                        {flag && (
-                          <span className={`mt-1.5 flex items-center gap-1.5 text-sm font-semibold ${flag.urgent ? "text-vermilionInk" : "text-muted"}`}>
-                            <span aria-hidden="true" className={`w-2 h-2 rounded-full ${flag.urgent ? "bg-vermilion" : "bg-stoneStrong"}`} />
-                            {flag.text}
-                          </span>
-                        )}
+                        <span className={`mt-1.5 block text-sm font-semibold ${mine ? "text-vermilionInk" : "text-ink"}`}>{st.reason}</span>
                       </span>
-                      <span className={`order-first w-full flex items-center justify-between gap-3 `}>
-                        <span className={`px-2.5 py-1 rounded-full text-xs font-bold text-jet ${STAGE_CHIP[s.stage]}`}>{s.stageLabel}</span>
-                        {!onEditProject && <ChevronRight className="w-5 h-5 shrink-0 text-muted" aria-hidden="true" />}
-                      </span>
+                      <StepBar status={st} />
+                      {(st.version || notes > 0 || st.tracked) && (
+                        <span className="flex flex-wrap gap-1.5 text-xs font-semibold text-muted">
+                          {st.version && (
+                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-alabaster">
+                              <Disc3 className="w-3.5 h-3.5" aria-hidden="true" />
+                              {st.version}
+                              <span className="sr-only"> (dernière version)</span>
+                            </span>
+                          )}
+                          {notes > 0 && (
+                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-alabaster">
+                              <MessageSquareText className="w-3.5 h-3.5" aria-hidden="true" />
+                              {notes} note{notes > 1 ? "s" : ""} ouverte{notes > 1 ? "s" : ""}
+                            </span>
+                          )}
+                          {(p.unread_messages || 0) > 0 && !st.aboutMessages && (
+                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-vermilionDeep text-white">
+                              <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                              {p.unread_messages} non lu{(p.unread_messages || 0) > 1 ? "s" : ""}
+                            </span>
+                          )}
+                          {st.tracked && p.versions.length > 0 && (
+                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-alabaster">
+                              {st.lastSeen ? <Eye className="w-3.5 h-3.5" aria-hidden="true" /> : <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />}
+                              {st.lastSeen ? `Vu ${sinceLabel(st.lastSeen)}` : "Jamais ouvert"}
+                            </span>
+                          )}
+                        </span>
+                      )}
                     </button>
-                    {onEditProject && (
+                    {onEditProject ? (
                       <button
                         type="button"
                         onClick={() => onEditProject(p)}
@@ -648,6 +671,8 @@ export default function CreatorDashboard({
                       >
                         <Pencil className="w-4 h-4" aria-hidden="true" />
                       </button>
+                    ) : (
+                      <ChevronRight className="absolute top-5 right-4 w-5 h-5 text-muted pointer-events-none" aria-hidden="true" />
                     )}
                   </li>
                 );
@@ -727,6 +752,59 @@ interface SettingsItem {
 }
 
 /** « Réglages » : un seul bouton pour la page client, les alertes, les paiements et le mode d'emploi. */
+function TurnBadge({ turn }: { turn: ProjectStatus["turn"] }) {
+  if (turn === "studio")
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-vermilionDeep text-white">
+        <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+        À toi de jouer
+      </span>
+    );
+  if (turn === "client")
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border border-stoneStrong text-ink">
+        <Hourglass className="w-3.5 h-3.5" aria-hidden="true" />
+        Chez le client
+      </span>
+    );
+  return (
+    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border border-stone text-emeraldDeep">
+      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+      Terminé
+    </span>
+  );
+}
+
+/** Progression en 4 étapes : mix, retours, validé, payé ou livré. */
+function StepBar({ status }: { status: ProjectStatus }) {
+  const { step, steps, turn } = status;
+  const current = Math.min(step, 3);
+  return (
+    <span className="block w-full">
+      <span className="sr-only">
+        Étape {Math.min(step + 1, 4)} sur 4 : {steps[current]}
+        {step >= 4 ? ", terminée" : ""}
+      </span>
+      <span aria-hidden="true" className="grid grid-cols-4 gap-1">
+        {steps.map((label, i) => {
+          const done = i < step;
+          const now = i === step && step < 4;
+          return (
+            <span key={label} className="min-w-0">
+              <span
+                className={`block h-1.5 rounded-full ${
+                  done ? (step >= 4 ? "bg-emeraldDeep" : "bg-ink") : now ? (turn === "studio" ? "bg-vermilion" : "bg-stoneStrong") : "bg-stone"
+                }`}
+              />
+              <span className={`mt-1 block truncate text-[11px] ${done || now ? "font-semibold text-ink" : "text-muted"}`}>{label}</span>
+            </span>
+          );
+        })}
+      </span>
+    </span>
+  );
+}
+
 function SettingsMenu({ items }: { items: SettingsItem[] }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);

@@ -154,3 +154,58 @@ export function totals(projects: TrackProject[]) {
   const approved = projects.filter((p) => summarize(p).stage !== "review").length;
   return { paidCents, pendingCents, openNotes, approved, total: projects.length };
 }
+
+export type Turn = "studio" | "client" | "done";
+
+export interface ProjectStatus {
+  /** À qui de jouer : le studio, le client, ou terminé. */
+  turn: Turn;
+  /** La raison la plus importante, en quelques mots. */
+  reason: string;
+  /** Étapes franchies sur 4 : mix, retours, validé, payé (ou livré). */
+  step: number;
+  steps: [string, string, string, string];
+  /** Étiquette courte de la dernière version (« V3 »), null sans version. */
+  version: string | null;
+  /** Dernière visite du client, null s'il n'a jamais ouvert son lien (ou suivi indisponible). */
+  lastSeen: string | null;
+  tracked: boolean;
+  /** La raison parle déjà des messages non lus (pas besoin de les répéter). */
+  aboutMessages?: boolean;
+}
+
+/** Badge d'état d'un projet : à qui de jouer, pourquoi, et où il en est. */
+export function projectStatus(s: ProjectSummary): ProjectStatus {
+  const p = s.project;
+  const latest = p.versions[p.versions.length - 1];
+  const seen = summarizeActivity(p);
+  const tracked = Array.isArray(p.activity);
+  const unread = p.unread_messages || 0;
+  const free = p.price_cents === 0;
+  const steps: ProjectStatus["steps"] = ["Mix", "Retours", "Validé", free ? "Livré" : "Payé"];
+  const step = p.versions.length === 0 ? 0 : s.stage === "review" ? 1 : s.stage === "approved" ? 3 : 4;
+  const base = { step, steps, version: latest ? shortLabel(latest.label) : null, lastSeen: seen.lastSeen, tracked };
+  const studio = (reason: string): ProjectStatus => ({ ...base, turn: "studio", reason });
+  const client = (reason: string): ProjectStatus => ({ ...base, turn: "client", reason });
+
+  if (p.versions.some((v) => v.preview_status === "failed")) return studio("Écoute protégée en échec");
+  if (p.versions.length === 0) return studio("Premier mix à déposer");
+  if (unread > 0) return { ...studio(plural(unread, "message non lu", "messages non lus")), aboutMessages: true };
+  if (s.awaitingReply > 0) return studio(plural(s.awaitingReply, "note attend ta réponse", "notes attendent ta réponse"));
+  if (!free && !p.is_paid && p.has_master === false && s.stage !== "review") return studio("Master à déposer");
+  if (s.stage === "paid") return { ...base, turn: "done", reason: free ? "Projet livré" : "Payé, projet terminé" };
+  if (s.stage === "approved") return client(seen.lastSeen ? "Doit régler le master" : "Validé, attend le paiement");
+
+  // En révision : des notes du client sur la dernière version = une nouvelle version à préparer
+  const fresh = p.comments.filter((c) => !c.parent_id && !c.resolved && c.author_role === "client" && latest && c.version_label === latest.label).length;
+  if (fresh > 0) return studio(`${plural(fresh, "note", "notes")} sur la ${base.version} à corriger`);
+  if (isNewerSinceApproval(p)) return client(`Doit revalider la ${base.version}`);
+  if (tracked && !seen.lastSeen) return client("Lien jamais ouvert");
+  if (tracked && !seen.latestHeard) return client(`${base.version} pas encore écoutée`);
+  if (s.openNotes > 0) return studio(plural(s.openNotes, "note à corriger", "notes à corriger"));
+  return client(`Écoute la ${base.version}, attend ses retours`);
+}
+
+const TURN_ORDER: Record<Turn, number> = { studio: 0, client: 1, done: 2 };
+export const byTurn = (a: { status: ProjectStatus; summary: ProjectSummary }, b: { status: ProjectStatus; summary: ProjectSummary }) =>
+  TURN_ORDER[a.status.turn] - TURN_ORDER[b.status.turn] || b.summary.lastActivity.localeCompare(a.summary.lastActivity);
