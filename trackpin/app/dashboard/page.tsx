@@ -70,6 +70,9 @@ import {
 } from "@/lib/audioUtils";
 import { fitForUpload, fitMessage } from "@/lib/audioCompress";
 
+/** Durée des liens d'écoute de l'original : une longue séance sans recharger la page (renouvelés au besoin). */
+const AUDIO_LINK_SECONDS = 6 * 60 * 60;
+
 /** Nom de fichier sûr pour Supabase Storage. */
 const safeFileName = (name: string) => name.replace(/[^a-zA-Z0-9._-]/g, "_");
 
@@ -772,7 +775,7 @@ export default function DashboardPage() {
     const previewPath = v.preview_path ? String(v.preview_path) : null;
     const { data: signed } = await supabase!.storage
       .from("audio-originals")
-      .createSignedUrl(filePath, 60 * 60);
+      .createSignedUrl(filePath, AUDIO_LINK_SECONDS);
     return {
       id: String(v.id),
       project_id: String(v.project_id),
@@ -2490,6 +2493,22 @@ export default function DashboardPage() {
         <StudioPlayer
           requestedTab={playerTab}
           livePeer={previewRole === "creator" ? livePeerView : null}
+          onRefreshAudio={async (versionId) => {
+            // Lien du son expiré ou coupure : nouveau lien signé (original) et écoute rechargée sans cache
+            if (!isLiveProject(activeProject) || !supabase) return false;
+            const v = activeProject.versions.find((x) => x.id === versionId);
+            if (!v?.file_path) return false;
+            const { data: signed } = await supabase.storage.from("audio-originals").createSignedUrl(v.file_path, AUDIO_LINK_SECONDS);
+            if (!signed?.signedUrl) return false;
+            const bust = (u?: string) => (u && /^https?:/.test(u) ? `${u.split("?")[0]}?r=${Date.now()}` : u);
+            setProjects((prev) =>
+              prev.map((p) => ({
+                ...p,
+                versions: p.versions.map((x) => (x.id === versionId ? { ...x, audio_url: signed.signedUrl, preview_url: bust(x.preview_url) } : x)),
+              }))
+            );
+            return true;
+          }}
           onPeaksUpgraded={(versionId, peaks) => {
             // Ancienne version : on garde la forme d'onde précise (le client la recevra aussi)
             setProjects((prev) =>

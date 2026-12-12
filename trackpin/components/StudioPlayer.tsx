@@ -142,6 +142,8 @@ interface StudioPlayerProps {
   requestedTab?: { tab: PlayerTab; at: number };
   /** Créateur : forme d'onde précise recalculée pour une ancienne version, à enregistrer. */
   onPeaksUpgraded?: (versionId: string, peaks: number[]) => void;
+  /** Le son ne se charge plus (lien expiré, coupure réseau) : renouveler le lien de cette version. true si c'est fait. */
+  onRefreshAudio?: (versionId: string) => Promise<boolean>;
   /** Client : ouvre le mode d'emploi en diaporama. */
   onOpenGuide?: () => void;
   /** En direct : ce que je fais (écoute, note en cours), partagé avec l'autre partie. */
@@ -221,6 +223,26 @@ export interface PlayerHandle {
   versionLabel: () => string;
 }
 
+/** iPhone (iOS 16.4+) : le son de .wave est de la musique, il sort même interrupteur silencieux activé. */
+function playbackSession() {
+  try {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== "playback") session.type = "playback";
+  } catch {
+    /* navigateur sans audioSession */
+  }
+}
+
+/** Contexte Web Audio en veille (onglet caché, appel, écran verrouillé) : sans lui, le filtre ne laisse rien passer. */
+async function wakeAudioContext(ctx: AudioContext | null) {
+  if (!ctx || ctx.state === "running" || ctx.state === "closed") return;
+  try {
+    await ctx.resume();
+  } catch {
+    /* sera relancé au prochain appui */
+  }
+}
+
 export default function StudioPlayer({
   project,
   mode,
@@ -259,6 +281,7 @@ export default function StudioPlayer({
   requestedTab,
   onListened,
   onPeaksUpgraded,
+  onRefreshAudio,
   onLiveActivity,
   onNoteTyping,
   livePeer,
@@ -387,6 +410,9 @@ export default function StudioPlayer({
   };
 
   const [isPlaying, setIsPlaying] = useState(false);
+  // Fiabilité du son : chargement en cours, lien renouvelé, ou échec à expliquer
+  const [buffering, setBuffering] = useState(false);
+  const [audioIssue, setAudioIssue] = useState<null | "retrying" | "failed" | "tap">(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(currentVersion?.duration_seconds || 180);
   const [timeDisplayMode, setTimeDisplayMode] = useState<"time" | "bars">("time");
@@ -715,7 +741,13 @@ export default function StudioPlayer({
       .catch(() => null);
   }, [currentVersion?.id, currentVersion?.peaks, isRealVersion, effectiveAudioUrl, hiResPeaks, mode]);
 
-  const audioUnavailableMessage = effectiveAudioUrl
+  const audioUnavailableMessage = audioIssue === "retrying"
+    ? "Le son se recharge…"
+    : audioIssue === "failed"
+    ? "Le son n’a pas pu être chargé. Vérifiez votre connexion, puis touchez Lecture."
+    : audioIssue === "tap"
+    ? "Touchez Lecture pour lancer le son."
+    : effectiveAudioUrl
     ? null
     : listeningCopy && currentVersion?.preview_status === "failed"
     ? "La préparation de l'écoute a échoué. Le créateur doit renvoyer le fichier."
@@ -728,6 +760,7 @@ export default function StudioPlayer({
   // sort directement du lecteur et continue en arrière-plan.
   const ensureWebAudio = () => {
     if (!audioRef.current || audioCtxRef.current) return;
+    playbackSession();
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -808,20 +841,111 @@ export default function StudioPlayer({
     });
   };
 
+  // Son qui ne se charge plus (lien expiré après une longue pause, réseau coupé) :
+  // on renouvelle le lien de la version et on reprend au même endroit, deux fois au plus.
+  const retriesRef = useRef(0);
+  const resumeAfterReloadRef = useRef(false);
+  const recoverAudio = async (wantPlay: boolean) => {
+    const el = audioRef.current;
+    const id = currentVersion?.id;
+    if (!el || !id || !isRealVersion || !onRefreshAudio || retriesRef.current >= 2) {
+      setAudioIssue("failed");
+      return;
+    }
+    retriesRef.current += 1;
+    setAudioIssue("retrying");
+    pendingSeekRef.current = el.currentTime || currentTime;
+    resumeAfterReloadRef.current = wantPlay || !el.paused || isPlaying;
+    const ok = await onRefreshAudio(id).catch(() => false);
+    if (!ok) setAudioIssue("failed");
+  };
+  const recoverRef = useRef(recoverAudio);
+  recoverRef.current = recoverAudio;
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    const onWaiting = () => setBuffering(true);
+    const onReady = () => {
+      setBuffering(false);
+      if (resumeAfterReloadRef.current) {
+        resumeAfterReloadRef.current = false;
+        void el.play().catch(() => setAudioIssue("tap"));
+      }
+      setAudioIssue((v) => (v === "retrying" ? null : v));
+    };
+    const onPlaying = () => {
+      setBuffering(false);
+      retriesRef.current = 0;
+      setAudioIssue(null);
+      // Son passé par le filtre : le contexte Web Audio doit tourner, sinon on n'entend rien
+      void wakeAudioContext(audioCtxRef.current);
+    };
+    const onError = () => {
+      setBuffering(false);
+      if (!el.getAttribute("src")) return;
+      void recoverRef.current(!el.paused);
+    };
+    el.addEventListener("waiting", onWaiting);
+    el.addEventListener("canplay", onReady);
+    el.addEventListener("playing", onPlaying);
+    el.addEventListener("error", onError);
+    return () => {
+      el.removeEventListener("waiting", onWaiting);
+      el.removeEventListener("canplay", onReady);
+      el.removeEventListener("playing", onPlaying);
+      el.removeEventListener("error", onError);
+    };
+  }, []);
+
+  // Nouvelle version ou nouveau lien : on repart sans erreur affichée
+  useEffect(() => {
+    setAudioIssue((v) => (v === "retrying" ? v : null));
+    setBuffering(false);
+  }, [effectiveAudioUrl]);
+  useEffect(() => {
+    retriesRef.current = 0;
+  }, [currentVersion?.id]);
+
+  // Retour sur l'onglet ou l'app : un contexte Web Audio mis en veille par le téléphone est relancé
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void wakeAudioContext(audioCtxRef.current);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
   const togglePlay = async () => {
     const el = audioRef.current;
     if (!el || !effectiveAudioUrl) return;
+    playbackSession();
     if (bandFilter !== "full") ensureWebAudio();
-    if (audioCtxRef.current?.state === "suspended") {
-      await audioCtxRef.current.resume();
-    }
+    await wakeAudioContext(audioCtxRef.current);
     if (isPlaying) {
       el.pause();
       setIsPlaying(false);
-    } else {
+      return;
+    }
+    // Échec précédent : on repart d'un chargement propre
+    if (audioIssue === "failed" || el.error) {
+      setAudioIssue(null);
+      retriesRef.current = 0;
+      const t = el.currentTime;
+      el.load();
+      pendingSeekRef.current = t;
+    }
+    try {
       await el.play();
+      setAudioIssue(null);
       setIsPlaying(true);
       setHasListened(true);
+    } catch (err) {
+      const name = err instanceof DOMException ? err.name : "";
+      // Navigateur qui exige un geste (lecture lancée hors d'un appui) : il suffit de retoucher Lecture
+      if (name === "NotAllowedError") setAudioIssue("tap");
+      else if (name !== "AbortError") void recoverAudio(true);
+      setIsPlaying(false);
     }
   };
 
@@ -2334,7 +2458,13 @@ export default function StudioPlayer({
             aria-label={isPlaying ? "Mettre en pause" : "Lancer la lecture"}
             className={`w-14 h-14 rounded-full bg-brandStrong text-white grid place-items-center hover:bg-brandStrong/90 active:scale-95 disabled:opacity-40 transition shrink-0 ${isPlaying ? "wv-breathe" : ""}`}
           >
-            {isPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6 ml-0.5" />}
+            {buffering && isPlaying ? (
+              <span className="w-6 h-6 rounded-full border-[3px] border-white/40 border-t-white animate-spin" aria-hidden="true" />
+            ) : isPlaying ? (
+              <Pause className="w-6 h-6" />
+            ) : (
+              <Play className="w-6 h-6 ml-0.5" />
+            )}
           </button>
           <div className="min-w-0">
             <p className="font-mono text-xl sm:text-2xl font-semibold text-ink tabular-nums">

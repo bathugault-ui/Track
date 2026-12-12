@@ -766,6 +766,29 @@ export default function ShareClientPage() {
           onCheckPayment={isSupabaseConfigured ? () => confirmPayment(checkoutSessionRef.current) : undefined}
           onApprove={handleApprove}
           onListened={handleListened}
+          onRefreshAudio={async (versionId) => {
+            // Lien du son expiré ou coupure : nouveau lien (si l'original est autorisé) et écoute rechargée
+            if (!isLive) return false;
+            const locked = project.price_cents > 0 && !project.is_paid;
+            let audioUrl: string | undefined;
+            if (!locked) {
+              const res = await fetch(`/api/stream/${encodeURIComponent(token)}?version=${encodeURIComponent(versionId)}`).catch(() => null);
+              if (res?.ok) audioUrl = (await res.json().catch(() => ({}))).url;
+              if (!audioUrl) return false;
+            }
+            const bust = (u?: string) => (u && /^https?:/.test(u) ? `${u.split("?")[0]}?r=${Date.now()}` : u);
+            setProject((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    versions: prev.versions.map((v) =>
+                      v.id === versionId ? { ...v, audio_url: audioUrl ?? v.audio_url, preview_url: bust(v.preview_url) } : v
+                    ),
+                  }
+                : prev
+            );
+            return true;
+          }}
           onListenHeat={handleListenHeat}
           onLiveActivity={room.setActivity}
           onNoteTyping={(on, at) => room.setTyping(on, "note", at)}

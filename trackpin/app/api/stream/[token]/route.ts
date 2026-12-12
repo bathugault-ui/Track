@@ -44,7 +44,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
 
   const { data: signed, error } = await supabaseAdmin.storage
     .from("audio-originals")
-    .createSignedUrl(version.file_path, 60 * 60);
+    .createSignedUrl(version.file_path, 6 * 60 * 60); // une longue écoute ; renouvelé par le lecteur si besoin
   if (error || !signed) {
     return NextResponse.json({ error: "Impossible de générer le lien d'écoute" }, { status: 500 });
   }
