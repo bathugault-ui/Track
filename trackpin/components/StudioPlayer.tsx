@@ -67,6 +67,7 @@ import { useTheme } from "@/components/ThemeToggle";
 import { SOLO_EVENT, announceSolo } from "@/components/ReferencePanel";
 import { EqBars } from "@/components/Motion";
 import { flyPaperPlane, launchConfetti, prefersReducedMotion } from "@/lib/celebrate";
+import { uploadLabel, type PreparedUpload, type UploadState } from "@/lib/audioUpload";
 
 interface StudioPlayerProps {
   project: TrackProject;
@@ -110,6 +111,8 @@ interface StudioPlayerProps {
   onRegeneratePreview?: (intervalSec: number, beep: boolean) => Promise<void>;
   /** Créateur : ajoute une version (V2, V3…) à partir d'un fichier WAV ou MP3. */
   onAddVersion?: (label: string, file: File, onProgress?: (message: string) => void, studioNote?: string) => Promise<string | void>;
+  /** Fichier de version choisi : l'envoi démarre tout de suite (compression + envoi par morceaux). */
+  onPickVersionFile?: (file: File | null) => PreparedUpload | null;
   /** Supprime une version et ses fichiers (libère de la place). Refusé pour la dernière ou la version validée. */
   onDeleteVersion?: (versionId: string) => Promise<void>;
   /** Mini-lecteur du studio : accès au son en cours pour continuer l'écoute hors du projet. */
@@ -264,6 +267,7 @@ export default function StudioPlayer({
   cardPayments = CARD_PAYMENTS,
   onRegeneratePreview,
   onAddVersion,
+  onPickVersionFile,
   onDeleteVersion,
   exposePlayer,
   versionDialogRequest,
@@ -357,6 +361,14 @@ export default function StudioPlayer({
   const [uploadStep, setUploadStep] = useState("");
   const [uploadNotice, setUploadNotice] = useState("");
   const [versionError, setVersionError] = useState("");
+  // Envoi anticipé du fichier de version (progression affichée sous le fichier)
+  const [versionUpload, setVersionUpload] = useState<UploadState | null>(null);
+  const pickVersionFile = (file: File | null) => {
+    setVersionFile(file);
+    setVersionUpload(null);
+    const job = onPickVersionFile?.(file) ?? null;
+    if (job) job.subscribe(setVersionUpload);
+  };
   const openVersionDialog = () => {
     setVersionLabel(`V${versionCount + 1} · `);
     setVersionFile(null);
@@ -4282,12 +4294,32 @@ export default function StudioPlayer({
                 <Upload className="w-6 h-6 text-brandText" aria-hidden="true" />
                 <span className="text-base font-semibold text-ink break-all">{versionFile ? versionFile.name : "Choisir un fichier"}</span>
                 <span className="text-sm text-muted">{versionFile ? formatSize(versionFile.size) : "WAV ou MP3"}</span>
+                {versionFile && versionUpload && (
+                  <span className="mt-1 w-full max-w-xs" data-version-upload>
+                    <span
+                      role="progressbar"
+                      aria-label="Envoi de la version"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={versionUpload.phase === "done" ? 100 : versionUpload.percent}
+                      className="block h-1.5 rounded-full bg-stone overflow-hidden"
+                    >
+                      <span
+                        className={`block h-full rounded-full transition-[width] duration-300 ${versionUpload.phase === "error" ? "bg-vermilionDeep" : versionUpload.phase === "done" ? "bg-emerald-600" : "bg-ink"}`}
+                        style={{ width: `${versionUpload.phase === "done" ? 100 : versionUpload.phase === "compress" ? Math.round(versionUpload.percent * 0.15) : 15 + Math.round(versionUpload.percent * 0.85)}%` }}
+                      />
+                    </span>
+                    <span className={`mt-1 block text-xs ${versionUpload.phase === "error" ? "text-vermilionInk font-semibold" : "text-muted"}`} aria-live="polite">
+                      {uploadLabel(versionUpload)}
+                    </span>
+                  </span>
+                )}
                 <input
                   type="file"
                   accept=".wav,.mp3,audio/wav,audio/mpeg"
                   aria-labelledby="version-file-label"
                   className="sr-only"
-                  onChange={(e) => setVersionFile(e.target.files?.[0] || null)}
+                  onChange={(e) => pickVersionFile(e.target.files?.[0] || null)}
                 />
               </label>
             </div>

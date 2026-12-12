@@ -69,6 +69,7 @@ import {
   generateDeterministicPeaks,
 } from "@/lib/audioUtils";
 import { fitForUpload, fitMessage } from "@/lib/audioCompress";
+import { prepareUpload, uploadLabel, type PreparedUpload, type UploadState } from "@/lib/audioUpload";
 
 /** Durée des liens d'écoute de l'original : une longue séance sans recharger la page (renouvelés au besoin). */
 const AUDIO_LINK_SECONDS = 6 * 60 * 60;
@@ -503,6 +504,36 @@ export default function DashboardPage() {
       setNewTitle(clean.slice(0, 120));
     }
   };
+
+  // Envoi anticipé : le mix part (compressé en FLAC, par morceaux) dès qu'il est choisi,
+  // pendant que le studio remplit le reste du formulaire. Le projet garde l'identifiant prévu.
+  const newProjectIdRef = useRef<string>("");
+  const preUploadRef = useRef<PreparedUpload | null>(null);
+  const preUploadUsedRef = useRef(false);
+  const [preUpload, setPreUpload] = useState<UploadState | null>(null);
+  useEffect(() => {
+    const prev = preUploadRef.current;
+    if (prev && prev.original !== newFile) {
+      if (!preUploadUsedRef.current) void prev.cancel();
+      preUploadRef.current = null;
+      setPreUpload(null);
+    }
+    if (preUploadRef.current && newFile && preUploadRef.current.original === newFile) {
+      const keep = preUploadRef.current.subscribe(setPreUpload);
+      return () => {
+        keep();
+      };
+    }
+    if (!newFile || preUploadRef.current || !/\.(wav|mp3)$/i.test(newFile.name)) return;
+    const live = Boolean(isSupabaseConfigured && supabase && userEmail && userId);
+    newProjectIdRef.current = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "";
+    if (live && !newProjectIdRef.current) return; // navigateur très ancien : envoi classique à la création
+    preUploadUsedRef.current = false;
+    const job = prepareUpload({ file: newFile, bucket: "audio-originals", folder: `${userId || "demo"}/${newProjectIdRef.current || "local"}` });
+    preUploadRef.current = job;
+    const unsub = job.subscribe(setPreUpload);
+    return () => unsub();
+  }, [newFile, userEmail, userId]);
 
   const activeProject: TrackProject | undefined =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
@@ -1039,6 +1070,7 @@ export default function DashboardPage() {
   const resetNewForm = () => {
     setNewTitle("");
     setNewFile(null);
+    setPreUpload(null);
     setNewClientEmail("");
     setNewArtistId("");
     setNewArtistName("");
@@ -1085,6 +1117,7 @@ export default function DashboardPage() {
       let decoded: BrowserAudio | null = null;
       // Fichier envoyé : le mix, compressé sans perte en FLAC s'il dépasse la limite du stockage
       let uploadFile: File | null = newFile;
+      let uploadedPath = "";
       let fitNote = "";
 
       if (newFile) {
@@ -1096,13 +1129,34 @@ export default function DashboardPage() {
         peaks = extracted.peaks;
         duration = extracted.duration;
         decoded = extracted.audio;
+        // L'envoi anticipé est presque toujours fini ici ; sinon on attend la fin en montrant la progression
+        const live = Boolean(isSupabaseConfigured && supabase && userEmail && userId);
+        let job = preUploadRef.current?.original === newFile ? preUploadRef.current : null;
+        // Préparé avant la connexion (ou sans identifiant prévu) : on renvoie au bon endroit
+        if (job && live && !(newProjectIdRef.current && job.folder === `${userId}/${newProjectIdRef.current}`)) {
+          void job.cancel();
+          job = null;
+        }
+        if (!job) {
+          newProjectIdRef.current = live && typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "";
+          job = prepareUpload({ file: newFile, bucket: "audio-originals", folder: `${userId || "demo"}/${newProjectIdRef.current || "local"}` });
+          preUploadRef.current = job;
+          job.subscribe(setPreUpload);
+        }
+        const unsubStep = job.subscribe((st) => setCreateStep(uploadLabel(st)));
         try {
-          const fit = await fitForUpload(newFile, (pct) => setCreateStep(`Compression en FLAC… ${pct} %`));
-          uploadFile = fit.file;
-          fitNote = fitMessage(fit);
+          const res = await job.done;
+          preUploadUsedRef.current = true;
+          uploadFile = res.file;
+          uploadedPath = res.path;
+          fitNote = fitMessage(res.fit);
         } catch (err) {
-          setCreateError(err instanceof Error ? err.message : "Fichier trop lourd.");
+          setCreateError(err instanceof Error && err.message !== "cancelled" ? err.message : "L’envoi du fichier a échoué. Réessayez.");
+          preUploadRef.current = null;
+          setPreUpload(null);
           return;
+        } finally {
+          unsubStep();
         }
         localUrl = URL.createObjectURL(uploadFile);
       }
@@ -1133,6 +1187,7 @@ export default function DashboardPage() {
           const { data: created, error } = await supabase
             .from("projects")
             .insert({
+              ...(uploadedPath && newProjectIdRef.current ? { id: newProjectIdRef.current } : {}),
               user_id: userId,
               client_id: clientId,
               title: newTitle.trim(),
@@ -1146,17 +1201,15 @@ export default function DashboardPage() {
             .single();
 
           if (!error && created) {
+            // Fichier rattaché à ce projet : un nouvel essai repartira d'un envoi neuf
+            preUploadRef.current = null;
+            newProjectIdRef.current = "";
             let previewFailed = false;
             if (uploadFile) {
-            // 1. L'original part dans le bucket PRIVÉ (jamais accessible directement au client)
-            const safeName = safeFileName(uploadFile.name);
-            const filePath = `${userId}/${created.id}/${Date.now()}_${safeName}`;
-            setCreateStep("Envoi du fichier original…");
-            const { error: uploadError } = await supabase.storage
-              .from("audio-originals")
-              .upload(filePath, uploadFile, { contentType: uploadFile.type || undefined });
-            if (uploadError) {
-              setCreateError(`Échec de l'envoi : ${uploadError.message}`);
+            // 1. L'original est déjà dans le bucket PRIVÉ (envoi anticipé, jamais accessible au client)
+            const filePath = uploadedPath;
+            if (!filePath.startsWith(`${userId}/`)) {
+              setCreateError("Échec de l'envoi du fichier. Réessayez.");
               await supabase.from("projects").delete().eq("id", created.id);
               return;
             }
@@ -1738,6 +1791,22 @@ export default function DashboardPage() {
     setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, versions: p.versions.filter((v) => v.id !== versionId) } : p)));
   };
 
+  // Envoi anticipé d'une version : démarre dès que le fichier est choisi dans la fenêtre
+  const versionJobRef = useRef<{ job: PreparedUpload; projectId: string; used: boolean } | null>(null);
+  const startVersionUpload = (file: File | null, project: TrackProject): PreparedUpload | null => {
+    const prev = versionJobRef.current;
+    if (prev && (prev.job.original !== file || prev.projectId !== project.id)) {
+      if (!prev.used) void prev.job.cancel();
+      versionJobRef.current = null;
+    }
+    if (!file || !/\.(wav|mp3)$/i.test(file.name)) return null;
+    if (versionJobRef.current) return versionJobRef.current.job;
+    const folder = isRealProject(project) && userId ? `${userId}/${project.id}` : `demo/${project.id}`;
+    const job = prepareUpload({ file, bucket: "audio-originals", folder });
+    versionJobRef.current = { job, projectId: project.id, used: false };
+    return job;
+  };
+
   const handleAddVersion = async (label: string, original: File, onProgress?: (message: string) => void, studioNote?: string): Promise<string> => {
     const note = studioNote?.trim().slice(0, 600) || null;
     let file = original;
@@ -1746,10 +1815,28 @@ export default function DashboardPage() {
       throw new Error("Format non pris en charge : importez un fichier WAV ou MP3.");
     }
     const extracted = await extractPeaksFromFile(file);
-    // Trop lourd pour le stockage : compression sans perte en FLAC (le son reste identique)
-    const fit = await fitForUpload(original, (pct) => onProgress?.(`Compression en FLAC… ${pct} %`));
-    file = fit.file;
-    if (fit.converted) onProgress?.("Envoi du fichier…");
+    // Compression sans perte en FLAC + envoi par morceaux (souvent déjà fini : il a démarré au choix du fichier)
+    let job = startVersionUpload(original, project);
+    if (job && isRealProject(project) && !job.folder.startsWith(`${userId}/`)) {
+      void job.cancel();
+      versionJobRef.current = null;
+      job = startVersionUpload(original, project);
+    }
+    if (!job) throw new Error("Format non pris en charge : importez un fichier WAV ou MP3.");
+    const stop = job.subscribe((st) => onProgress?.(uploadLabel(st)));
+    let sent: Awaited<PreparedUpload["done"]>;
+    try {
+      sent = await job.done;
+    } catch (err) {
+      versionJobRef.current = null;
+      throw new Error(err instanceof Error && err.message !== "cancelled" ? err.message : "L’envoi du fichier a échoué. Réessayez.");
+    } finally {
+      stop();
+    }
+    if (versionJobRef.current?.job === job) versionJobRef.current.used = true;
+    versionJobRef.current = null;
+    const fit = sent.fit;
+    file = sent.file;
     // Projet payant : copie d'écoute pour le client (bip incrusté seulement si activé)
     const watermark = project.price_cents > 0;
 
@@ -1779,12 +1866,9 @@ export default function DashboardPage() {
       return fitMessage(fit);
     }
 
-    const userId = await currentUserId();
-    const filePath = `${userId}/${project.id}/${Date.now()}_${safeFileName(file.name)}`;
-    const { error: uploadError } = await supabase!.storage
-      .from("audio-originals")
-      .upload(filePath, file, { contentType: file.type || undefined });
-    if (uploadError) throw new Error(`Échec de l'envoi : ${uploadError.message}`);
+    const ownerId = await currentUserId();
+    const filePath = sent.path;
+    if (!filePath.startsWith(`${ownerId}/`)) throw new Error("Échec de l'envoi du fichier. Réessayez.");
 
     const { data: version, error } = await supabase!
       .from("project_versions")
@@ -1806,7 +1890,7 @@ export default function DashboardPage() {
 
     const previewError = watermark ? await requestPreview(version.id) : null;
     const fixed = await applyReadyFixes(project, label);
-    await loadUserProjects(userId);
+    await loadUserProjects(ownerId);
     setStatusMessage(`Version « ${label} » ajoutée.${fixesNote(fixed)}${fitMessage(fit)}`);
     // Le client n'est prévenu que si son écoute est prête
     if (!previewError) void notifyClient(project, project.versions.length === 0 ? "invite" : "new_version", version.id);
@@ -1840,11 +1924,17 @@ export default function DashboardPage() {
     }
 
     const userId = await currentUserId();
-    const masterPath = `${userId}/${project.id}/master_${Date.now()}_${safeFileName(file.name)}`;
-    const { error: uploadError } = await supabase!.storage
-      .from("locked-masters")
-      .upload(masterPath, file, { contentType: file.type || undefined });
-    if (uploadError) throw new Error(`Échec de l'envoi du master : ${uploadError.message}`);
+    // Envoi par morceaux avec reprise et progression ; le master garde son format (WAV livré en WAV)
+    const job = prepareUpload({ file, bucket: "locked-masters", folder: `${userId}/${project.id}`, prefix: "master_", compress: false });
+    const stop = job.subscribe((st) => st.phase === "upload" && onProgress?.(uploadLabel(st).replace("Envoi…", "Envoi du master…")));
+    let masterPath: string;
+    try {
+      masterPath = (await job.done).path;
+    } catch (err) {
+      throw new Error(err instanceof Error ? err.message.replace("Échec de l'envoi", "Échec de l'envoi du master") : "Échec de l'envoi du master.");
+    } finally {
+      stop();
+    }
 
     const { data: previous } = await supabase!
       .from("projects")
@@ -2538,6 +2628,7 @@ export default function DashboardPage() {
           onEditPaymentInfo={() => setStudioSettingsOpen(true)}
           onRegeneratePreview={handleRegeneratePreview}
           onAddVersion={handleAddVersion}
+              onPickVersionFile={(f) => startVersionUpload(f, activeProject)}
           onDeleteVersion={handleDeleteVersion}
           exposePlayer={setPlayer}
           fullPlayerRequest={fullPlayerRequest}
@@ -2814,6 +2905,27 @@ export default function DashboardPage() {
                 }}
               />
             </label>
+            {newFile && preUpload && (
+              <div className="mt-2" data-pre-upload>
+                <div
+                  role="progressbar"
+                  aria-label="Envoi du mix"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={preUpload.phase === "done" ? 100 : preUpload.percent}
+                  className="h-1.5 rounded-full bg-stone overflow-hidden"
+                >
+                  <div
+                    className={`h-full rounded-full transition-[width] duration-300 ${preUpload.phase === "error" ? "bg-vermilionDeep" : preUpload.phase === "done" ? "bg-emerald-600" : "bg-ink"}`}
+                    style={{ width: `${preUpload.phase === "done" ? 100 : preUpload.phase === "compress" ? Math.round(preUpload.percent * 0.15) : 15 + Math.round(preUpload.percent * 0.85)}%` }}
+                  />
+                </div>
+                <p className={`mt-1 text-xs ${preUpload.phase === "error" ? "text-vermilionInk font-semibold" : "text-muted"}`} aria-live="polite">
+                  {uploadLabel(preUpload)}
+                  {preUpload.phase !== "done" && preUpload.phase !== "error" ? " — continuez à remplir, ça part en arrière-plan" : ""}
+                </p>
+              </div>
+            )}
           </div>
 
 
